@@ -1,0 +1,187 @@
+---
+title: "Connect your app (OAuth)"
+description: "The two pages your app needs so an Omni Z-API workspace can connect it: connect and callback"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+An OAuth app uses the API on behalf of a workspace without asking for the Secret Key: someone in the workspace signs in with their own account, chooses the workspace, reviews the permissions and authorizes. The flow is **authorization code with PKCE** (S256), and your app needs two pages:
+
+- **Connect:** generates the `state` and the `code_verifier`, stores both in the session and redirects to the {projectName} sign-in.
+- **Callback:** checks the `state`, exchanges the `code` for tokens and stores the tokens.
+
+## Register the app in My apps
+
+In [My apps](https://app.omni.z-api.io/app/developer-apps), click **Create app** and write down the `client_id` and the `client_secret` (the secret is shown only once). Then, in the app:
+
+1. In **Settings**, under **Redirect URIs**, register the URL of your callback page, for example `https://your-app.com/omni/callback`. It must be identical to the `redirect_uri` your code sends.
+2. In **Settings**, under **Connect URL**, register the URL of your connect page, for example `https://your-app.com/omni/connect`. This is where {projectName} sends whoever clicks **Connect** in the App store. It must be `https` and on the same domain as the app's homepage or one of its redirect URIs.
+3. In **Overview**, the **Ready to connect** checklist shows what is missing. When everything is set, **Test connection** opens your connect URL in a new tab, so you can go through the flow as a customer would.
+
+## Endpoints and parameters
+
+| | Value |
+|---|---|
+| Authorization | `GET https://auth.omni.z-api.io/oauth2/authorize` |
+| Token | `POST https://auth.omni.z-api.io/oauth2/token` |
+| `resource` | `https://api.omni.z-api.io` (required in the authorization request; without it, the response is `invalid_target`) |
+| PKCE | required, only `code_challenge_method=S256` |
+| Token endpoint authentication | HTTP Basic with `client_id` and `client_secret` (`client_secret_basic`) |
+
+The `scope` is the space-separated list of permissions the app asks for, among the ones registered for it in My apps (for example, `channels:read messages:send`). The code is valid for 5 minutes, and the access token for 10 minutes.
+
+## Node.js example (Express)
+
+```javascript
+import crypto from 'node:crypto';
+import express from 'express';
+import session from 'express-session';
+
+const AUTH = 'https://auth.omni.z-api.io';
+const RESOURCE = 'https://api.omni.z-api.io';
+const { CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, SESSION_SECRET } = process.env;
+const SCOPE = 'channels:read messages:send';
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(session({
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
+}));
+
+const random = () => crypto.randomBytes(32).toString('base64url');
+
+app.get('/omni/connect', (req, res) => {
+  const state = random();
+  const verifier = random();
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  req.session.omni = { state, verifier };
+  const url = new URL('/oauth2/authorize', AUTH);
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: SCOPE,
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    resource: RESOURCE,
+  });
+  res.redirect(url.toString());
+});
+
+app.get('/omni/callback', async (req, res) => {
+  const saved = req.session.omni;
+  delete req.session.omni;
+  if (!saved || req.query.state !== saved.state) return res.status(400).send('invalid state');
+  if (req.query.error) return res.status(400).send(`Connection not authorized: ${req.query.error}`);
+
+  const basic = Buffer.from(`${encodeURIComponent(CLIENT_ID)}:${encodeURIComponent(CLIENT_SECRET)}`).toString('base64');
+  const response = await fetch(`${AUTH}/oauth2/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: String(req.query.code),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: saved.verifier,
+      resource: RESOURCE,
+    }),
+  });
+  if (!response.ok) return res.status(502).send('Could not exchange the code');
+
+  const tokens = await response.json();
+  await saveTokens(tokens);
+  res.send('Connected!');
+});
+
+app.listen(3000);
+```
+
+`saveTokens` is your function that stores, on the server, the `access_token`, `refresh_token` and `expires_in` from the response. Never send the tokens or the `client_secret` to the browser.
+
+## Python example (Flask)
+
+```python
+import base64
+import hashlib
+import os
+import secrets
+from urllib.parse import urlencode
+
+import requests
+from flask import Flask, abort, redirect, request, session
+
+AUTH = "https://auth.omni.z-api.io"
+RESOURCE = "https://api.omni.z-api.io"
+CLIENT_ID = os.environ["CLIENT_ID"]
+CLIENT_SECRET = os.environ["CLIENT_SECRET"]
+REDIRECT_URI = os.environ["REDIRECT_URI"]
+SCOPE = "channels:read messages:send"
+
+app = Flask(__name__)
+app.secret_key = os.environ["SESSION_SECRET"]
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+@app.get("/omni/connect")
+def connect():
+    state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    session["omni"] = {"state": state, "verifier": verifier}
+    return redirect(f"{AUTH}/oauth2/authorize?" + urlencode({
+        "response_type": "code",
+        "client_id": CLIENT_ID,
+        "redirect_uri": REDIRECT_URI,
+        "scope": SCOPE,
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "resource": RESOURCE,
+    }))
+
+
+@app.get("/omni/callback")
+def callback():
+    saved = session.pop("omni", None)
+    if not saved or not secrets.compare_digest(request.args.get("state", ""), saved["state"]):
+        abort(400)
+    if "error" in request.args:
+        abort(400)
+    response = requests.post(f"{AUTH}/oauth2/token", auth=(CLIENT_ID, CLIENT_SECRET), timeout=10, data={
+        "grant_type": "authorization_code",
+        "code": request.args["code"],
+        "redirect_uri": REDIRECT_URI,
+        "code_verifier": saved["verifier"],
+        "resource": RESOURCE,
+    })
+    if response.status_code != 200:
+        abort(502)
+    save_tokens(response.json())
+    return "Connected!"
+```
+
+## Use and refresh the token
+
+Call the API with `Authorization: Bearer <access_token>`. When it expires, request a new one:
+
+```bash
+curl -X POST https://auth.omni.z-api.io/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=refresh_token \
+  -d refresh_token="$REFRESH_TOKEN" \
+  -d resource=https://api.omni.z-api.io
+```
+
+Each refresh returns a new `refresh_token`, and the old one stops working: always store the new one. Presenting a `refresh_token` that was already used revokes the connection, and someone in the workspace has to connect the app again. If the app runs on more than one server, refresh one at a time.
+
+<Note>
+  If the person denies access, the callback receives `error=access_denied` and the same `state`. If the workspace requires approval for new connections, the callback receives `error=access_denied` and `error_description=approval_pending`: once the Owner approves, the person connects again. The connection shows up for the workspace in **Administration →** [Connected apps](https://app.omni.z-api.io/app/connected-apps), where it can be revoked at any time.
+</Note>
