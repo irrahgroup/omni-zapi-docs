@@ -1,0 +1,78 @@
+---
+title: "Eventos do app"
+description: "Receba no seu app os eventos das instâncias que cada workspace escolheu ao conectá-lo"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Um [app OAuth](/oauth-app) pode receber os eventos das instâncias que o workspace escolheu ao conectá-lo, numa URL só do app. Você configura uma vez em **Meus apps**, e o {projectName} entrega os eventos de todos os workspaces conectados nessa URL, assinados com o segredo do app.
+
+## Configure em Meus apps
+
+Em [Meus apps](https://app.omni.z-api.io/app/developer-apps), abra o app e vá à aba **Eventos**:
+
+1. Em **URL que recebe os eventos**, informe uma URL `https`, sem usuário e senha, fora de rede interna.
+2. Escolha os eventos e clique em **Gravar eventos**.
+3. Na primeira gravação, o {projectName} mostra o segredo dos eventos, que começa com `whsec_`. **Ele aparece uma vez só:** guarde no seu servidor.
+
+| Evento | O que é |
+|---|---|
+| `MESSAGE_RECEIVED` | Mensagem recebida |
+| `MESSAGE_DELIVERY` | Mensagem enviada pelo workspace, com o conteúdo |
+| `MESSAGE_STATUS` | Status da mensagem |
+| `CONNECTED` | Canal conectado |
+| `DISCONNECTED` | Canal desconectado |
+
+## Quem recebe o quê
+
+- Os eventos chegam só das **instâncias escolhidas** na conexão de cada workspace, nunca das outras.
+- O workspace precisa ter conectado o app com a permissão `messages:read`. Sem ela, nenhum evento sai para aquela conexão.
+- `CONNECTED` e `DISCONNECTED` saem só quando a conexão também tem `channels:read`.
+- Quando a conexão é revogada ou a instância sai da escolha, os eventos param.
+
+## Corpo
+
+O corpo é sempre o do formato `DEFAULT` ([formatos de payload](/webhooks/introduction#formatos-de-payload) e [payloads](/webhooks/payloads)). Os formatos `Z_API` e `CHATWOOT` não valem para eventos de app. Na raiz, o corpo traz também o bloco `connection`, que diz de qual conexão o evento veio:
+
+```json
+{
+  "message": { ... },
+  "messageEventType": "NEW_MESSAGE",
+  "connection": {
+    "workspace": "<id do workspace>",
+    "clientId": "<client_id do app>"
+  }
+}
+```
+
+Confira se `connection.clientId` é o `client_id` do seu app e use `connection.workspace` para achar os tokens daquela conexão.
+
+## Assinatura
+
+Toda entrega é assinada com o segredo `whsec_` do app, do mesmo jeito que os webhooks de canal com assinatura: o cabeçalho `x-webhook-signature` (`t=...,v1=...`) e o `x-idempotency-key`, que entra na string assinada. O cálculo e um exemplo estão em [Assinatura HMAC](/webhooks/signature). Recuse a requisição se a assinatura não bater.
+
+## Responda rápido e trate duplicatas
+
+- Responda `2xx` assim que receber e processe depois. A resposta lenta conta como falha.
+- A mesma entrega pode chegar mais de uma vez. Use o `x-idempotency-key` para ignorar a repetida: ele é o mesmo em todas as tentativas da mesma entrega.
+
+## Novas tentativas
+
+Sem resposta, com erro de conexão ou com status `5xx`, `408` ou `429`, a entrega é tentada de novo, depois de 1 min, 5 min, 30 min, 2 h, 6 h e 12 h: cerca de 20 h 36 min no total. Os outros `4xx` não são repetidos.
+
+## Girar o segredo
+
+Na aba **Eventos**, **Rotacionar segredo** gera um segredo novo (pede o código do segundo fator) e mostra o valor uma vez. As entregas novas passam a usar o segredo novo. As que já estavam em nova tentativa podem chegar com o segredo antigo até o fim das tentativas, cerca de 21 horas depois. Durante esse tempo, aceite os dois.
+
+## Evento de teste
+
+Na aba **Eventos**, **Enviar evento de teste** manda à sua URL um evento `APP_TEST`, assinado com o segredo do app, sem precisar de nenhum workspace conectado. O limite é de 10 por hora. O corpo é fixo e diferente dos eventos reais:
+
+```json
+{
+  "event": "APP_TEST",
+  "clientId": "<client_id do app>",
+  "connection": { "workspaceId": "<id do workspace dono do app>" },
+  "sentAt": "2026-11-30T12:00:00Z"
+}
+```

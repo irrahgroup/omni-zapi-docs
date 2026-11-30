@@ -1,0 +1,78 @@
+---
+title: "App events"
+description: "Receive in your app the events of the instances each workspace chose when connecting it"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+An [OAuth app](/en/oauth-app) can receive the events of the instances the workspace chose when connecting it, at a URL that belongs to the app. You set it up once in **My apps**, and {projectName} delivers the events of every connected workspace to that URL, signed with the app's secret.
+
+## Set it up in My apps
+
+In [My apps](https://app.omni.z-api.io/app/developer-apps), open the app and go to the **Events** tab:
+
+1. In **URL that receives the events**, enter an `https` URL, without user and password, outside the internal network.
+2. Choose the events and click **Save events**.
+3. On the first save, {projectName} shows the events secret, which starts with `whsec_`. **It is shown only once:** store it on your server.
+
+| Event | What it is |
+|---|---|
+| `MESSAGE_RECEIVED` | Message received |
+| `MESSAGE_DELIVERY` | Message sent by the workspace, with the content |
+| `MESSAGE_STATUS` | Message status |
+| `CONNECTED` | Channel connected |
+| `DISCONNECTED` | Channel disconnected |
+
+## Who receives what
+
+- Events come only from the **instances chosen** in each workspace's connection, never from the others.
+- The workspace must have connected the app with the `messages:read` permission. Without it, no event is sent for that connection.
+- `CONNECTED` and `DISCONNECTED` are sent only when the connection also has `channels:read`.
+- When the connection is revoked or the instance leaves the choice, the events stop.
+
+## Body
+
+The body is always the `DEFAULT` format ([payload formats](/en/webhooks/introduction#payload-formats) and [payloads](/en/webhooks/payloads)). The `Z_API` and `CHATWOOT` formats do not apply to app events. At the root, the body also carries the `connection` block, which tells which connection the event came from:
+
+```json
+{
+  "message": { ... },
+  "messageEventType": "NEW_MESSAGE",
+  "connection": {
+    "workspace": "<workspace id>",
+    "clientId": "<app client_id>"
+  }
+}
+```
+
+Check that `connection.clientId` is your app's `client_id`, and use `connection.workspace` to find the tokens of that connection.
+
+## Signature
+
+Every delivery is signed with the app's `whsec_` secret, the same way as signed channel webhooks: the `x-webhook-signature` header (`t=...,v1=...`) and the `x-idempotency-key`, which is part of the signed string. The calculation and an example are in [HMAC signing](/en/webhooks/signature). Reject the request if the signature does not match.
+
+## Respond fast and handle duplicates
+
+- Respond `2xx` as soon as you receive it and process it later. A slow response counts as a failure.
+- The same delivery may arrive more than once. Use the `x-idempotency-key` to ignore the repeated one: it is the same in every attempt of the same delivery.
+
+## Retries
+
+With no response, a connection error, or status `5xx`, `408` or `429`, the delivery is retried after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h: about 20 h 36 min in total. Other `4xx` statuses are not retried.
+
+## Rotate the secret
+
+In the **Events** tab, **Rotate secret** generates a new secret (it asks for the second factor code) and shows the value once. New deliveries use the new secret. Deliveries already being retried may arrive with the old secret until their attempts end, about 21 hours later. During that time, accept both.
+
+## Test event
+
+In the **Events** tab, **Send test event** sends an `APP_TEST` event to your URL, signed with the app's secret, with no connected workspace needed. The limit is 10 per hour. The body is fixed and different from real events:
+
+```json
+{
+  "event": "APP_TEST",
+  "clientId": "<app client_id>",
+  "connection": { "workspaceId": "<id of the workspace that owns the app>" },
+  "sentAt": "2026-11-30T12:00:00Z"
+}
+```
