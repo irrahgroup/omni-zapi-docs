@@ -46,6 +46,50 @@ curl -X GET https://api.omni.z-api.io/whatsapp/businesses \
   -H "Authorization: Bearer YOUR_SECRET_KEY"
 ```
 
+In the panel, the Secret Key is shown as **API Key**. It is shown in full only when it is generated: store it somewhere safe.
+
+---
+
+## Secret Key access and expiration
+
+When you generate the Secret Key under **Security** > **API Credentials**, you choose its access and expiration. Only the workspace Owner and Administrators generate the key (see the [team roles](/en/security/team)).
+
+To change the access or the expiration, generate another key with **Generate new API Key**. The current key stops working immediately, and the new one starts with the access and expiration you chose. A key generated without this choice has full access and does not expire.
+
+### Full or restricted access
+
+- **Full access:** the key calls every API route.
+- **Restricted access:** the key only calls the routes of the selected permissions. The restriction applies to the whole API: Omni API, templates, flows and the [compatible Z-API route](/en/z-api/introduction).
+
+When a permission is missing, the API responds `403`. See [Missing permission](#missing-permission).
+
+### Permissions
+
+| Permission | In the panel | What it allows |
+|---|---|---|
+| `channels:read` | View channels | List and get channels, see the WhatsApp Web status and device, read groups and contacts, and check whether a number exists. On the compatible route, also the queue count, catalogs, products and business profile |
+| `channels:write` | Connect and operate channels | Create, connect and activate channels, generate the QR Code, and add, remove and report contacts. On the compatible route, also manage groups and accept invites, clear the queue, block contacts and change catalog, product and profile |
+| `channels:delete` | Disconnect and delete channels | Disconnect, deactivate and delete channels |
+| `channel_tokens:read` | View channel token | Allows no route. Without it, the `token` is left out when creating, listing and getting a channel |
+| `messages:send` | Send messages | Send, edit, delete, forward, pin and unpin messages, and pick an option. On the compatible route, also reply and mark as read |
+| `messages:read` | Read messages | Only on the compatible route: chats (`/chats`) and the message queue (`GET` and `POST /queue`) |
+| `templates:read` | View templates | List, get and validate templates, and list the WhatsApp Business accounts (`GET /whatsapp/businesses`) |
+| `templates:write` | Manage templates | Create, edit, sync and delete templates, and upload template media |
+| `flows:read` | View flows | List, get and validate flows, and list the WhatsApp Business accounts |
+| `flows:write` | Manage flows | Create, edit, sync, publish, deprecate and delete flows |
+| `webhooks:read` | View webhooks | List and get the channel, global and default webhooks, the delivery center and webhook health |
+| `webhooks:write` | Manage webhooks | Create, change and delete webhooks, resend deliveries, reactivate a webhook and see delivery content |
+| `billing:read` | View billing | Subscribe to and see billing and platform events (`BILLING_*` and `CHANNEL_DISCONNECTED`) in webhooks. To create, change or delete a webhook with these events, the key also needs `webhooks:write` |
+| `billing:write` | Manage subscription | Subscribe a channel and cancel its subscription |
+
+### Expiration
+
+When generating, choose **No expiration**, **30 days**, **90 days** or **365 days**. The expiration counts from when the key is generated.
+
+- When 7 days or less remain, the workspace Owner gets an email. When the key expires, they get another one.
+- An expired key stops being accepted within 15 minutes. From then on, the Omni API responds `401` as for a nonexistent key, and the compatible route responds `422`.
+- To use the API again, generate a new API Key.
+
 ---
 
 ## Authentication errors
@@ -57,7 +101,7 @@ This section applies to the **Omni API** (`https://api.omni.z-api.io/v1/...`). W
 | Header missing or empty | `Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
 | Public Key (starts with `pk_`) | `Authorization invalid: this is the Public Key, which only works in the channel connection SDK. Send the workspace Secret Key as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
 | Wrong format (e.g. the channel token) | `Authorization invalid: the value sent is not a Secret Key. Send the workspace Secret Key, generated under Security in the panel, as "Authorization: Bearer <secret-key>". The channel token is not accepted here. See https://developer.omni.z-api.io/en/authentication` |
-| Nonexistent or revoked | `Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
+| Nonexistent, revoked or expired | `Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
 
 `<secret-key>` is literal: the response never echoes the value you sent. Handle the error by `error`; the `message` is for reading and may change.
 
@@ -66,15 +110,31 @@ This section applies to the **Omni API** (`https://api.omni.z-api.io/v1/...`). W
 </Note>
 
 <Note>
-  The `401` above is from the **Omni API**. On the [compatible Z-API route](/en/z-api/introduction) (`/instances/{id}/token/{token}/...`) authentication **has not changed**: the rejection comes as `{"error": "Authorization invalid"}`, without `message` and without `WWW-Authenticate` — `400` when the header is missing or empty and `422` when the format is invalid or the key does not exist. The accepted format is the same (`^[a-z0-9_]+$`), so the channel token pasted in place of the Secret Key is also refused there, with `422`.
+  The `401` above is from the **Omni API**. On the [compatible Z-API route](/en/z-api/introduction) (`/instances/{id}/token/{token}/...`) the rejection comes as `{"error": "Authorization invalid"}`, without `message` and without `WWW-Authenticate` — `400` when the header is missing or empty and `422` when the format is invalid or the key does not exist. The accepted format is the same (`^[a-z0-9_]+$`), so the channel token pasted in place of the Secret Key is also refused there, with `422`. With restricted access, a route without the permission responds `403` with `{"error": "Secret key scope does not allow this route", "scope": "messages:send", "type": "credential.scope.denied"}`.
 </Note>
+
+### Missing permission
+
+When the Secret Key has restricted access and lacks the route's permission, the Omni API responds `403`:
+
+```json
+{
+  "error": "credential_scope_denied",
+  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+  "scope": "channels:read"
+}
+```
+
+`scope` holds the missing permission. When the route accepts more than one, the first comes back: on `GET /whatsapp/businesses`, which accepts `templates:read` or `flows:read`, it is `templates:read`. The permission is checked after the Secret Key and the [IP restriction](/en/security/ip-restriction).
+
+A connected app's OAuth token follows the app's scopes, not the Secret Key permissions.
 
 ## Summary
 
 | Key | Usage | Where to use | Can expose in frontend? |
 |---|---|---|---|
 | **Public Key** | [Channel connection SDK](/en/channels/connect-channel) | Frontend or backend | Yes |
-| **Secret Key** | All API calls ([channels](/en/channels/introduction), [templates](/en/templates/introduction), [messages](/en/messages/introduction)) | Backend only | No |
+| **Secret Key** | API calls, according to the key access ([channels](/en/channels/introduction), [templates](/en/templates/introduction), [messages](/en/messages/introduction)) | Backend only | No |
 
 ## Next steps
 
