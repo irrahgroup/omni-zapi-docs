@@ -52,9 +52,9 @@ No painel, a Secret Key aparece como **Chave de API**. Ela aparece inteira só n
 
 ## Acesso e prazo da Secret Key
 
-Ao gerar a Secret Key em **Segurança** > **Credenciais da API**, você escolhe o acesso e o prazo dela. Só o Proprietário e os Administradores do workspace geram a chave (veja as [funções do time](/security/team)).
+Ao gerar a Secret Key em **Segurança → Credenciais da API**, você escolhe o acesso e o prazo dela. Só o Proprietário e os Administradores do workspace geram a chave (veja as [funções do time](/security/team)).
 
-Para mudar o acesso ou o prazo, gere outra chave em **Gerar nova Chave de API**. A chave atual para de funcionar na hora, e a nova começa com o acesso e o prazo escolhidos. Uma chave gerada sem essa escolha tem acesso total e não vence.
+Para mudar o acesso ou o prazo, gere outra chave em **Gerar nova Chave de API**. A chave atual para de funcionar na hora, e a nova começa com o acesso e o prazo escolhidos. Uma chave que nunca passou por essa escolha tem acesso total e não vence. O Proprietário recebe um e-mail quando uma nova chave é gerada e quando quem gerou a chave sai do workspace.
 
 ### Acesso total ou restrito
 
@@ -67,7 +67,7 @@ Quando falta a permissão, a API responde `403`. Veja [Permissão que falta](#pe
 
 | Permissão | No painel | O que libera |
 |---|---|---|
-| `channels:read` | Ver canais | Listar e consultar canais, ver o status e o aparelho do WhatsApp Web, ler grupos e contatos e verificar se um número existe. Na rota compatível, também a contagem da fila, catálogos, produtos e perfil comercial |
+| `channels:read` | Ver canais | Listar e consultar canais, ver o status e o aparelho do WhatsApp Web, consultar as capacidades de grupos, contatos e ações de mensagem, ler grupos e contatos e verificar se um número existe. Na rota compatível, também os dados da instância (`/me`), a foto de perfil, a contagem da fila, catálogos, produtos e perfil comercial |
 | `channels:write` | Conectar e operar canais | Criar, conectar e ativar canais, gerar o QR Code e adicionar, remover e denunciar contatos. Na rota compatível, também gerenciar grupos e aceitar convite, limpar a fila, bloquear contatos e alterar catálogo, produto e perfil |
 | `channels:delete` | Desconectar e excluir canais | Desconectar, desativar e excluir canais |
 | `channel_tokens:read` | Ver token do canal | Não libera rota. Sem ela, o `token` não vem na criação, na listagem e na consulta de canal |
@@ -79,7 +79,7 @@ Quando falta a permissão, a API responde `403`. Veja [Permissão que falta](#pe
 | `flows:write` | Gerenciar flows | Criar, editar, sincronizar, publicar, descontinuar e excluir flows |
 | `webhooks:read` | Ver webhooks | Listar e consultar o webhook do canal, o global e o padrão, a central de entregas e a saúde dos webhooks |
 | `webhooks:write` | Gerenciar webhooks | Criar, alterar e apagar webhooks, reenviar entregas, reativar um webhook e ver o conteúdo das entregas |
-| `billing:read` | Ver cobrança | Assinar e ver os eventos de cobrança e da plataforma (`BILLING_*` e `CHANNEL_DISCONNECTED`) nos webhooks. Para criar, alterar ou apagar um webhook com esses eventos, a chave precisa também de `webhooks:write` |
+| `billing:read` | Ver cobrança | Não libera rota sozinha. Junto com `webhooks:write`, libera criar, alterar e apagar um webhook com eventos de cobrança ou da plataforma (`BILLING_*` e `CHANNEL_DISCONNECTED`) e, na central de entregas, ver o conteúdo e reenviar as entregas desses eventos |
 | `billing:write` | Gerenciar assinatura | Assinar e cancelar a assinatura de um canal |
 
 ### Prazo
@@ -88,6 +88,7 @@ Na geração, escolha **Sem expiração**, **30 dias**, **90 dias** ou **365 dia
 
 - Quando faltam 7 dias ou menos para vencer, o Proprietário do workspace recebe um e-mail. Quando a chave vence, recebe outro.
 - A chave vencida para de ser aceita em até 15 minutos. A partir daí, a API Omni responde `401` como a uma chave inexistente, e a rota compatível responde `422`.
+- Nas rotas de assinar, cancelar e excluir canal, da central de entregas e de reativar webhook, a chave vencida é recusada já no vencimento, com `401` e `{"error": {"type": "credential.expired"}}`.
 - Para voltar a usar a API, gere uma nova Chave de API.
 
 ---
@@ -125,7 +126,9 @@ Quando a Secret Key tem acesso restrito e não tem a permissão da rota, a API O
 }
 ```
 
-O `scope` traz a permissão que falta. Quando a rota aceita mais de uma, vem a primeira: em `GET /whatsapp/businesses`, que aceita `templates:read` ou `flows:read`, vem `templates:read`. A permissão é conferida depois da Secret Key e da [restrição de IP](/security/ip-restriction).
+Para dar a permissão, o Proprietário ou um Administrador gera uma nova chave em **Segurança → Credenciais da API**, com a permissão marcada. A chave atual para de funcionar na hora.
+
+O `scope` traz a permissão que falta. Quando a rota aceita mais de uma, vem a primeira: em `GET /whatsapp/businesses`, que aceita `templates:read` ou `flows:read`, vem `templates:read`. Em rota que nenhuma permissão libera, o `scope` vem `null`. A permissão é conferida depois da Secret Key e da [restrição de IP](/security/ip-restriction).
 
 O token OAuth de um app conectado segue os escopos do app, e não as permissões da Secret Key.
 

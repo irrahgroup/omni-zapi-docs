@@ -52,9 +52,9 @@ In the panel, the Secret Key is shown as **API Key**. It is shown in full only w
 
 ## Secret Key access and expiration
 
-When you generate the Secret Key under **Security** > **API Credentials**, you choose its access and expiration. Only the workspace Owner and Administrators generate the key (see the [team roles](/en/security/team)).
+When you generate the Secret Key under **Security → API Credentials**, you choose its access and expiration. Only the workspace Owner and Administrators generate the key (see the [team roles](/en/security/team)).
 
-To change the access or the expiration, generate another key with **Generate new API Key**. The current key stops working immediately, and the new one starts with the access and expiration you chose. A key generated without this choice has full access and does not expire.
+To change the access or the expiration, generate another key with **Generate new API Key**. The current key stops working immediately, and the new one starts with the access and expiration you chose. A key that never went through this choice has full access and does not expire. The Owner gets an email when a new key is generated and when the person who generated the key leaves the workspace.
 
 ### Full or restricted access
 
@@ -67,7 +67,7 @@ When a permission is missing, the API responds `403`. See [Missing permission](#
 
 | Permission | In the panel | What it allows |
 |---|---|---|
-| `channels:read` | View channels | List and get channels, see the WhatsApp Web status and device, read groups and contacts, and check whether a number exists. On the compatible route, also the queue count, catalogs, products and business profile |
+| `channels:read` | View channels | List and get channels, see the WhatsApp Web status and device, get the capabilities of groups, contacts and message actions, read groups and contacts, and check whether a number exists. On the compatible route, also the instance data (`/me`), the profile picture, the queue count, catalogs, products and business profile |
 | `channels:write` | Connect and operate channels | Create, connect and activate channels, generate the QR Code, and add, remove and report contacts. On the compatible route, also manage groups and accept invites, clear the queue, block contacts and change catalog, product and profile |
 | `channels:delete` | Disconnect and delete channels | Disconnect, deactivate and delete channels |
 | `channel_tokens:read` | View channel token | Allows no route. Without it, the `token` is left out when creating, listing and getting a channel |
@@ -79,7 +79,7 @@ When a permission is missing, the API responds `403`. See [Missing permission](#
 | `flows:write` | Manage flows | Create, edit, sync, publish, deprecate and delete flows |
 | `webhooks:read` | View webhooks | List and get the channel, global and default webhooks, the delivery center and webhook health |
 | `webhooks:write` | Manage webhooks | Create, change and delete webhooks, resend deliveries, reactivate a webhook and see delivery content |
-| `billing:read` | View billing | Subscribe to and see billing and platform events (`BILLING_*` and `CHANNEL_DISCONNECTED`) in webhooks. To create, change or delete a webhook with these events, the key also needs `webhooks:write` |
+| `billing:read` | View billing | Allows no route on its own. Together with `webhooks:write`, it allows creating, changing and deleting a webhook with billing or platform events (`BILLING_*` and `CHANNEL_DISCONNECTED`) and, in the delivery center, seeing the content of those events' deliveries and resending them |
 | `billing:write` | Manage subscription | Subscribe a channel and cancel its subscription |
 
 ### Expiration
@@ -88,6 +88,7 @@ When generating, choose **No expiration**, **30 days**, **90 days** or **365 day
 
 - When 7 days or less remain, the workspace Owner gets an email. When the key expires, they get another one.
 - An expired key stops being accepted within 15 minutes. From then on, the Omni API responds `401` as for a nonexistent key, and the compatible route responds `422`.
+- On the routes to subscribe, cancel and delete a channel, the delivery center and reactivating a webhook, an expired key is refused as soon as it expires, with `401` and `{"error": {"type": "credential.expired"}}`.
 - To use the API again, generate a new API Key.
 
 ---
@@ -125,7 +126,9 @@ When the Secret Key has restricted access and lacks the route's permission, the 
 }
 ```
 
-`scope` holds the missing permission. When the route accepts more than one, the first comes back: on `GET /whatsapp/businesses`, which accepts `templates:read` or `flows:read`, it is `templates:read`. The permission is checked after the Secret Key and the [IP restriction](/en/security/ip-restriction).
+To grant the permission, the Owner or an Administrator generates a new key under **Security → API Credentials**, with the permission selected. The current key stops working immediately.
+
+`scope` holds the missing permission. When the route accepts more than one, the first comes back: on `GET /whatsapp/businesses`, which accepts `templates:read` or `flows:read`, it is `templates:read`. On a route that no permission allows, `scope` is `null`. The permission is checked after the Secret Key and the [IP restriction](/en/security/ip-restriction).
 
 A connected app's OAuth token follows the app's scopes, not the Secret Key permissions.
 
