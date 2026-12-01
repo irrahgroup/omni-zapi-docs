@@ -22,9 +22,9 @@ Triggered when a template's status changes (approved, rejected, etc.). The `fiel
     "value": {
       "event": "APPROVED",
       "message_template_id": "1027341066623944",
-      "message_template_name": "teste_visualizacao_template",
       "message_template_language": "pt_BR",
-      "reason": null
+      "message_template_name": "teste_visualizacao_template",
+      "reason": "NONE"
     },
     "waba_id": "1554659762413879"
   }
@@ -40,14 +40,39 @@ Triggered when a template's status changes (approved, rejected, etc.). The `fiel
 | `value.message_template_id` | string | Template ID |
 | `value.message_template_name` | string | Template name |
 | `value.message_template_language` | string | Template language (e.g. `pt_BR`) |
-| `value.reason` | string \| null | Reason (set on rejections; `NONE` on deletion; `null` in other cases) |
+| `value.message_template_category` | string | Template category (e.g. `MARKETING`, `UTILITY`, `AUTHENTICATION`). May be absent |
+| `value.reason` | string | Reason (set on rejections; `NONE` on approval and deletion). May be absent |
 | `waba_id` | string | WhatsApp Business Account (WABA) ID |
 
 ### Template deletion
 
-When a template is deleted from the panel or through the [API](/en/templates/delete-template), the webhook receives an `UPDATE_TEMPLATE_STATUS` with `value.event` set to `PENDING_DELETION`, whatever the template status was: approved, rejected, under review or any other. In this event, `value.reason` is `NONE`.
+When a template is deleted from the panel or through the [API](/en/templates/delete-template), the webhook receives an `UPDATE_TEMPLATE_STATUS` with `value.event` set to `PENDING_DELETION` and `value.reason` set to `NONE`:
 
-For an approved template, this notice is Meta's own and can arrive a few hours after the deletion.
+```json
+[
+  {
+    "field": "message_template_status_update",
+    "identifier": "019F950F34A47C38AFDEB99726CA308D",
+    "type": "TEMPLATE_STATUS",
+    "value": {
+      "event": "PENDING_DELETION",
+      "message_template_category": "MARKETING",
+      "message_template_id": "1027341066623944",
+      "message_template_language": "pt_BR",
+      "message_template_name": "teste_visualizacao_template",
+      "reason": "NONE"
+    },
+    "waba_id": "1554659762413879"
+  }
+]
+```
+
+The notice can arrive before or after the API response:
+
+- **Approved template:** the notice is Meta's own. It usually arrives between a few minutes before the API response and a few hours after it.
+- **Other statuses** (rejected, under review, paused, disabled and others): {projectName} sends the notice right after Meta confirms the deletion.
+
+The same template can produce more than one `PENDING_DELETION`, for example when Meta also sends one. Handle the event idempotently, by `value.message_template_id` and `value.event`, not by `identifier`, which changes with each notice. The notice does not replace the API response: the response is what confirms the deletion.
 
 ## `UPDATE_TEMPLATE_CATEGORY` — Category update
 
