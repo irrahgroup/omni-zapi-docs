@@ -18,6 +18,33 @@ The `content.type` field must be `TEMPLATE` and the template is sent within `att
 
 <ChannelSupport type="TEMPLATE" lang="en" />
 
+## Template variables
+
+<Info>
+  This rule takes effect with the next API update. Until then, the API does not check parameter names.
+</Info>
+
+The variable format comes from the template's `parameter_format` (see [Variables](/en/templates/anatomy#variables)).
+
+| `parameter_format` | How to send the parameters |
+|---|---|
+| `POSITIONAL` | As today: no `parameter_name`, in the order of the `{{1}}`, `{{2}}`... variables |
+| `NAMED` | Each `type: text` parameter in the body (`body`) and header (`header`) carries `parameter_name`, with the variable name **without the braces**, and a non-empty `text` |
+
+For the text `Hi {{name}}, your order {{order}} is out for delivery`:
+
+```json
+{
+  "type": "body",
+  "parameters": [
+    { "type": "text", "parameter_name": "name", "text": "Jane" },
+    { "type": "text", "parameter_name": "order", "text": "1042" }
+  ]
+}
+```
+
+If a parameter breaks the rule, the API responds `422` with `subCode` `TEMPLATE_PARAMETER_INVALID` and the message is not sent. See [Invalid template parameter](/en/messages/introduction#invalid-template-parameter).
+
 <Warning>
   On Meta Cloud API, the template must have `APPROVED` status to work. On Messenger there is no approval by name and language: `TEMPLATE` goes out as a generic Messenger template. Use the [Templates](/en/templates/introduction) endpoints to create and manage your templates.
 </Warning>
@@ -59,6 +86,19 @@ The `content.type` field must be `TEMPLATE` and the template is sent within `att
     "timestamp": "2026-10-22T14:00:00.123Z",
     "code": "BUSINESS_RULE_VIOLATION",
     "message": "Template 'atualizacao_pedido_v1' expects 3 body parameter(s) but 1 was provided"
+  }
+  ```
+</Note>
+
+<Note>
+  On a `NAMED` template, the API also refuses the send with `422`, `code` `BUSINESS_RULE_VIOLATION` and `subCode` `TEMPLATE_PARAMETER_INVALID` (from the update mentioned in [Template variables](#template-variables)). It happens when a text parameter comes without `parameter_name` (or empty), with a `parameter_name` that does not exist in the template, or with an empty or whitespace-only `text`. The message is not sent.
+
+  ```json
+  {
+    "timestamp": "2026-10-22T14:00:00.123Z",
+    "code": "BUSINESS_RULE_VIOLATION",
+    "subCode": "TEMPLATE_PARAMETER_INVALID",
+    "message": "Template parameter invalid: component 'body', parameter at index 1 has no parameter_name"
   }
   ```
 </Note>
