@@ -11,6 +11,44 @@ This page records the {projectName} changes that alter what your integration rec
   Handle your integration by `status`, `error`, `code` and `subCode`. The `message` text is meant for humans and may change without notice.
 </Info>
 
+<Update label="Month DD, 2026" description="Download errors of media by URL on the Meta Cloud API">
+
+## Media by URL on the Meta Cloud API: 400 when the URL is the problem
+
+When sending media by URL on a Meta Cloud API channel, through `POST /v1/channels/{channelId}/messages` or the media `/send-*` routes, a download failure that depends on whoever sent the URL now answers `400`, with a `subCode` that says what to fix. Before, these cases answered `502` `MEDIA_PROCESSING_FAILED`, like a platform failure.
+
+| Situation | Before | After |
+|---|---|---|
+| The media address answers `4xx`, except `408` and `429` | `502` `INTEGRATION_ERROR` / `MEDIA_PROCESSING_FAILED` | **`400`** `VALIDATION_ERROR` / `MEDIA_URL_UNREACHABLE`, `message` `"Media URL returned HTTP <status>"` |
+| The destination is a reserved name or a private or internal network address, also after a redirect | `502` `INTEGRATION_ERROR` / `MEDIA_PROCESSING_FAILED` | **`400`** `VALIDATION_ERROR` / `MEDIA_INVALID_URL`, `message` `"URL de mídia não permitida"` |
+| The file goes over the maximum size during the download, with no size given before | `502` `INTEGRATION_ERROR` / `MEDIA_PROCESSING_FAILED` | **`400`** `VALIDATION_ERROR` / `MEDIA_TOO_LARGE` |
+| The media address answers `408` or `429` | `502` `INTEGRATION_ERROR` / `MEDIA_PROCESSING_FAILED` | `502` `INTEGRATION_ERROR` / `MEDIA_DOWNLOAD_FAILED` |
+
+The `502` `MEDIA_DOWNLOAD_FAILED` for an address that answers `5xx`, does not answer in time or whose domain is not found does not change. In every case, the message is not sent, and the response does not carry the URL. Nothing changes on the other channels: a URL with an error is still accepted with `200`, and the failure comes through the webhook.
+
+Before:
+
+```http
+HTTP/1.1 502 Bad Gateway
+
+{"timestamp": "...", "code": "INTEGRATION_ERROR", "subCode": "MEDIA_PROCESSING_FAILED", "message": "Message sending failed"}
+```
+
+After:
+
+```http
+HTTP/1.1 400 Bad Request
+
+{"timestamp": "...", "code": "VALIDATION_ERROR", "subCode": "MEDIA_URL_UNREACHABLE", "message": "Media URL returned HTTP 403"}
+```
+
+### What to do
+
+- Handle the `400` with `MEDIA_URL_UNREACHABLE`, `MEDIA_INVALID_URL` or `MEDIA_TOO_LARGE` as a request error: repeating it with the same URL gives the same error. Fix the URL or the file before sending again.
+- Retry the send only on the `502`. See [Media by URL on the Meta Cloud API](/en/messages/introduction#media-by-url-on-the-meta-cloud-api).
+
+</Update>
+
 <Update label="November 18, 2026" description="Authentication and plan errors, Z_API webhooks and /send-* routes">
 
 The three changes below went to production on November 18, 2026.

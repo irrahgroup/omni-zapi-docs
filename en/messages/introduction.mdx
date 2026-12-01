@@ -254,13 +254,39 @@ The `code` is always `BUSINESS_RULE_VIOLATION`. With `[UNSUPPORTED_CHANNEL_TYPE]
 
 See [what each channel accepts](/en/channels/message-support).
 
+### Media by URL on the Meta Cloud API
+
+On the Meta Cloud API channel, the platform downloads the media sent by URL in the `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `GIF` and `PTV` types during the call. So the URL must be public: the file is downloaded without login, and the address cannot point or redirect to a private or internal network.
+
+If the download fails, the API refuses the send, and the message is not sent:
+
+| Status | `subCode` | When | What to do |
+|---|---|---|---|
+| `400` | `MEDIA_URL_UNREACHABLE` | The address answered with a `4xx` error, except `408` and `429`. The `message` carries the status, like `"Media URL returned HTTP 403"` | Check that the URL is right, that the file still exists and that it opens without login. If the URL is signed and expired, generate a new one |
+| `400` | `MEDIA_INVALID_URL` | The `url` value is neither an `http` or `https` address nor a Base64 `data:` value, or the destination is a reserved name or a private or internal network address, also after a redirect. For a refused destination, the `message` is always `"URL de mídia não permitida"`, without the reason | Use a public address |
+| `400` | `MEDIA_TOO_LARGE` | The file is over the maximum size for the type. The `message` carries the limit | Send a smaller file |
+| `502` | `MEDIA_DOWNLOAD_FAILED` | The download did not finish: the address answered `408`, `429` or `5xx`, did not answer in time, or its domain was not found | Send again later |
+
+In the `400` responses, the `code` is `VALIDATION_ERROR`. In the `502`, the `code` is `INTEGRATION_ERROR` and the `message` is `"Message sending failed"`. The response never carries the URL you sent.
+
+```json
+{
+  "timestamp": "2026-10-22T14:00:00.123Z",
+  "code": "VALIDATION_ERROR",
+  "subCode": "MEDIA_URL_UNREACHABLE",
+  "message": "Media URL returned HTTP 403"
+}
+```
+
+On the other channels, the API does not download the media during the call. A URL with an error or an internal destination is not refused right away: the API answers `200` with the `messageId`, and the failure comes in the message status webhook (`MESSAGE_STATUS`). See [what each channel accepts](/en/channels/message-support).
+
 ### Other errors
 
 | Status | `code` | When |
 |---|---|---|
 | `400` | `VALIDATION_ERROR` | The body does not fit the message type: a `content.type` that does not exist or a missing required field. The field comes in `message`, like `"Field 'content.type': invalid value"` |
 | `422` | `BUSINESS_RULE_VIOLATION` | Another send rule refused the message. Without `subCode`, the reason is only in `message` |
-| `502` | — | Failure on our side while processing the send. The body carries `"error": "integration_unavailable"`, or `code` with the fixed `message` `"Message sending failed"` |
+| `502` | `INTEGRATION_ERROR` | Failure on our side, or a temporary failure, while processing the send. The `message` is always `"Message sending failed"`, and the `subCode`, when present, tells the step that failed. While preparing media by URL on the Meta Cloud API, it is `MEDIA_DOWNLOAD_FAILED` (download, see [above](#media-by-url-on-the-meta-cloud-api)), `MEDIA_CONVERSION_FAILED` (file conversion), `MEDIA_UPLOAD_FAILED` (storage of the converted file) or `MEDIA_PROCESSING_FAILED` (another failure while preparing the media). When the failure has no code, the body carries `"error": "integration_unavailable"` instead of `code` |
 
 <Note>
   Refusals made before the message moves on to sending, such as an invalid Secret Key or an inactive subscription, come in another format, with only the `error` field.
