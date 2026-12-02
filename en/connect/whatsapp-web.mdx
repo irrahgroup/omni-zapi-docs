@@ -72,12 +72,13 @@ The API returns `qrcode`, the QR Code image, and `connected`, which is `true` wh
 
 ## QR Code signature error
 
-When the channel has no active subscription (no subscription on record, or with the `PENDING` or `CANCELED` status), the QR Code request is refused with `422` and no QR Code is returned. The refusal applies to `GET /v1/channels/{id}/zapi/qr-code` and to `GET /v1/channels/{id}/zapi/qr-code/image`. The `error` has `errors[0].name` equal to `NEED_SIGN_ZAPI`, and the body adds, after it, a `message` with the likely cause and what to do:
+When the channel has no active subscription (no subscription on record, or with the `PENDING` or `CANCELED` status), the QR Code request is refused with `422` and no QR Code is returned. The refusal applies to `GET /v1/channels/{id}/zapi/qr-code` and to `GET /v1/channels/{id}/zapi/qr-code/image`. The `error` has the provider error envelope format: `status` 424, `timestamp`, and `errors[0].name` equal to `NEED_SIGN_ZAPI`. After it, the body has a `message` with what to do:
 
 ```json
 {
   "error": {
-    "status": 422,
+    "status": 424,
+    "timestamp": "2026-12-02T14:00:00Z",
     "errors": [
       {
         "code": "307",
@@ -87,13 +88,13 @@ When the channel has no active subscription (no subscription on record, or with 
       }
     ]
   },
-  "message": "Z-API signature required: Z-API refused to generate the QR code for this WhatsApp Web channel. The usual cause is a channel without an active subscription: activate it in the panel at https://app.omni.z-api.io (ENTERPRISE accounts can also call GET /v1/channels/{channelId}/subscribe after the checkout) and request the QR code again. If the subscription is already active, try again in a few minutes and contact support if it keeps failing. See https://developer.omni.z-api.io/en/connect/whatsapp-web"
+  "message": "Z-API signature required: this WhatsApp Web channel has no active subscription. Activate it in the panel at https://app.omni.z-api.io (ENTERPRISE accounts: GET /v1/channels/{channelId}/subscribe) and request the QR code again. See https://developer.omni.z-api.io/en/connect/whatsapp-web"
 }
 ```
 
 To get the QR Code, activate the channel's subscription: in the panel or, for ENTERPRISE accounts, through the [channel subscription](/en/channels/subscribe-channel). Then request the QR Code again.
 
-If the Z-API refuses the QR Code even though the subscription check passed, the `error` keeps the provider envelope, with `status` 424 and `timestamp`.
+The same `error` format applies when the Z-API refuses the QR Code of a channel whose subscription check already passed.
 
 ## What is different on WhatsApp Web
 
