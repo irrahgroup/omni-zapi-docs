@@ -46,6 +46,51 @@ curl -X GET https://api.omni.z-api.io/whatsapp/businesses \
   -H "Authorization: Bearer SUA_SECRET_KEY"
 ```
 
+No painel, a Secret Key aparece como **Chave de API**. Ela aparece inteira só na hora em que é gerada: guarde-a em um lugar seguro.
+
+---
+
+## Acesso e prazo da Secret Key
+
+Ao gerar a Secret Key em **Segurança → Credenciais da API**, você escolhe o acesso e o prazo dela. Só o Proprietário e os Administradores do workspace geram a chave (veja as [funções do time](/security/team)).
+
+Para mudar o acesso ou o prazo, gere outra chave em **Gerar nova Chave de API**. A chave atual para de funcionar na hora, e a nova começa com o acesso e o prazo escolhidos. Uma chave que nunca passou por essa escolha tem acesso total e não vence. O Proprietário recebe um e-mail quando uma nova chave é gerada e quando quem gerou a chave sai do workspace.
+
+### Acesso total ou restrito
+
+- **Acesso total:** a chave chama todas as rotas da API.
+- **Acesso restrito:** a chave só chama as rotas das permissões marcadas. A restrição vale em toda a API: API Omni, templates, flows e [rota compatível Z-API](/z-api/introduction).
+
+Quando falta a permissão, a API responde `403`. Veja [Permissão que falta](#permissão-que-falta).
+
+### Permissões
+
+| Permissão | No painel | O que libera |
+|---|---|---|
+| `channels:read` | Ver canais | Listar e consultar canais, ver o status e o aparelho do WhatsApp Web, consultar as capacidades de grupos, contatos e ações de mensagem, ler grupos e contatos e verificar se um número existe. Na rota compatível, também os dados da instância (`/me`), a foto de perfil, a contagem da fila, catálogos, produtos e perfil comercial |
+| `channels:write` | Conectar e operar canais | Criar, conectar e ativar canais, gerar o QR Code e adicionar, remover e denunciar contatos. Na rota compatível, também gerenciar grupos e aceitar convite, limpar a fila, bloquear contatos e alterar catálogo, produto e perfil |
+| `channels:delete` | Desconectar e excluir canais | Desconectar, desativar e excluir canais |
+| `channel_tokens:read` | Ver token do canal | Não libera rota. Sem ela, o `token` não vem na criação, na listagem e na consulta de canal |
+| `messages:send` | Enviar mensagens | Enviar, editar, apagar, encaminhar, fixar e desafixar mensagens e escolher opção. Na rota compatível, também responder e marcar como lida |
+| `messages:read` | Ler mensagens | Só na rota compatível: conversas (`/chats`) e fila de mensagens (`GET` e `POST /queue`) |
+| `templates:read` | Ver templates | Listar, consultar e validar templates e listar as contas do WhatsApp Business (`GET /whatsapp/businesses`) |
+| `templates:write` | Gerenciar templates | Criar, editar, sincronizar e excluir templates e enviar mídia de template |
+| `flows:read` | Ver flows | Listar, consultar e validar flows e listar as contas do WhatsApp Business |
+| `flows:write` | Gerenciar flows | Criar, editar, sincronizar, publicar, descontinuar e excluir flows |
+| `webhooks:read` | Ver webhooks | Listar e consultar o webhook do canal, o global e o padrão, a central de entregas e a saúde dos webhooks |
+| `webhooks:write` | Gerenciar webhooks | Criar, alterar e apagar webhooks, reenviar entregas, reativar um webhook e ver o conteúdo das entregas |
+| `billing:read` | Ver cobrança | Não libera rota sozinha. Junto com `webhooks:write`, libera criar, alterar e apagar um webhook com eventos de cobrança ou da plataforma (`BILLING_*` e `CHANNEL_DISCONNECTED`) e, na central de entregas, ver o conteúdo e reenviar as entregas desses eventos |
+| `billing:write` | Gerenciar assinatura | Assinar e cancelar a assinatura de um canal |
+
+### Prazo
+
+Na geração, escolha **Sem expiração**, **30 dias**, **90 dias** ou **365 dias**. O prazo conta a partir da geração da chave.
+
+- Quando faltam 7 dias ou menos para vencer, o Proprietário do workspace recebe um e-mail. Quando a chave vence, recebe outro.
+- A chave vencida para de ser aceita em até 15 minutos. A partir daí, a API Omni responde `401` como a uma chave inexistente, e a rota compatível responde `422`.
+- Nas rotas de assinar, cancelar e excluir canal, da central de entregas e de reativar webhook, a chave vencida é recusada já no vencimento, com `401` e `{"error": {"type": "credential.expired"}}`.
+- Para voltar a usar a API, gere uma nova Chave de API.
+
 ---
 
 ## Erros de autenticação
@@ -57,7 +102,7 @@ Esta seção vale para a **API Omni** (`https://api.omni.z-api.io/v1/...`). Quan
 | Header ausente ou vazio | `Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
 | Public Key (começa com `pk_`) | `Authorization invalid: this is the Public Key, which only works in the channel connection SDK. Send the workspace Secret Key as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
 | Fora do formato (ex.: o token do canal) | `Authorization invalid: the value sent is not a Secret Key. Send the workspace Secret Key, generated under Security in the panel, as "Authorization: Bearer <secret-key>". The channel token is not accepted here. See https://developer.omni.z-api.io/en/authentication` |
-| Inexistente ou revogada | `Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
+| Inexistente, revogada ou vencida | `Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as "Authorization: Bearer <secret-key>". See https://developer.omni.z-api.io/en/authentication` |
 
 O `<secret-key>` é literal: a resposta nunca repete o valor enviado. Trate o erro pelo `error`; o `message` é para leitura e pode mudar.
 
@@ -66,15 +111,33 @@ O `<secret-key>` é literal: a resposta nunca repete o valor enviado. Trate o er
 </Note>
 
 <Note>
-  Os `401` acima são da **API Omni**. Na [rota compatível Z-API](/z-api/introduction) (`/instances/{id}/token/{token}/...`) a autenticação **não mudou**: a recusa vem como `{"error": "Authorization invalid"}`, sem `message` e sem `WWW-Authenticate` — `400` quando o header está ausente ou vazio e `422` quando o formato é inválido ou a chave não existe. O formato aceito é o mesmo (`^[a-z0-9_]+$`), então o token do canal colado no lugar da Secret Key também é recusado ali, com `422`.
+  Os `401` acima são da **API Omni**. Na [rota compatível Z-API](/z-api/introduction) (`/instances/{id}/token/{token}/...`) a recusa vem como `{"error": "Authorization invalid"}`, sem `message` e sem `WWW-Authenticate` — `400` quando o header está ausente ou vazio e `422` quando o formato é inválido ou a chave não existe. O formato aceito é o mesmo (`^[a-z0-9_]+$`), então o token do canal colado no lugar da Secret Key também é recusado ali, com `422`. Com acesso restrito, a rota sem a permissão responde `403` com `{"error": "Secret key scope does not allow this route", "scope": "messages:send", "type": "credential.scope.denied"}`.
 </Note>
+
+### Permissão que falta
+
+Quando a Secret Key tem acesso restrito e não tem a permissão da rota, a API Omni responde `403`:
+
+```json
+{
+  "error": "credential_scope_denied",
+  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+  "scope": "channels:read"
+}
+```
+
+Para dar a permissão, o Proprietário ou um Administrador gera uma nova chave em **Segurança → Credenciais da API**, com a permissão marcada. A chave atual para de funcionar na hora.
+
+O `scope` traz a permissão que falta. Quando a rota aceita mais de uma, vem a primeira: em `GET /whatsapp/businesses`, que aceita `templates:read` ou `flows:read`, vem `templates:read`. Em rota que nenhuma permissão libera, o `scope` vem `null`. A permissão é conferida depois da Secret Key e da [restrição de IP](/security/ip-restriction).
+
+O token OAuth de um app conectado segue os escopos do app, e não as permissões da Secret Key.
 
 ## Resumo
 
 | Chave | Uso | Onde usar | Pode expor no frontend? |
 |---|---|---|---|
 | **Public Key** | [SDK de conexão de canais](/channels/connect-channel) | Frontend ou backend | Sim |
-| **Secret Key** | Todas as chamadas de API ([canais](/channels/introduction), [templates](/templates/introduction), [mensagens](/messages/introduction)) | Apenas backend | Não |
+| **Secret Key** | Chamadas de API, conforme o acesso da chave ([canais](/channels/introduction), [templates](/templates/introduction), [mensagens](/messages/introduction)) | Apenas backend | Não |
 
 ## Próximos passos
 

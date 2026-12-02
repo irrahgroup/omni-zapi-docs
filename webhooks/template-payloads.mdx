@@ -2,7 +2,7 @@
 title: "Estrutura dos payloads de template"
 description: "Exemplos reais dos payloads recebidos no seu webhook para cada evento de template"
 sidebarTitle: "Payloads de template"
-keywords: ["payload", "UPDATE_TEMPLATE_STATUS", "UPDATE_TEMPLATE_CATEGORY"]
+keywords: ["payload", "UPDATE_TEMPLATE_STATUS", "UPDATE_TEMPLATE_CATEGORY", "PENDING_DELETION"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -22,9 +22,9 @@ Disparado quando o status de um template muda (aprovado, rejeitado, etc.). O cam
     "value": {
       "event": "APPROVED",
       "message_template_id": "1027341066623944",
-      "message_template_name": "teste_visualizacao_template",
       "message_template_language": "pt_BR",
-      "reason": null
+      "message_template_name": "teste_visualizacao_template",
+      "reason": "NONE"
     },
     "waba_id": "1554659762413879"
   }
@@ -36,12 +36,43 @@ Disparado quando o status de um template muda (aprovado, rejeitado, etc.). O cam
 | `field` | string | Tipo do evento na Meta — `message_template_status_update` |
 | `identifier` | string | Identificador do evento |
 | `type` | string | Tipo interno — `TEMPLATE_STATUS` |
-| `value.event` | string | Novo status do template (ex.: `APPROVED`, `REJECTED`) |
+| `value.event` | string | Novo status do template (ex.: `APPROVED`, `REJECTED`, `PENDING_DELETION`) |
 | `value.message_template_id` | string | ID do template |
 | `value.message_template_name` | string | Nome do template |
 | `value.message_template_language` | string | Idioma do template (ex.: `pt_BR`) |
-| `value.reason` | string \| null | Motivo (preenchido em rejeições; `null` caso contrário) |
+| `value.message_template_category` | string | Categoria do template (ex.: `MARKETING`, `UTILITY`, `AUTHENTICATION`). Pode não vir |
+| `value.reason` | string | Motivo (preenchido em rejeições; `NONE` na aprovação e na exclusão). Pode não vir |
 | `waba_id` | string | ID da conta WhatsApp Business (WABA) |
+
+### Exclusão de template
+
+Quando um template é excluído pelo painel ou pela [API](/templates/delete-template), o webhook recebe um `UPDATE_TEMPLATE_STATUS` com `value.event` igual a `PENDING_DELETION` e `value.reason` igual a `NONE`:
+
+```json
+[
+  {
+    "field": "message_template_status_update",
+    "identifier": "019F950F34A47C38AFDEB99726CA308D",
+    "type": "TEMPLATE_STATUS",
+    "value": {
+      "event": "PENDING_DELETION",
+      "message_template_category": "MARKETING",
+      "message_template_id": "1027341066623944",
+      "message_template_language": "pt_BR",
+      "message_template_name": "teste_visualizacao_template",
+      "reason": "NONE"
+    },
+    "waba_id": "1554659762413879"
+  }
+]
+```
+
+O aviso pode chegar antes ou depois da resposta da API:
+
+- **Template aprovado:** o aviso é o da própria Meta. Costuma chegar entre alguns minutos antes da resposta da API e algumas horas depois.
+- **Outros status** (rejeitado, em análise, pausado, desativado e outros): o {projectName} envia o aviso logo depois que a Meta confirma a exclusão.
+
+O mesmo template pode gerar mais de um `PENDING_DELETION`, por exemplo quando a Meta também avisa. Trate o evento de forma idempotente, pelo `value.message_template_id` e pelo `value.event`, e não pelo `identifier`, que muda a cada aviso. O aviso não substitui a resposta da API: é ela que confirma a exclusão.
 
 ## `UPDATE_TEMPLATE_CATEGORY` — Atualização de categoria
 
