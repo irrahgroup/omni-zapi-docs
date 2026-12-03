@@ -44,8 +44,10 @@
         },
         "responses": {
           "200": { "$ref": "#/components/responses/MessageSuccess" },
+          "400": { "$ref": "#/components/responses/MediaRefused" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
-          "422": { "$ref": "#/components/responses/ChannelDisconnected" }
+          "422": { "$ref": "#/components/responses/ChannelDisconnected" },
+          "502": { "$ref": "#/components/responses/MediaDownloadFailed" }
         }
       }
     }
@@ -78,6 +80,28 @@
             "example": { "timestamp": "2026-10-22T14:00:00.123Z", "code": "BUSINESS_RULE_VIOLATION", "subCode": "CHANNEL_DISCONNECTED", "message": "Channel is disconnected" }
           }
         }
+      },
+      "MediaRefused": {
+        "description": "On the Meta Cloud API, the media at the URL was refused on download, and the message was not sent: the address answered `4xx` (`MEDIA_URL_UNREACHABLE`), the URL is not a public `http` or `https` address (`MEDIA_INVALID_URL`) or the file is over the maximum size (`MEDIA_TOO_LARGE`). Fix the URL or the file and send again.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/SendError" },
+            "examples": {
+              "mediaUrlUnreachable": { "summary": "MEDIA_URL_UNREACHABLE: the address answered 403", "value": { "timestamp": "2026-10-22T14:00:00.123Z", "code": "VALIDATION_ERROR", "subCode": "MEDIA_URL_UNREACHABLE", "message": "Media URL returned HTTP 403" } },
+              "mediaInvalidUrl": { "summary": "MEDIA_INVALID_URL: destination on an internal network", "value": { "timestamp": "2026-10-22T14:00:00.123Z", "code": "VALIDATION_ERROR", "subCode": "MEDIA_INVALID_URL", "message": "URL de mídia não permitida" } },
+              "mediaTooLarge": { "summary": "MEDIA_TOO_LARGE: file over the limit", "value": { "timestamp": "2026-10-22T14:00:00.123Z", "code": "VALIDATION_ERROR", "subCode": "MEDIA_TOO_LARGE", "message": "Mídia excede o tamanho máximo permitido (máx 104857600 bytes)" } }
+            }
+          }
+        }
+      },
+      "MediaDownloadFailed": {
+        "description": "On the Meta Cloud API, the media download did not finish: the address answered `408`, `429` or `5xx`, did not answer in time, or its domain was not found. The message was not sent: send it again later.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/SendError" },
+            "example": { "timestamp": "2026-10-22T14:00:00.123Z", "code": "INTEGRATION_ERROR", "subCode": "MEDIA_DOWNLOAD_FAILED", "message": "Message sending failed" }
+          }
+        }
       }
     },
     "schemas": {
@@ -105,7 +129,7 @@
                   "type": "object",
                   "required": ["url"],
                   "properties": {
-                    "url": { "type": "string", "description": "Video URL" },
+                    "url": { "type": "string", "description": "Public video URL. The file is downloaded without login, and the address cannot point or redirect to a private or internal network. On the Meta Cloud API, the download happens during the call" },
                     "caption": { "type": "string", "description": "Video caption" }
                   }
                 }
