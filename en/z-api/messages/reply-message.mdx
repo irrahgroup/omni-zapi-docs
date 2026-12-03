@@ -4,20 +4,39 @@ description: "Quoted reply to an existing message"
 sidebarTitle: "Reply with a quote"
 ---
 
+import { projectName } from '/snippets/variables.mdx';
+
 ## Overview
 
-In Z-API, to reply quoting a message, you include the `messageId` attribute in the body of a send endpoint.
+In Z-API, to reply quoting a message, you include the `messageId` attribute in the body of a send endpoint. In the Z-API Compatibility version, quoting works on the WhatsApp Web and Official WhatsApp channels: in the customer's WhatsApp, the reply shows the excerpt of the original message on top.
 
-<Warning>
-  In the Z-API Compatibility version, quoted replies are **not available**, neither on Official WhatsApp nor on WhatsApp Web. The `messageId` attribute is accepted in sends, but the message reaches the customer as a regular message, without quoting the original.
-</Warning>
+The `messageId` is the message id in {projectName}: the one a send response returns, or the one that comes in the webhook (in the standard webhook format, `message._id`). It is not the WhatsApp message id. An empty `messageId`, or one with only spaces, is ignored, and the message goes out without a quote.
 
-If you are migrating from Z-API, a send with `messageId` does not fail: the API responds as usual and the message is delivered, only without the quote. Do not use this field expecting the customer to see the original message.
+## Routes that quote
 
-In the [`send-reaction`](/en/z-api/messages/send-reaction) and [`send-remove-reaction`](/en/z-api/messages/send-remove-reaction) routes, `messageId` has another role: it identifies the message that receives the reaction, and it still applies.
+The message goes out quoted on these routes:
 
-## How to quote a message
+- `send-text`, `send-link`, `send-location`, `send-image`, `send-audio`, `send-video`, `send-document/{extension}`, `send-sticker`, `send-button-list` and `send-button-actions`;
+- on Official WhatsApp, also `send-gif` and `send-ptv`, which go out as an image and as a video.
 
-To send a message quoting another one, use the Omni Z-API message routes with the `content.messageIdReply` field. Quoting works on the Official WhatsApp channel (Meta Cloud API). See [Replying with a quote](/en/messages/introduction#replying-with-a-quote).
+In the [`send-reaction`](/en/z-api/messages/send-reaction) and [`send-remove-reaction`](/en/z-api/messages/send-remove-reaction) routes, `messageId` has another role: it identifies the message that receives the reaction. On the other send routes, such as `send-contact` and `send-button-otp`, `messageId` is ignored, and the message goes out without a quote.
+
+## Same conversation
+
+The quoted message must belong to the same channel and to the conversation with the send's `phone`. On WhatsApp Web, a group message is quoted only in the same group. The rules for each channel are in [Replying with a quote](/en/messages/introduction#replying-with-a-quote).
+
+## When the quote is refused
+
+When the `messageId` cannot be quoted, the send responds `502` `{"error": "failed to send message"}`, and the message is not sent. This happens when:
+
+- no message in the channel has that `messageId`;
+- the quoted message belongs to another conversation;
+- sending the quoted message failed.
+
+To quote a message you have just sent, wait for its send webhook. Before that, the quote may be refused.
+
+## On the {projectName} message routes
+
+On the {projectName} message routes, quoting uses the `content.messageIdReply` field, and the refusal carries the reason in `subCode`. See [Replying with a quote](/en/messages/introduction#replying-with-a-quote).
 
 The `privateAnswer` attribute (private reply in groups) from Z-API is not compatible with the official API and is not available in this version.
