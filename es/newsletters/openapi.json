@@ -1,0 +1,1887 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Newsletters",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/newsletters/capabilities": {
+      "get": {
+        "summary": "Capacidades de newsletters",
+        "description": "Lista las operaciones de newsletters disponibles en el canal. Fuera de WhatsApp Web, la lista viene vacía.",
+        "operationId": "newslettersCapabilities",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capacidades de newsletters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "whatsappWeb": {
+                    "value": {
+                      "type": "Z_API_WHATSAPP",
+                      "operations": [
+                        "LIST_NEWSLETTERS",
+                        "SEARCH_NEWSLETTERS",
+                        "CREATE_NEWSLETTER",
+                        "GET_NEWSLETTER",
+                        "LIST_FOLLOWERS",
+                        "RENAME_NEWSLETTER",
+                        "UPDATE_NEWSLETTER_DESCRIPTION",
+                        "UPDATE_NEWSLETTER_PICTURE",
+                        "UPDATE_NEWSLETTER_SETTINGS",
+                        "FOLLOW_NEWSLETTER",
+                        "UNFOLLOW_NEWSLETTER",
+                        "MUTE_NEWSLETTER",
+                        "UNMUTE_NEWSLETTER",
+                        "ACCEPT_ADMIN_INVITE",
+                        "REVOKE_ADMIN_INVITE",
+                        "REMOVE_ADMIN",
+                        "TRANSFER_OWNERSHIP",
+                        "DELETE_NEWSLETTER"
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "value": {
+                      "type": "META_WHATSAPP",
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters": {
+      "get": {
+        "summary": "Listar newsletters",
+        "description": "Lista las newsletters (canales de WhatsApp) que el número posee o sigue. La lista no está paginada: la ruta devuelve todas las newsletters de una vez, hasta el límite de tamaño del reenvío (5 MiB). Por encima de eso, responde `502` `provider_response_too_large`. Permiso de una Secret Key con acceso restringido: `channels:read`.",
+        "operationId": "listNewsletters",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Éxito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Newsletter"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "content": [
+                    {
+                      "id": "999999999999999999@newsletter",
+                      "name": "Novidades da loja",
+                      "description": "Avisos e promoções",
+                      "state": "ACTIVE",
+                      "createdAt": "2023-09-19T11:23:08Z",
+                      "followersCount": 150,
+                      "inviteLink": "https://whatsapp.com/channel/EXEMPLO",
+                      "verified": false,
+                      "pictureUrl": "https://example.com/picture.jpg",
+                      "previewUrl": "https://example.com/preview.jpg",
+                      "muted": false,
+                      "role": "OWNER"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      },
+      "post": {
+        "summary": "Crear newsletter",
+        "description": "Crea una newsletter (canal de WhatsApp) en el número. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "createNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Nombre de la newsletter"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Descripción de la newsletter"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "example": {
+                "name": "Novidades da loja",
+                "description": "Avisos e promoções"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                },
+                "example": {
+                  "id": "999999999999999999@newsletter"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/search": {
+      "post": {
+        "summary": "Buscar newsletters",
+        "description": "Busca newsletters por texto, países y tipo de vista. No disponible por ahora: responde `502` `integration_unavailable` en todas las llamadas, hasta la corrección. `countries` es obligatorio. Los demás campos son opcionales. La ruta no pagina: `limit` define el máximo de resultados. Permiso de una Secret Key con acceso restringido: `channels:read`.",
+        "operationId": "searchNewsletters",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "Texto de la búsqueda"
+                  },
+                  "view": {
+                    "type": "string",
+                    "description": "Tipo de vista",
+                    "enum": [
+                      "RECOMMENDED",
+                      "TRENDING",
+                      "POPULAR",
+                      "NEW"
+                    ]
+                  },
+                  "countries": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Códigos ISO de los países, como `BR`. Obligatorio"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Cantidad máxima de resultados, desde 1"
+                  }
+                },
+                "required": [
+                  "countries"
+                ]
+              },
+              "example": {
+                "text": "Z-API",
+                "view": "TRENDING",
+                "countries": [
+                  "BR"
+                ],
+                "limit": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Éxito. No disponible por ahora: la ruta responde `502` hasta la corrección, y el formato de la respuesta se confirmará cuando vuelva."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}": {
+      "get": {
+        "summary": "Consultar newsletter",
+        "description": "Devuelve los datos de una newsletter. Los seguidores no vienen en esta respuesta. Usa [Listar seguidores](/es/newsletters/list-followers). En `state`, `NOT_FOUND` indica que la newsletter ya no existe. Un campo que el canal no devuelve sale `null`. Permiso de una Secret Key con acceso restringido: `channels:read`.",
+        "operationId": "getNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Éxito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Newsletter"
+                },
+                "example": {
+                  "id": "999999999999999999@newsletter",
+                  "name": "Novidades da loja",
+                  "description": "Avisos e promoções",
+                  "state": "ACTIVE",
+                  "createdAt": "2023-09-19T11:23:08Z",
+                  "followersCount": 150,
+                  "inviteLink": "https://whatsapp.com/channel/EXEMPLO",
+                  "verified": false,
+                  "pictureUrl": "https://example.com/picture.jpg",
+                  "previewUrl": "https://example.com/preview.jpg",
+                  "muted": false,
+                  "role": "OWNER"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Eliminar newsletter",
+        "description": "Elimina una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "deleteNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/followers": {
+      "get": {
+        "summary": "Listar seguidores",
+        "description": "Devuelve los seguidores de una newsletter. La lista no está paginada y puede superar el límite de tamaño del reenvío (5 MiB): en ese caso la ruta responde `502` `provider_response_too_large`. Según Z-API, solo vuelven los seguidores que están en la lista de contactos del número, y el número debe ser admin de la newsletter. `contact` es el teléfono o un ID `@lid`; `phone` y los demás campos vienen `null` cuando el canal no los informa. Permiso de una Secret Key con acceso restringido: `channels:read`.",
+        "operationId": "listFollowers",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Éxito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NewsletterFollower"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "content": [
+                    {
+                      "contact": "5511999999999",
+                      "phone": "5511999999999",
+                      "name": "Maria",
+                      "username": null,
+                      "role": "FOLLOWER",
+                      "followedAt": "2023-09-19T11:23:08Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/name": {
+      "put": {
+        "summary": "Renombrar newsletter",
+        "description": "Cambia el nombre de una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "renameNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Nuevo nombre de la newsletter"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "example": {
+                "name": "Novidades da loja"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/description": {
+      "put": {
+        "summary": "Cambiar la descripción de la newsletter",
+        "description": "Cambia la descripción de una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "updateNewsletterDescription",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "description": "Nueva descripción. Un texto vacío borra la descripción"
+                  }
+                },
+                "required": [
+                  "description"
+                ]
+              },
+              "example": {
+                "description": "Avisos e promoções"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/picture": {
+      "put": {
+        "summary": "Cambiar la imagen de la newsletter",
+        "description": "Cambia la imagen de una newsletter a partir de un enlace. La API nueva no convierte multimedia: solo enlace `http` o `https`. Base64 y `data:` reciben `400` con `url must be an http or https link to the image`. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "updateNewsletterPicture",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Enlace `http` o `https` de la imagen. Base64 y `data:` reciben `400`"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              },
+              "example": {
+                "url": "https://example.com/logo.png"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/settings": {
+      "put": {
+        "summary": "Cambiar la configuración de la newsletter",
+        "description": "Cambia qué reacciones acepta la newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "updateNewsletterSettings",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reactions": {
+                    "type": "string",
+                    "description": "Reacciones aceptadas",
+                    "enum": [
+                      "BASIC",
+                      "ALL"
+                    ]
+                  }
+                },
+                "required": [
+                  "reactions"
+                ]
+              },
+              "example": {
+                "reactions": "BASIC"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/follow": {
+      "post": {
+        "summary": "Seguir newsletter",
+        "description": "Hace que el número siga una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "followNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Dejar de seguir newsletter",
+        "description": "Hace que el número deje de seguir una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "unfollowNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/mute": {
+      "post": {
+        "summary": "Silenciar newsletter",
+        "description": "Silencia las notificaciones de una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "muteNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Reactivar notificaciones de la newsletter",
+        "description": "Reactiva las notificaciones de una newsletter silenciada. Permiso de una Secret Key con acceso restringido: `channels:write`.",
+        "operationId": "unmuteNewsletter",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/admin-invite/accept": {
+      "post": {
+        "summary": "Aceptar invitación de admin",
+        "description": "Acepta la invitación del número para administrar una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`. Responde `204` incluso cuando no había invitación ni admin: éxito significa que el canal aceptó la solicitud, no que algo cambió.",
+        "operationId": "acceptAdminInvite",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites/{contact}": {
+      "delete": {
+        "summary": "Anular invitación de admin",
+        "description": "Anula la invitación de administrador hecha a un contacto. Permiso de una Secret Key con acceso restringido: `channels:write`. Responde `204` incluso cuando no había invitación ni admin: éxito significa que el canal aceptó la solicitud, no que algo cambió.",
+        "operationId": "revokeAdminInvite",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "description": "Teléfono del contacto invitado, como `5511999999999`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/admins/{contact}": {
+      "delete": {
+        "summary": "Quitar admin",
+        "description": "Quita a un contacto de la administración de una newsletter. Permiso de una Secret Key con acceso restringido: `channels:write`. Responde `204` incluso cuando no había invitación ni admin: éxito significa que el canal aceptó la solicitud, no que algo cambió.",
+        "operationId": "removeAdmin",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "description": "Teléfono del admin a quitar, como `5511999999999`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/newsletters/{newsletterId}/owner": {
+      "put": {
+        "summary": "Transferir la propiedad",
+        "description": "Transfiere la propiedad de una newsletter a otro contacto. El `contact` va en el cuerpo, no en la ruta, y sigue la misma regla de tamaño y caracteres de los parámetros de ruta. Permiso de una Secret Key con acceso restringido: `channels:write`. Solo un admin existente puede recibir la propiedad: para otro contacto, responde `502` `provider_refused`.",
+        "operationId": "transferOwnership",
+        "tags": [
+          "Newsletters"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "newsletterId",
+            "in": "path",
+            "required": true,
+            "description": "ID de la newsletter, con el sufijo `@newsletter`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contact": {
+                    "type": "string",
+                    "description": "Teléfono o ID del nuevo propietario, de 1 a 128 caracteres"
+                  },
+                  "leaveAdmin": {
+                    "type": "boolean",
+                    "description": "Si es `true`, el número deja de ser admin después de la transferencia"
+                  }
+                },
+                "required": [
+                  "contact"
+                ]
+              },
+              "example": {
+                "contact": "5511999999999",
+                "leaveAdmin": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Éxito, sin cuerpo en la respuesta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Created": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "Newsletter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ACTIVE",
+              "NOT_FOUND",
+              null
+            ]
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "followersCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "inviteLink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pictureUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previewUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "muted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "OWNER",
+              "FOLLOWER",
+              null
+            ]
+          }
+        }
+      },
+      "NewsletterFollower": {
+        "type": "object",
+        "properties": {
+          "contact": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "FOLLOWER",
+              null
+            ]
+          },
+          "followedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Secret Key ausente o inválida",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Siempre `Bearer`",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        }
+      },
+      "InstanceNotFound": {
+        "description": "Canal (instancia) no encontrado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "instance not found"
+            }
+          }
+        }
+      },
+      "ProviderRateLimited": {
+        "description": "El canal pidió esperar. El header `Retry-After` trae el tiempo en segundos cuando el canal lo envía. Los demás rechazos del canal (`4xx`) llegan con el mismo status que dio y el mismo cuerpo",
+        "headers": {
+          "Retry-After": {
+            "description": "Segundos a esperar antes de repetir. Solo viene cuando el canal envía el tiempo en segundos",
+            "schema": {
+              "type": "string"
+            },
+            "example": "30"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "provider_error"
+            }
+          }
+        }
+      },
+      "IntegrationTimeout": {
+        "description": "El canal superó el plazo para responder. La ruta solo lee datos: puedes repetir la llamada",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "integration_timeout",
+              "message": "The operation took too long to complete. Try again in a few moments."
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Solicitud inválida: parámetro de ruta o campo fuera de las reglas, o cuerpo que no es un objeto JSON. El valor enviado nunca vuelve en el texto",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "field": {
+                "summary": "Campo fuera de las reglas",
+                "value": {
+                  "error": "name is required and must be a non-empty text"
+                }
+              },
+              "pathParameter": {
+                "summary": "Parámetro de ruta",
+                "value": {
+                  "error": "newsletterId must have 1 to 128 ASCII characters from ! to ~, without /, \\, ?, # or %"
+                }
+              },
+              "body": {
+                "summary": "Cuerpo ausente o que no es un objeto JSON",
+                "value": {
+                  "error": "Required request body is missing"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "El cuerpo supera 1 MiB",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "payload_too_large"
+            }
+          }
+        }
+      },
+      "ForbiddenScope": {
+        "description": "IP fuera de la lista de IPs del workspace, o Secret Key con acceso restringido sin el permiso de la ruta. Las apps OAuth y el MCP también reciben `403` en las operaciones (`insufficient_scope`)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ipNotAllowed": {
+                "summary": "IP fuera de la lista",
+                "value": {
+                  "error": "ip_not_allowed",
+                  "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                }
+              },
+              "scopeDenied": {
+                "summary": "Clave sin el permiso de la ruta",
+                "value": {
+                  "error": "Secret key scope does not allow this route",
+                  "scope": "channels:write",
+                  "type": "credential.scope.denied"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Instancia no aprovisionada, suscripción inactiva, workspace bloqueado u operación no soportada por el canal. Solo WhatsApp Web tiene estas operaciones",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "instanceNotProvisioned": {
+                "summary": "Instancia no aprovisionada",
+                "value": {
+                  "error": "instance is not provisioned"
+                }
+              },
+              "subscriptionInactive": {
+                "summary": "Suscripción inactiva",
+                "value": {
+                  "error": "instance subscription is not active"
+                }
+              },
+              "workspaceBlocked": {
+                "summary": "Workspace bloqueado",
+                "value": {
+                  "error": "You are blocked, contact support.",
+                  "message": "You are blocked, contact support. This workspace is blocked on the platform, so sending, editing and group calls are refused until it is unblocked. Talk to support through the panel at https://app.omni.z-api.io."
+                }
+              },
+              "operationNotSupported": {
+                "summary": "Operación no soportada por el canal",
+                "value": {
+                  "error": "operation not supported for this instance",
+                  "message": "Listing newsletters is not supported on WhatsApp official API (Meta) channels: the official API does not offer newsletters. Use a WhatsApp Web channel for newsletters; GET /v1/channels/{id}/newsletters/capabilities lists what each channel supports."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReadBadGateway": {
+        "description": "Falla de conexión con el canal, respuesta fuera del formato esperado, o respuesta demasiado grande",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "unavailable": {
+                "summary": "Canal no disponible",
+                "value": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              },
+              "tooLarge": {
+                "summary": "Respuesta demasiado grande",
+                "value": {
+                  "error": "provider_response_too_large",
+                  "message": "The channel answer is too large. Use a smaller pageSize."
+                }
+              }
+            }
+          }
+        }
+      },
+      "WriteBadGateway": {
+        "description": "El canal respondió que no aplicó la operación, o la conexión con el canal falló, o dio una respuesta fuera del formato esperado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "refused": {
+                "summary": "El canal no aplicó la operación",
+                "value": {
+                  "error": "provider_refused",
+                  "message": "The WhatsApp channel answered that it did not apply the operation, without a reason. Check that the number can do it (for example, that it owns or administers the resource and that the ids are right) before trying again."
+                }
+              },
+              "unavailable": {
+                "summary": "Canal no disponible",
+                "value": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              }
+            }
+          }
+        }
+      },
+      "OutcomeUnknown": {
+        "description": "El canal superó el plazo para responder. La operación puede haberse completado: verifica el resultado antes de repetir",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "outcome_unknown",
+              "message": "The operation did not finish in time and may still be completed. Check the result before trying again."
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key"
+      }
+    }
+  }
+}

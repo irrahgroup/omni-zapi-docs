@@ -152,7 +152,7 @@ The `messageId` is a 32-character uppercase hexadecimal string. Store this value
 
 ## Replying with a quote
 
-On the Meta Cloud API channel, a message can go out as a reply to another message in the conversation. In the customer's WhatsApp, it shows the excerpt of the original message on top. Send the reference of the quoted message in `content.messageIdReply`:
+On the Meta Cloud API and WhatsApp Web channels, a message can go out as a reply to another message in the conversation. In the customer's WhatsApp, it shows the excerpt of the original message on top. Send the reference of the quoted message in `content.messageIdReply`:
 
 ```json
 {
@@ -175,13 +175,28 @@ The reference can be:
 - the webhook's `message._id`, of a received or sent message;
 - the `identifier` of an item in the webhook's `contents` or `attachments`.
 
-The quoted message must belong to the same channel and to the conversation with the same contact as the `recipient`. For Brazilian numbers, the contact with and without the ninth digit counts as the same.
+The quoted message must belong to the same channel and the same conversation as the `recipient`:
 
-The types that go out quoted are `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` and `INTERACTIVE_FLOW`. The other types, such as `TEMPLATE`, `REACTION` and `CONTACT`, do not go out quoted.
+- **Meta Cloud API:** the conversation with the same contact. For Brazilian numbers, the contact with and without the ninth digit counts as the same.
+- **WhatsApp Web, in a group:** a group message is quoted only in the same group, with the group id in the `recipient`.
+- **WhatsApp Web, in a one-to-one conversation:** the contact appears by phone number or by LID (ending in `@lid`). Between phone numbers, the ninth-digit rule applies; between LIDs, they must be equal.
 
-The API finds the quoted message's Meta id on its own. Do not send `content.integrationIdReply`: together with `messageIdReply`, it is ignored; on its own, it makes the API refuse the send.
+<Warning>
+  On WhatsApp Web, when the `recipient` is a phone number and the quoted message only has the contact's LID, or the other way around, the API cannot tell whether it is the same contact and accepts the quote. In that case, check yourself that the quoted message belongs to the conversation with the `recipient`.
+</Warning>
 
-On the other channels, quoted replies are not supported: the API does not check `content.messageIdReply` and does not guarantee the quote.
+The types that go out quoted depend on the channel:
+
+| Channel | Types |
+|---|---|
+| Meta Cloud API | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` and `INTERACTIVE_FLOW` |
+| WhatsApp Web | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION` and `INTERACTIVE_LIST` |
+
+The other types, such as `TEMPLATE`, `REACTION` and `CONTACT`, do not go out quoted.
+
+The API finds the quoted message's WhatsApp id on its own. Do not send `content.integrationIdReply`: together with `messageIdReply`, it is ignored; on its own, it makes the API refuse the send.
+
+On Instagram, Messenger and Telegram, quoted replies are not supported: the API does not check `content.messageIdReply` and does not guarantee the quote.
 
 ### When the API refuses the quote
 
@@ -192,8 +207,8 @@ The refusal happens before sending: the message is not sent, gets no `messageId`
 | `400` | — | `content.messageIdReply` empty or only spaces, or `content.integrationIdReply` without `content.messageIdReply`. The `code` is `VALIDATION_ERROR`, and the field comes in `message`: `"Field 'content.messageIdReply': ..."` |
 | `422` | `REPLY_NOT_SUPPORTED` | The message type does not go out quoted |
 | `422` | `QUOTED_MESSAGE_NOT_FOUND` | No message in this channel has that reference |
-| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | The quoted message belongs to a conversation with another contact |
-| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | Meta refused to send the quoted message, so there is no message to quote on WhatsApp |
+| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | The quoted message belongs to another conversation |
+| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | Sending the quoted message failed, so there is no message to quote on WhatsApp |
 
 In the `422` refusals, the `code` is `BUSINESS_RULE_VIOLATION`.
 
@@ -237,20 +252,24 @@ Some types are refused right away on some channels. The message is not created a
 
 | Channel | Types | Response |
 |---|---|---|
-| Instagram | `CONTACT`, `CONTACT_ARRAY` and `LOCATION` | `422`, with `[UNSUPPORTED_CHANNEL_TYPE]` in the `message` |
-| Telegram | `INTERACTIVE_LIST` | `422`, with `[UNSUPPORTED_CHANNEL_TYPE]` in the `message` |
-| All but Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, with `[UNSUPPORTED_CHANNEL_TYPE]` in the `message` |
+| Meta Cloud API | `INTERACTIVE_OTP` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Instagram | `CONTACT`, `CONTACT_ARRAY` and `LOCATION` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Telegram | `INTERACTIVE_LIST` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| All but Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
 | All but Meta Cloud API and Messenger | `TEMPLATE` | `422`, with `subCode` `TEMPLATE_NOT_SUPPORTED` |
 
-The `code` is always `BUSINESS_RULE_VIOLATION`. With `[UNSUPPORTED_CHANNEL_TYPE]`, the response has no `subCode`: the code comes at the start of the `message`.
+The `code` is always `BUSINESS_RULE_VIOLATION`. Handle the refusal by the `subCode`. With `UNSUPPORTED_CHANNEL_TYPE`, the `message` also starts with `[UNSUPPORTED_CHANNEL_TYPE]`, but its text may change.
 
 ```json
 {
   "timestamp": "2026-10-22T14:00:00.123Z",
   "code": "BUSINESS_RULE_VIOLATION",
+  "subCode": "UNSUPPORTED_CHANNEL_TYPE",
   "message": "[UNSUPPORTED_CHANNEL_TYPE] O canal META_INSTAGRAM nao suporta mensagens do tipo LOCATION"
 }
 ```
+
+On Meta Cloud API, an access code (OTP) with a button only exists inside an authentication template. To send a code through this channel, use an [access code template](/en/templates/models/authentication).
 
 See [what each channel accepts](/en/channels/message-support).
 

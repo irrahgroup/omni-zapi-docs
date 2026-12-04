@@ -1,0 +1,68 @@
+---
+title: "Listas de difusión"
+description: "Rutas de lista de difusión de la API nueva, solo en el canal WhatsApp Web."
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+## Conceptos
+
+Rutas de lista de difusión de la API nueva, en `/v1/channels/{channelId}/broadcast-lists`, en el formato de Omni (no es copia de Z-API). Una lista de difusión reúne destinatarios para un mensaje enviado a cada uno de forma individual. Disponibles **solo en el canal WhatsApp Web** (`Z_API_WHATSAPP`): capacidades, listar, crear, reemplazar y eliminar.
+
+<Note>
+  Crear y reemplazar una lista exigen 2 o más destinatarios. Con 1 destinatario, la API responde `502` `integration_unavailable`.
+</Note>
+
+<Note>
+  En el canal Meta (`META_WHATSAPP`), estas rutas responden `422`: la API oficial de Meta no ofrece listas de difusión. La ruta de [capacidades](/es/broadcast-lists/capabilities) responde `200` con `operations` vacía. Telegram, Instagram y Messenger también responden `422`: listas de difusión pertenecen a un número de WhatsApp.
+</Note>
+
+El ID de la lista termina en `@broadcast`, como `1779474934@broadcast`. Estas rutas gestionan la lista. El envío de un mensaje a una lista de difusión no forma parte de esta sección.
+
+La autenticación es la [Secret Key](/es/authentication). Solo se atiende la ruta `/v1/channels/{channelId}/...`. Las apps OAuth y el MCP no llaman a las operaciones y reciben `403` `insufficient_scope`: solo las capacidades quedan abiertas a apps con `channels:read`.
+
+## Rutas
+
+| Operación | Ruta | Permiso |
+|---|---|---|
+| [Capacidades](/es/broadcast-lists/capabilities) | `GET /broadcast-lists/capabilities` | `channels:read` |
+| [Listar listas de difusión](/es/broadcast-lists/list-broadcast-lists) | `GET /broadcast-lists` | `channels:read` |
+| [Crear lista de difusión](/es/broadcast-lists/create-broadcast-list) | `POST /broadcast-lists` | `channels:write` |
+| [Reemplazar lista de difusión](/es/broadcast-lists/replace-broadcast-list) | `PUT /broadcast-lists/{broadcastListId}` | `channels:write` |
+| [Eliminar lista de difusión](/es/broadcast-lists/delete-broadcast-list) | `DELETE /broadcast-lists/{broadcastListId}` | `channels:write` |
+
+## Permisos
+
+Una Secret Key con acceso restringido necesita `channels:read` para las rutas de lectura, `channels:write` para las de escritura y `messages:send` para las de acción en chat. Consulta [Autenticación](/es/authentication#permisos).
+
+## Respuestas de éxito
+
+Las lecturas responden `200`, las creaciones responden `201` con el `id` de lo creado, y las demás escrituras responden `204`, sin cuerpo. Los nombres de los campos son los de Omni, no los de Z-API, y un campo que el canal no devuelve sale `null`. Las horas salen en ISO-8601 UTC.
+
+## Errores comunes
+
+Toda ruta puede responder, en la **API Omni**: `401` cuando se rechaza la Secret Key ([Autenticación](/es/authentication)); `403` `ip_not_allowed` cuando la IP está fuera de la lista ([Restricción de IP](/es/security/ip-restriction)); `403` con `"type": "credential.scope.denied"` cuando la clave tiene acceso restringido y no tiene el permiso de la ruta; y `404` `{"error": "instance not found"}` cuando el canal no existe.
+
+En las rutas con cuerpo, la forma del cuerpo se verifica primero, antes de la credencial: un cuerpo que no es un objeto JSON responde `400` `{"error": "Required request body is missing"}`, y un cuerpo de más de 1 MiB responde `413` `{"error": "payload_too_large"}`.
+
+En las operaciones, las verificaciones siguen este orden: canal inexistente (`404`), instancia no aprovisionada (`422` `{"error": "instance is not provisioned"}`), suscripción inactiva (`422` `{"error": "instance subscription is not active"}`), workspace bloqueado (`422` `{"error": "You are blocked, contact support."}`), operación no soportada en el canal (`422` `{"error": "operation not supported for this instance", "message": "<explicación>"}`) y, por último, los campos y los parámetros (`400` `{"error": "<texto>"}`, con el campo y los valores aceptados, como `audience must be one of EVERYONE, CONTACTS, CONTACTS_EXCEPT, NOBODY`). Por eso, un canal de otro tipo recibe `422` incluso con un campo inválido.
+
+Los parámetros de ruta tienen de 1 a 128 caracteres ASCII, de `!` a `~`, sin `/`, `\`, `?`, `#` ni `%`. La `@` pasa.
+
+La ruta de capacidades no hace las verificaciones de suscripción, de workspace ni de campos.
+
+<Note>
+  El estado de bloqueado queda en caché hasta 4 horas: bloquear o desbloquear el workspace puede tardar ese tiempo en aplicarse.
+</Note>
+
+## Errores del canal
+
+Las operaciones reenvían la solicitud al canal. Además de los errores anteriores, pueden responder:
+
+- **Rechazo del canal (`4xx`)**: el mismo status que dio el canal, con `{"error": "provider_error", "message": "<texto del canal>"}`. El `message` puede faltar.
+- **`429`**: el mismo cuerpo, con el header `Retry-After` cuando el canal envía el tiempo en segundos. Espera ese tiempo antes de repetir.
+- **`504`** `{"error": "integration_timeout", ...}` en las lecturas: el canal superó el plazo para responder, y repetir la llamada es seguro.
+- **`504`** `{"error": "outcome_unknown", ...}` en las escrituras y creaciones: el canal superó el plazo, pero la operación puede haberse completado. Verifica el resultado antes de repetir.
+- **`502`** `{"error": "integration_unavailable", ...}`: la conexión con el canal falló, el canal respondió `401`, `403`, `405` o `5xx`, o dio una respuesta fuera del formato esperado.
+- **`502`** `{"error": "provider_refused", ...}` en las escrituras: el canal respondió que no aplicó la operación, sin decir el motivo. Verifica que el número pueda hacer la operación (por ejemplo, que sea dueño o admin del recurso) y que los IDs sean correctos. La ruta nunca responde `204` para una escritura que no ocurrió.
+- **`502`** `{"error": "provider_response_too_large", ...}` en las lecturas: la respuesta del canal superó el tamaño aceptado (5 MiB).

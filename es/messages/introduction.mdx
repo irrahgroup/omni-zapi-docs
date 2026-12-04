@@ -152,7 +152,7 @@ El `messageId` es una cadena hexadecimal de 32 caracteres en mayúsculas. Guarda
 
 ## Responder citando un mensaje
 
-En el canal Meta Cloud API, un mensaje puede salir como respuesta a otro mensaje de la conversación. En el WhatsApp del cliente, aparece con el fragmento del mensaje original encima. Envía la referencia del mensaje citado en `content.messageIdReply`:
+En los canales Meta Cloud API y WhatsApp Web, un mensaje puede salir como respuesta a otro mensaje de la conversación. En el WhatsApp del cliente, aparece con el fragmento del mensaje original encima. Envía la referencia del mensaje citado en `content.messageIdReply`:
 
 ```json
 {
@@ -175,13 +175,28 @@ La referencia puede ser:
 - el `message._id` del webhook, de un mensaje recibido o enviado;
 - el `identifier` de un elemento de `contents` o `attachments` del webhook.
 
-El mensaje citado tiene que ser del mismo canal y de la conversación con el mismo contacto del `recipient`. En números de Brasil, el contacto con y sin el noveno dígito cuenta como el mismo.
+El mensaje citado tiene que ser del mismo canal y de la misma conversación del `recipient`:
 
-Salen citados los tipos `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` y `INTERACTIVE_FLOW`. Los demás tipos, como `TEMPLATE`, `REACTION` y `CONTACT`, no salen citados.
+- **Meta Cloud API:** la conversación con el mismo contacto. En números de Brasil, el contacto con y sin el noveno dígito cuenta como el mismo.
+- **WhatsApp Web, en un grupo:** un mensaje de grupo solo se cita en el mismo grupo, con el id del grupo en el `recipient`.
+- **WhatsApp Web, en una conversación individual:** el contacto aparece por el teléfono o por el LID (terminado en `@lid`). Entre teléfonos vale la regla del noveno dígito; entre LID, tienen que ser iguales.
 
-La API busca sola el id del mensaje citado en Meta. No envíes `content.integrationIdReply`: junto con `messageIdReply`, se ignora; solo, hace que la API rechace el envío.
+<Warning>
+  En WhatsApp Web, cuando el `recipient` es un teléfono y el mensaje citado solo tiene el LID del contacto, o al revés, la API no puede saber si es el mismo contacto y acepta la cita. En ese caso, verifica tú que el mensaje citado es de la conversación con el `recipient`.
+</Warning>
 
-En los demás canales, la respuesta citada no es compatible: la API no verifica `content.messageIdReply` ni garantiza la cita.
+Los tipos que salen citados dependen del canal:
+
+| Canal | Tipos |
+|---|---|
+| Meta Cloud API | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` y `INTERACTIVE_FLOW` |
+| WhatsApp Web | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION` y `INTERACTIVE_LIST` |
+
+Los demás tipos, como `TEMPLATE`, `REACTION` y `CONTACT`, no salen citados.
+
+La API busca sola el id del mensaje citado en WhatsApp. No envíes `content.integrationIdReply`: junto con `messageIdReply`, se ignora; solo, hace que la API rechace el envío.
+
+En Instagram, Messenger y Telegram, la respuesta citada no es compatible: la API no verifica `content.messageIdReply` ni garantiza la cita.
 
 ### Cuándo la API rechaza la cita
 
@@ -192,8 +207,8 @@ El rechazo ocurre antes del envío: el mensaje no se envía, no recibe `messageI
 | `400` | — | `content.messageIdReply` vacío o solo con espacios, o `content.integrationIdReply` sin `content.messageIdReply`. El `code` es `VALIDATION_ERROR`, y el campo viene en `message`: `"Field 'content.messageIdReply': ..."` |
 | `422` | `REPLY_NOT_SUPPORTED` | El tipo de mensaje no sale citado |
 | `422` | `QUOTED_MESSAGE_NOT_FOUND` | Ningún mensaje de este canal tiene esa referencia |
-| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | El mensaje citado es de una conversación con otro contacto |
-| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | Meta rechazó el envío del mensaje citado, así que no hay mensaje para citar en WhatsApp |
+| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | El mensaje citado es de otra conversación |
+| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | El envío del mensaje citado falló, así que no hay mensaje para citar en WhatsApp |
 
 En los rechazos `422`, el `code` es `BUSINESS_RULE_VIOLATION`.
 
@@ -237,20 +252,24 @@ Algunos tipos se rechazan en el acto en ciertos canales. El mensaje no se crea y
 
 | Canal | Tipos | Respuesta |
 |---|---|---|
-| Instagram | `CONTACT`, `CONTACT_ARRAY` y `LOCATION` | `422`, con `[UNSUPPORTED_CHANNEL_TYPE]` en el `message` |
-| Telegram | `INTERACTIVE_LIST` | `422`, con `[UNSUPPORTED_CHANNEL_TYPE]` en el `message` |
-| Todos, menos Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, con `[UNSUPPORTED_CHANNEL_TYPE]` en el `message` |
+| Meta Cloud API | `INTERACTIVE_OTP` | `422`, con `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Instagram | `CONTACT`, `CONTACT_ARRAY` y `LOCATION` | `422`, con `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Telegram | `INTERACTIVE_LIST` | `422`, con `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Todos, menos Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, con `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
 | Todos, menos Meta Cloud API y Messenger | `TEMPLATE` | `422`, con `subCode` `TEMPLATE_NOT_SUPPORTED` |
 
-El `code` es siempre `BUSINESS_RULE_VIOLATION`. Con `[UNSUPPORTED_CHANNEL_TYPE]`, la respuesta no trae `subCode`: el código viene al inicio del `message`.
+El `code` es siempre `BUSINESS_RULE_VIOLATION`. Trata el rechazo por el `subCode`. Con `UNSUPPORTED_CHANNEL_TYPE`, el `message` también empieza con `[UNSUPPORTED_CHANNEL_TYPE]`, pero su texto puede cambiar.
 
 ```json
 {
   "timestamp": "2026-10-22T14:00:00.123Z",
   "code": "BUSINESS_RULE_VIOLATION",
+  "subCode": "UNSUPPORTED_CHANNEL_TYPE",
   "message": "[UNSUPPORTED_CHANNEL_TYPE] O canal META_INSTAGRAM nao suporta mensagens do tipo LOCATION"
 }
 ```
+
+En Meta Cloud API, el código de acceso (OTP) con botón solo existe dentro de una plantilla de autenticación. Para enviar un código por este canal, usa una [plantilla de código de acceso](/es/templates/models/authentication).
 
 Consulta [qué acepta cada canal](/es/channels/message-support).
 

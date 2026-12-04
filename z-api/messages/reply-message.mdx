@@ -4,20 +4,39 @@ description: "Resposta com citação de uma mensagem existente"
 sidebarTitle: "Responder citando"
 ---
 
+import { projectName } from '/snippets/variables.mdx';
+
 ## Conceituação
 
-Na Z-API, para responder citando uma mensagem, basta incluir o atributo `messageId` no body de um endpoint de envio.
+Na Z-API, para responder citando uma mensagem, basta incluir o atributo `messageId` no body de um endpoint de envio. Na versão Z-API Compatibilidade, a citação funciona nos canais WhatsApp Web e WhatsApp Oficial: no WhatsApp do cliente, a resposta aparece com o trecho da mensagem original em cima.
 
-<Warning>
-  Na versão Z-API Compatibilidade, a resposta com citação **não está disponível**, nem no WhatsApp Oficial nem no WhatsApp Web. O atributo `messageId` é aceito nos envios, mas a mensagem chega ao cliente como uma mensagem comum, sem citar a original.
-</Warning>
+O `messageId` é o id da mensagem no {projectName}: o que a resposta de um envio devolve, ou o que chega no webhook (no formato padrão de webhook, `message._id`). Não é o id da mensagem no WhatsApp. Um `messageId` vazio ou só com espaços é ignorado, e a mensagem sai sem citação.
 
-Se você está migrando da Z-API, o envio com `messageId` não falha: a API responde normalmente e a mensagem é entregue, só que sem a citação. Não use esse campo esperando que o cliente veja a mensagem original.
+## Rotas que citam
 
-Nas rotas [`send-reaction`](/z-api/messages/send-reaction) e [`send-remove-reaction`](/z-api/messages/send-remove-reaction), o `messageId` tem outra função: ele identifica a mensagem que recebe a reação, e continua valendo.
+A mensagem sai citada nestas rotas:
 
-## Como citar uma mensagem
+- `send-text`, `send-link`, `send-location`, `send-image`, `send-audio`, `send-video`, `send-document/{extension}`, `send-sticker`, `send-button-list` e `send-button-actions`;
+- no WhatsApp Oficial, também `send-gif` e `send-ptv`, que saem como imagem e como vídeo.
 
-Para enviar uma mensagem citando outra, use as rotas de mensagens do Omni Z-API com o campo `content.messageIdReply`. A citação funciona no canal WhatsApp Oficial (Meta Cloud API). Veja [Responder citando uma mensagem](/messages/introduction#responder-citando-uma-mensagem).
+Nas rotas [`send-reaction`](/z-api/messages/send-reaction) e [`send-remove-reaction`](/z-api/messages/send-remove-reaction), o `messageId` tem outra função: ele identifica a mensagem que recebe a reação. Nas outras rotas de envio, como `send-contact` e `send-button-otp`, o `messageId` é ignorado, e a mensagem sai sem citação.
+
+## Mesma conversa
+
+A mensagem citada precisa ser do mesmo canal e da conversa com o `phone` do envio. No WhatsApp Web, mensagem de grupo só é citada no mesmo grupo. As regras de cada canal estão em [Responder citando uma mensagem](/messages/introduction#responder-citando-uma-mensagem).
+
+## Quando a citação é recusada
+
+Quando o `messageId` não serve para citar, o envio responde `502` `{"error": "failed to send message"}`, e a mensagem não é enviada. Isso acontece quando:
+
+- nenhuma mensagem do canal tem esse `messageId`;
+- a mensagem citada é de outra conversa;
+- o envio da mensagem citada falhou.
+
+Para citar uma mensagem que você acabou de enviar, espere o webhook de envio dela. Antes disso, a citação pode ser recusada.
+
+## Nas rotas de mensagens do {projectName}
+
+Nas rotas de mensagens do {projectName}, a citação usa o campo `content.messageIdReply`, e a recusa traz o motivo em `subCode`. Veja [Responder citando uma mensagem](/messages/introduction#responder-citando-uma-mensagem).
 
 O atributo `privateAnswer` (resposta privada em grupos) da Z-API não é compatível com a API oficial e não está disponível nesta versão.
