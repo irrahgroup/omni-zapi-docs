@@ -953,6 +953,21 @@ Use `metadata.from_me` to know where the message came from and `recipient.identi
 }
 ```
 
+### Delivered on the Meta Cloud API
+
+On the Meta channel (`META_WHATSAPP`), Meta reports that the message was delivered (`delivered`), and the API passes that report on to **both** status event groups of the webhook:
+
+| Event group | What arrives |
+|---|---|
+| On status change (`MESSAGE_STATUS`, `RECEIVED_STATUS`) | `MessageStatusCallback` with the `RECEIVED` state, as on WhatsApp Web. In the `DEFAULT` format, `contents[0].type` is `MessageStatusCallback` and `contents[0].state.name` is `RECEIVED`, in the same structure as the example above. In the `Z_API` format, the `status` field is `RECEIVED` |
+| On send (`MESSAGE_DELIVERY`, `RECEIVED_AND_DELIVERY`) | `DeliveryCallback`, as before |
+
+<Warning>
+  Anyone subscribed to both groups receives the same "delivered" twice, once in each format. Link the event to the message by its identifier (`_id` in the `DEFAULT` format, `messageId` in `Z_API`) and by the state, so you don't count the delivery twice.
+</Warning>
+
+Meta's `RECEIVED` can arrive after `READ`: the API passes it on in the order Meta sends it. For status, only move forward (see [Arrival order is not guaranteed](/en/webhooks/delivery#arrival-order-is-not-guaranteed)).
+
 ### Send failure in the `Z_API` format (WhatsApp Web)
 
 On a channel webhook with `payloadFormat` `Z_API`, the failure of a message the API already accepted (answered `200` with `messageId`) arrives as a `DeliveryCallback` with the `error` field filled. A successful `DeliveryCallback` has no `error`. Use the `messageId` to match the failure to the send. The webhook may carry fields beyond the ones in the example, such as `userId` and `parentUserId`.

@@ -1,0 +1,67 @@
+---
+title: "Introdução às comunidades"
+description: "As 8 rotas de comunidade da Z-API, só no WhatsApp Web"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Conceituação
+
+Esta seção documenta as 8 rotas de comunidade da Z-API que o {projectName} atende na Z-API Compatibilidade: listar, criar e configurar comunidades, vincular e desvincular grupos e desativar a comunidade. O caminho (`/instances/` ou `/channels/`, seguido de `/{id}/token/{token}/` e da rota), os parâmetros, o corpo e o formato da resposta são os da Z-API. A única mudança na sua aplicação continua sendo a base URL e o header de autenticação.
+
+<Note>
+  Criar comunidade (`POST /communities`) pode ser recusado pelo WhatsApp sem motivo: a rota responde `200` com `{"success": false}`. Espace as criações e confira em [Listar comunidades](/z-api/communities/list-communities) antes de repetir. Veja [Criar comunidade](/z-api/communities/create-community).
+</Note>
+
+As rotas de comunidade funcionam só em canais **WhatsApp Web**. Nos demais canais, incluindo o **WhatsApp Oficial** (API oficial da Meta), respondem `422`.
+
+A resposta é a que a Z-API deu, com o mesmo status e o mesmo corpo. Os status e os exemplos de cada página seguem a documentação da Z-API.
+
+## Disponibilidade por canal
+
+<ZapiChannelMatrix family="communities" lang="pt" />
+
+Nos canais que não são WhatsApp Web, as rotas respondem:
+
+```json
+{ "error": "community route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TIPO>` é o tipo do canal, como `META_WHATSAPP`. Um canal sem tipo recebe `community route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Como funciona uma comunidade
+
+Uma comunidade reúne grupos em torno de um assunto. Ao criar uma comunidade, o WhatsApp cria também o grupo de avisos, com o mesmo nome, que reúne os participantes de todos os grupos vinculados. Ao vincular um grupo, os participantes dele entram no grupo de avisos. Ao desvincular, saem. O grupo de avisos aparece em `subGroups` com `isGroupAnnouncement` igual a `true`.
+
+Os grupos usam o ID de grupo da Z-API, como `120363019502650977-group`. Veja [ID do grupo](/z-api/groups/introduction#id-do-grupo). Segundo a Z-API, só administradores alteram as configurações da comunidade.
+
+## Vincular grupos em massa
+
+<Warning>
+  [Vincular grupos](/z-api/communities/link-groups) não tem limite de chamadas nem de grupos por chamada. Vincular muitos grupos de uma vez pode levar o número ao banimento pelo WhatsApp. Vincule aos poucos.
+</Warning>
+
+Um grupo não pode estar em mais de uma comunidade. Segundo a Z-API, se você enviar 3 grupos e 1 já pertencer a outra comunidade, 2 são vinculados e o outro volta com erro.
+
+## Permissão da chave de API
+
+Uma Secret Key com acesso restrito precisa de `channels:read` para as rotas que só consultam ([Listar comunidades](/z-api/communities/list-communities), [Metadata da comunidade](/z-api/communities/community-metadata)) e de `channels:write` para as demais. Sem a permissão, a API responde `403` com `credential.scope.denied`. Veja [Autenticação](/authentication#permissões).
+
+## Erros comuns
+
+Todos os erros do {projectName} têm o formato `{"error": "<mensagem>"}`. Os que valem para as rotas desta seção:
+
+| Status | `error` | Quando |
+|---|---|---|
+| `404` | `instance not found` | Id ou token do canal errados. A autenticação está em [Autenticação](/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | A chave tem acesso restrito e não tem a permissão da rota. |
+| `422` | `instance subscription is not active` | A assinatura do canal não está ativa. |
+| `422` | `community route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances` | Canal que não é WhatsApp Web. |
+| `400` | `invalid path parameter` | Parâmetro de caminho vazio, com mais de 128 caracteres ou com caractere inválido (`/`, `\`, `?`, `#` ou `%`). |
+| `400` | `request body is too large` | O corpo passa do limite da rota: 1 MiB. |
+| `400` | `invalid request body` | Não foi possível ler o corpo da requisição. |
+| `502` | `failed to reach the Z-API instance` | O canal WhatsApp Web não respondeu. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | A resposta é grande demais para o repasse. Onde a rota tem `page` e `pageSize`, use os dois. |
+
+Quando a Z-API recusa a operação, o status e o corpo dela chegam como vieram, no formato da Z-API.
