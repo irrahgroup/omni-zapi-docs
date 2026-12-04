@@ -953,6 +953,21 @@ Ejemplo de estado `RECEIVED` (mensaje entregado al contacto) en un canal WhatsAp
 }
 ```
 
+### Entregado en la Meta Cloud API
+
+En el canal Meta (`META_WHATSAPP`), Meta avisa que el mensaje fue entregado (`delivered`), y la API reenvía ese aviso a **los dos** grupos de eventos de estado del webhook:
+
+| Grupo de eventos | Qué llega |
+|---|---|
+| Al cambiar el estado (`MESSAGE_STATUS`, `RECEIVED_STATUS`) | `MessageStatusCallback` con el estado `RECEIVED`, como en WhatsApp Web. En el formato `DEFAULT`, `contents[0].type` viene `MessageStatusCallback` y `contents[0].state.name` viene `RECEIVED`, con la misma estructura del ejemplo anterior. En el formato `Z_API`, el campo `status` viene `RECEIVED` |
+| Al enviar (`MESSAGE_DELIVERY`, `RECEIVED_AND_DELIVERY`) | `DeliveryCallback`, como antes |
+
+<Warning>
+  Quien se suscribe a los dos grupos recibe el mismo "entregado" dos veces, una en cada formato. Une el evento al mensaje por su identificador (`_id` en el formato `DEFAULT`, `messageId` en `Z_API`) y por el estado, para no contar la entrega dos veces.
+</Warning>
+
+El `RECEIVED` de Meta puede llegar después del `READ`: la API lo reenvía en el orden en que Meta lo manda. Para estados, solo avanza (consulta [El orden de llegada no está garantizado](/es/webhooks/delivery#el-orden-de-llegada-no-está-garantizado)).
+
 ### Falla de envío en el formato `Z_API` (WhatsApp Web)
 
 En un webhook de canal con `payloadFormat` `Z_API`, la falla de un mensaje que la API ya aceptó (respondió `200` con `messageId`) llega como `DeliveryCallback` con el campo `error` completado. El `DeliveryCallback` de éxito no trae `error`. Use el `messageId` para relacionar la falla con el envío. El webhook puede traer campos además de los del ejemplo, como `userId` y `parentUserId`.

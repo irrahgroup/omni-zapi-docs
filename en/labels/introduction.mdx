@@ -1,0 +1,67 @@
+---
+title: "Labels"
+description: "Label routes of the new API, on the WhatsApp Web channel only."
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+## Overview
+
+Label routes of the new API, at `/v1/channels/{channelId}/labels` (and the assignment at `/v1/channels/{channelId}/chats/{contact}/labels/{labelId}`), in the Omni format (not a copy of Z-API). Available **only on the WhatsApp Web channel** (`Z_API_WHATSAPP`): capabilities, list labels and colors, create, change, delete, and add or remove a label on a chat.
+
+<Note>
+  On the Meta channel (`META_WHATSAPP`), these routes answer `422`: Meta's official API does not offer labels. The [capabilities](/en/labels/capabilities) route answers `200` with an empty `operations`. Telegram, Instagram and Messenger also answer `422`: labels belong to a WhatsApp number.
+</Note>
+
+Labels are a WhatsApp Business feature. On a number that is not Business, the result is whatever the channel returns. `color` is the index of a color: see [List label colors](/en/labels/list-label-colors).
+
+Authentication is the [Secret Key](/en/authentication). Only the `/v1/channels/{channelId}/...` path is served. OAuth apps and MCP do not call the operations and get `403` `insufficient_scope`: only the capabilities are open to apps with `channels:read`.
+
+## Routes
+
+| Operation | Route | Permission |
+|---|---|---|
+| [Capabilities](/en/labels/capabilities) | `GET /labels/capabilities` | `channels:read` |
+| [List labels](/en/labels/list-labels) | `GET /labels` | `channels:read` |
+| [List label colors](/en/labels/list-label-colors) | `GET /labels/colors` | `channels:read` |
+| [Create label](/en/labels/create-label) | `POST /labels` | `channels:write` |
+| [Change label](/en/labels/update-label) | `PUT /labels/{labelId}` | `channels:write` |
+| [Delete label](/en/labels/delete-label) | `DELETE /labels/{labelId}` | `channels:write` |
+| [Label a chat](/en/labels/label-chat) | `PUT /chats/{contact}/labels/{labelId}` | `channels:write` |
+| [Remove a label from a chat](/en/labels/unlabel-chat) | `DELETE /chats/{contact}/labels/{labelId}` | `channels:write` |
+
+## Permissions
+
+A Secret Key with restricted access needs `channels:read` for the read routes, `channels:write` for the write routes and `messages:send` for the chat action routes. See [Authentication](/en/authentication#permissions).
+
+## Success responses
+
+Reads answer `200`, creations answer `201` with the `id` of what was created, and the other writes answer `204`, with no body. Field names are Omni's, not Z-API's, and a field the channel does not return comes back `null`. Times come in ISO-8601 UTC.
+
+## Common errors
+
+Every route can answer, on the **Omni API**: `401` when the Secret Key is refused ([Authentication](/en/authentication)); `403` `ip_not_allowed` when the IP is outside the list ([IP restriction](/en/security/ip-restriction)); `403` with `"type": "credential.scope.denied"` when the key has restricted access and lacks the route permission; and `404` `{"error": "instance not found"}` when the channel does not exist.
+
+On routes with a body, the body shape is checked first, before the credential: a body that is not a JSON object answers `400` `{"error": "Required request body is missing"}`, and a body above 1 MiB answers `413` `{"error": "payload_too_large"}`.
+
+On the operations, the checks follow this order: channel does not exist (`404`), instance not provisioned (`422` `{"error": "instance is not provisioned"}`), inactive subscription (`422` `{"error": "instance subscription is not active"}`), blocked workspace (`422` `{"error": "You are blocked, contact support."}`), operation not supported on the channel (`422` `{"error": "operation not supported for this instance", "message": "<explanation>"}`) and, last, the fields and parameters (`400` `{"error": "<text>"}`, with the field and the accepted values, such as `audience must be one of EVERYONE, CONTACTS, CONTACTS_EXCEPT, NOBODY`). That is why a channel of another type gets `422` even with an invalid field.
+
+Path parameters have 1 to 128 ASCII characters, from `!` to `~`, without `/`, `\`, `?`, `#` or `%`. The `@` is accepted.
+
+The capabilities route does not run the subscription, workspace or field checks.
+
+<Note>
+  The blocked status is cached for up to 4 hours: blocking or unblocking the workspace can take that long to apply.
+</Note>
+
+## Channel errors
+
+The operations pass the request on to the channel. Besides the errors above, they can answer:
+
+- **Channel refusal (`4xx`)**: the same status the channel gave, with `{"error": "provider_error", "message": "<channel text>"}`. The `message` may be missing.
+- **`429`**: the same body, with the `Retry-After` header when the channel sends the wait in seconds. Wait that long before trying again.
+- **`504`** `{"error": "integration_timeout", ...}` on reads: the channel took too long to answer, and repeating the call is safe.
+- **`504`** `{"error": "outcome_unknown", ...}` on writes and creations: the channel took too long, but the operation may have been completed. Check the result before trying again.
+- **`502`** `{"error": "integration_unavailable", ...}`: the connection with the channel failed, the channel answered `401`, `403`, `405` or `5xx`, or it gave a response outside the expected format.
+- **`502`** `{"error": "provider_refused", ...}` on writes: the channel answered that it did not apply the operation, without saying why. Check that the number can do the operation (for example, that it owns or administers the resource) and that the IDs are right. The route never answers `204` for a write that did not happen.
+- **`502`** `{"error": "provider_response_too_large", ...}` on reads: the channel response exceeded the accepted size (5 MiB).

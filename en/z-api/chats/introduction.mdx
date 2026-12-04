@@ -1,6 +1,6 @@
 ---
 title: "Chats introduction"
-description: "The 2 Z-API chat routes: list chats and get the metadata of a chat, on WhatsApp Web only"
+description: "The 4 Z-API chat routes: list, get the metadata, change the state of a chat and write a note, on WhatsApp Web only"
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -8,7 +8,7 @@ import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
 
 ## Overview
 
-This section documents the 2 Z-API chats routes that {projectName} serves in Z-API Compatibility: list the chats and get the metadata of a chat. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters and the response format are the Z-API ones. To query chats, the only change in your application is still the base URL and the authentication header.
+This section documents the 4 Z-API chats routes that {projectName} serves in Z-API Compatibility: list the chats, get the metadata of a chat, change the state of a chat and write a note. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters, the body and the response format are the Z-API ones. To query and change chats, the only change in your application is still the base URL and the authentication header.
 
 The chats routes only work on **WhatsApp Web** channels. On other channels, including **WhatsApp Official** (Meta's official API), they answer `422`.
 
@@ -16,7 +16,7 @@ The chats routes only work on **WhatsApp Web** channels. On other channels, incl
 
 <ZapiChannelMatrix family="chats" lang="en" />
 
-On channels that are not WhatsApp Web, both routes answer:
+On channels that are not WhatsApp Web, the routes answer:
 
 ```json
 { "error": "chat route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances" }
@@ -31,6 +31,20 @@ The chat ID is the value the route receives in `phone`: the contact number, such
 - Get the ID from [Get chats](/en/z-api/chats/get-chats) and use the value as you received it.
 - `phone` has 1 to 128 visible characters, without `/`, `\`, `?`, `#` or `%`. Otherwise, the route answers `400` with `invalid path parameter`.
 
+## Modify chat and notes
+
+[Modify chat](/en/z-api/chats/modify-chat) changes the state of a conversation on the device (`read`, `unread`, `archive`, `unarchive`, `pin`, `unpin`, `mute`, `unmute`, `clear` and `delete`) and takes the phone or chat ID in the body, in `phone`. [Chat notes](/en/z-api/chats/chat-notes) writes the note in `notes` and takes the `phone` in the path.
+
+<Warning>
+  `clear` and `delete` clear and delete the conversation only on the device. {projectName} keeps the message history.
+</Warning>
+
+Notes are a WhatsApp Business feature. On a number that is not Business, Z-API is the one that answers, and its response comes through as it came.
+
+## API key permission
+
+A Secret Key with restricted access needs `messages:read` for the query routes ([Get chats](/en/z-api/chats/get-chats) and [Get chat metadata](/en/z-api/chats/get-chat-metadata)), `messages:send` for [Modify chat](/en/z-api/chats/modify-chat) and `channels:write` for [Chat notes](/en/z-api/chats/chat-notes). Without the permission, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
 ## Common errors
 
 Every error has the format `{"error": "<message>"}`. The ones that apply to the chats routes:
@@ -38,8 +52,10 @@ Every error has the format `{"error": "<message>"}`. The ones that apply to the 
 | Status | `error` | When |
 |---|---|---|
 | `404` | `instance not found` | Wrong channel ID or token. Authentication is described in [Authentication](/en/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | The key has restricted access and lacks the route permission. |
 | `422` | `instance subscription is not active` | The channel subscription is not active. |
 | `400` | `invalid path parameter` | `phone` is empty, over 128 characters or has an invalid character. |
 | `422` | `chat route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances` | Channel that is not WhatsApp Web. |
+| `400` | `request body is too large` | The body of [Modify chat](/en/z-api/chats/modify-chat) or [Chat notes](/en/z-api/chats/chat-notes) exceeds 1 MiB. |
 | `502` | `failed to reach the Z-API instance` | The WhatsApp Web channel did not answer. |
 | `502` | `the Z-API instance answer is too large: use page and pageSize` | The response is too large. Use `page` and `pageSize`. |
