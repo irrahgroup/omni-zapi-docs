@@ -42,7 +42,51 @@
         "responses": {
           "200": { "$ref": "#/components/responses/MessageSuccess" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
-          "422": { "$ref": "#/components/responses/ChannelDisconnected" }
+          "403": {
+            "description": "OAuth token without the scope the route requires. The body has only `error`; the missing scope comes in the `WWW-Authenticate` header. With a restricted-access Secret Key, the refusal is `credential_scope_denied` (see Authentication).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer error=\"insufficient_scope\", scope=\"<scope>\"`, with the missing scope.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ChannelDisconnected" },
+          "429": {
+            "description": "Daily send limit of the OAuth connection reached. It applies only to the OAuth token of a connected app: the Secret Key has no such limit. Every authorized attempt on the message sending routes counts, even if the send fails later. The counter resets at 00:00 UTC.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until 00:00 UTC, when the limit resets.",
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 3600
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "send_limit_exceeded"
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -59,11 +103,36 @@
         }
       },
       "Unauthorized": {
-        "description": "Invalid or missing token.",
+        "description": "Credential rejected. With an invalid, expired or revoked OAuth token, the body is `{\"error\": \"invalid_token\"}` and the header is `WWW-Authenticate: Bearer error=\"invalid_token\"`. With the Secret Key, the body is `{\"error\": \"Authorization invalid\", \"message\": <reason>}` and the header is `WWW-Authenticate: Bearer`. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "With an OAuth token: `Bearer error=\"invalid_token\"`, sometimes followed by `resource_metadata=\"<url>\"`, the address of the resource metadata. With the Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/Error" },
-            "example": { "error": 401, "message": "Unauthorized" }
+            "schema": {
+              "$ref": "#/components/schemas/AuthError"
+            },
+            "examples": {
+              "oauthToken": {
+                "summary": "Invalid, expired or revoked OAuth token",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rejected",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
+            }
           }
         }
       },
@@ -130,6 +199,20 @@
           "code": { "type": "string", "description": "Error category", "example": "BUSINESS_RULE_VIOLATION" },
           "subCode": { "type": "string", "description": "Case code. Present only when the case has its own code", "example": "CHANNEL_DISCONNECTED" },
           "message": { "type": "string", "description": "Error description. The text may change: handle the error by `code` and `subCode`", "example": "Channel is disconnected" }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
         }
       }
     },
