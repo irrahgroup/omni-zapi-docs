@@ -1,0 +1,84 @@
+---
+title: "Call settings"
+description: "Automatically reject the calls a WhatsApp Web channel receives and set the message the number sends after the rejection"
+keywords: ["/v1/channels/{channelId}/call-settings", "callRejectAuto", "callRejectMessage", "reject calls", "Z_API_WHATSAPP", "WhatsApp Web"]
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+Two routes to read and change the call settings of a `Z_API_WHATSAPP` (WhatsApp Web) channel:
+
+- **Automatic rejection** (`callRejectAuto`): with `true`, the number rejects the calls it receives on its own.
+- **Message after the rejection** (`callRejectMessage`): the text the number sends to the contact after each rejection. It is only sent when the rejection is on.
+
+A new channel starts with the rejection off and no message.
+
+## Availability per channel
+
+<ChannelBadges scope="WEB_ONLY" lang="en" />
+
+On the other channel types, both routes answer `422` with `"error": "operation not supported for this instance"`.
+
+## Routes
+
+| Page | Route | What it is for |
+|---|---|---|
+| [Get call settings](/en/channels/get-call-settings) | `GET /v1/channels/{channelId}/call-settings` | Know whether the rejection is on and what the message is |
+| [Update call settings](/en/channels/update-call-settings) | `PATCH /v1/channels/{channelId}/call-settings` | Turn the rejection on or off and set or remove the message |
+
+Both routes exist only on the `/v1/channels/{channelId}/call-settings` path. Always call them from the backend.
+
+## Credentials and permissions
+
+| Credential | `GET` | `PATCH` |
+|---|---|---|
+| Secret Key with full access | Yes | Yes |
+| Secret Key with restricted access | With `channels:read` | With `channels:write` |
+| OAuth token of a connected app | With the `channels:read` scope | With the `channels:write` scope |
+
+- Without the permission, the Secret Key gets `403` `credential_scope_denied`, with the missing permission in `scope`. See [Permissions](/en/authentication#permissions).
+- Without the scope, the OAuth token gets `403` `{"error": "insufficient_scope"}`, with the missing scope in the `WWW-Authenticate` header.
+- Neither route is among the [MCP](/en/security/mcp) tools.
+
+### App `channels:write` scope
+
+The `channels:write` scope lets the app change the channel settings. In the API, it only opens [updating the call settings](/en/channels/update-call-settings).
+
+- On the screen where someone in the workspace authorizes the app, it shows as **Change channel settings**, with the **Sensitive** mark.
+- Only someone with [two-factor authentication](/en/security/two-factor) turned on can grant this scope.
+
+## How the change works
+
+- Send `callRejectAuto`, `callRejectMessage` or both. A missing field stays as it is, and other fields are ignored.
+- `callRejectMessage` set to `null`, empty or with only spaces removes the message. An accepted text is saved as it came, without trimming spaces.
+- The settings are applied to the channel's WhatsApp before they are saved. If WhatsApp does not accept them, nothing changes, and the route answers `502` `call_settings_not_applied`. Try again.
+- A request that changes nothing answers `200` with the current settings, without going through WhatsApp.
+- The response can take up to 50 seconds. Past that, the route answers `504` `outcome_unknown`: the change may have been applied. Check with the `GET` before trying again.
+- Every change made through the API is recorded in the workspace [Audit](/en/security/audit).
+
+<Warning>
+  The message after the rejection is sent by the number itself, like the other messages of the channel. It goes into the conversation history and triggers the sent message webhook (`MESSAGE_DELIVERY`, and also `RECEIVED_AND_DELIVERY`). If your integration reacts to messages sent by the number, handle this one too.
+</Warning>
+
+## Errors
+
+| Status | Body | When it happens |
+|---|---|---|
+| `400` | `{"error": "invalid_request", "field": "...", "message": "..."}` | `PATCH` only: the body is invalid. See the cases in [Update call settings](/en/channels/update-call-settings#body-errors) |
+| `401` | `{"error": "Authorization invalid", "message": "..."}` | The Secret Key was refused. See the reasons in [Authentication](/en/authentication) |
+| `401` | `{"error": "invalid_token"}` | The OAuth token is invalid, expired or revoked |
+| `403` | `{"error": "ip_not_allowed", "message": "..."}` | The source IP is off the list. See [IP restriction](/en/security/ip-restriction) |
+| `403` | `{"error": "credential_scope_denied", "message": "...", "scope": "..."}` | The Secret Key has restricted access and lacks the route permission |
+| `403` | `{"error": "insufficient_scope"}` | The OAuth token lacks the route scope |
+| `404` | `{"error": "instance not found"}` | The channel does not exist or belongs to another workspace. With an OAuth token, the body is `{"error": "Resource not found"}` |
+| `413` | `{"error": "payload_too_large"}` | `PATCH` only: the body is larger than 1 MiB |
+| `422` | `{"error": "instance is not provisioned"}` | The channel is not provisioned yet |
+| `422` | `{"error": "instance subscription is not active"}` | The channel subscription is not active |
+| `422` | `{"error": "You are blocked, contact support.", "message": "..."}` | The workspace is blocked |
+| `422` | `{"error": "operation not supported for this instance", "message": "Call settings are only available for WhatsApp Web channels."}` | The channel is not WhatsApp Web |
+| `502` | `{"error": "call_settings_not_applied", "message": "Could not apply the call settings to the channel's WhatsApp. Nothing was changed. Try again."}` | `PATCH` only: the channel's WhatsApp did not accept the settings, and nothing changed. Try again |
+| `502` | `{"error": "integration_unavailable", "message": "..."}` | An internal service is unavailable. Try again in a few moments |
+| `504` | `{"error": "integration_timeout", "message": "..."}` | `GET` only: the read took too long. Repeating the call is safe |
+| `504` | `{"error": "outcome_unknown", "message": "..."}` | `PATCH` only: the change took too long and may have been applied. Check with the `GET` before trying again |
+
+The checks follow this order: credential (`401` and `403`), channel (`404`), channel not provisioned, inactive subscription, blocked workspace and channel type (`422`) and, on the `PATCH`, the body (`400`). That is why a channel of another type gets `422` even with an invalid body. With the Secret Key, the 1 MiB body limit is checked before the credential. Handle the error by `error`: the `message` is always in English and may change.

@@ -1,0 +1,84 @@
+---
+title: "Configuração de chamadas"
+description: "Recuse automaticamente as chamadas recebidas por um canal WhatsApp Web e defina a mensagem que o número manda depois da recusa"
+keywords: ["/v1/channels/{channelId}/call-settings", "callRejectAuto", "callRejectMessage", "recusar chamadas", "Z_API_WHATSAPP", "WhatsApp Web"]
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+Duas rotas para ler e alterar a configuração de chamadas de um canal `Z_API_WHATSAPP` (WhatsApp Web):
+
+- **Recusa automática** (`callRejectAuto`): com `true`, o número recusa sozinho as chamadas que recebe.
+- **Mensagem depois da recusa** (`callRejectMessage`): o texto que o número manda ao contato depois de cada recusa. Só é enviada com a recusa ligada.
+
+Um canal novo começa com a recusa desligada e sem mensagem.
+
+## Disponibilidade por canal
+
+<ChannelBadges scope="WEB_ONLY" lang="pt" />
+
+Nos outros tipos de canal, as duas rotas respondem `422` com `"error": "operation not supported for this instance"`.
+
+## Rotas
+
+| Página | Rota | Para que serve |
+|---|---|---|
+| [Consultar configuração de chamadas](/channels/get-call-settings) | `GET /v1/channels/{channelId}/call-settings` | Saber se a recusa está ligada e qual é a mensagem |
+| [Alterar configuração de chamadas](/channels/update-call-settings) | `PATCH /v1/channels/{channelId}/call-settings` | Ligar ou desligar a recusa e definir ou apagar a mensagem |
+
+As duas rotas existem só no caminho `/v1/channels/{channelId}/call-settings`. Chame sempre do backend.
+
+## Credenciais e permissões
+
+| Credencial | `GET` | `PATCH` |
+|---|---|---|
+| Secret Key com acesso total | Sim | Sim |
+| Secret Key com acesso restrito | Com `channels:read` | Com `channels:write` |
+| Token OAuth de app conectado | Com o escopo `channels:read` | Com o escopo `channels:write` |
+
+- Sem a permissão, a Secret Key recebe `403` `credential_scope_denied`, com a permissão que falta em `scope`. Veja [Permissões](/authentication#permissões).
+- Sem o escopo, o token OAuth recebe `403` `{"error": "insufficient_scope"}`, com o escopo que falta no header `WWW-Authenticate`.
+- As duas rotas não estão entre as ferramentas do [MCP](/security/mcp).
+
+### Escopo `channels:write` de app
+
+O escopo `channels:write` deixa o app alterar a configuração dos canais. Na API, ele libera só a [alteração da configuração de chamadas](/channels/update-call-settings).
+
+- Na tela em que alguém do workspace autoriza o app, ele aparece como **Alterar a configuração dos canais**, com a marca **Sensível**.
+- Só quem tem a [autenticação de dois fatores](/security/two-factor) ativa consegue conceder esse escopo.
+
+## Como a alteração funciona
+
+- Mande `callRejectAuto`, `callRejectMessage` ou os dois. O campo ausente fica como está, e outros campos são ignorados.
+- `callRejectMessage` igual a `null`, vazio ou só com espaços apaga a mensagem. O texto aceito é gravado como veio, sem cortar espaços.
+- A configuração é aplicada no WhatsApp do canal antes de ser gravada. Se o WhatsApp não aceitar, nada muda, e a rota responde `502` `call_settings_not_applied`. Tente de novo.
+- Um pedido que não muda nada responde `200` com a configuração atual, sem passar pelo WhatsApp.
+- A resposta pode levar até 50 segundos. Se passar disso, a rota responde `504` `outcome_unknown`: a alteração pode ter sido aplicada. Confira com o `GET` antes de repetir.
+- Cada alteração feita pela API fica registrada na [Auditoria](/security/audit) do workspace.
+
+<Warning>
+  A mensagem depois da recusa é enviada pelo próprio número, como as outras mensagens do canal. Ela entra no histórico da conversa e gera o webhook de mensagem enviada (`MESSAGE_DELIVERY`, e também `RECEIVED_AND_DELIVERY`). Se a sua integração responde a mensagens enviadas pelo número, trate também esta.
+</Warning>
+
+## Erros
+
+| Status | Corpo | Quando acontece |
+|---|---|---|
+| `400` | `{"error": "invalid_request", "field": "...", "message": "..."}` | Só no `PATCH`: o corpo é inválido. Veja os casos em [Alterar configuração de chamadas](/channels/update-call-settings#erros-do-corpo) |
+| `401` | `{"error": "Authorization invalid", "message": "..."}` | A Secret Key foi recusada. Veja os motivos em [Autenticação](/authentication) |
+| `401` | `{"error": "invalid_token"}` | O token OAuth é inválido, venceu ou foi revogado |
+| `403` | `{"error": "ip_not_allowed", "message": "..."}` | O IP de origem está fora da lista. Veja [Restrição de IP](/security/ip-restriction) |
+| `403` | `{"error": "credential_scope_denied", "message": "...", "scope": "..."}` | A Secret Key tem acesso restrito e não tem a permissão da rota |
+| `403` | `{"error": "insufficient_scope"}` | O token OAuth não tem o escopo da rota |
+| `404` | `{"error": "instance not found"}` | O canal não existe ou é de outro workspace. Com token OAuth, o corpo é `{"error": "Resource not found"}` |
+| `413` | `{"error": "payload_too_large"}` | Só no `PATCH`: o corpo passa de 1 MiB |
+| `422` | `{"error": "instance is not provisioned"}` | O canal ainda não foi provisionado |
+| `422` | `{"error": "instance subscription is not active"}` | A assinatura do canal não está ativa |
+| `422` | `{"error": "You are blocked, contact support.", "message": "..."}` | O workspace está bloqueado |
+| `422` | `{"error": "operation not supported for this instance", "message": "Call settings are only available for WhatsApp Web channels."}` | O canal não é WhatsApp Web |
+| `502` | `{"error": "call_settings_not_applied", "message": "Could not apply the call settings to the channel's WhatsApp. Nothing was changed. Try again."}` | Só no `PATCH`: o WhatsApp do canal não aceitou a configuração, e nada mudou. Tente de novo |
+| `502` | `{"error": "integration_unavailable", "message": "..."}` | Um serviço interno está indisponível. Tente de novo em alguns instantes |
+| `504` | `{"error": "integration_timeout", "message": "..."}` | Só no `GET`: a consulta passou do prazo. Repetir a chamada é seguro |
+| `504` | `{"error": "outcome_unknown", "message": "..."}` | Só no `PATCH`: a alteração passou do prazo e pode ter sido aplicada. Confira com o `GET` antes de repetir |
+
+As conferências seguem esta ordem: credencial (`401` e `403`), canal (`404`), canal não provisionado, assinatura inativa, workspace bloqueado e tipo do canal (`422`) e, no `PATCH`, o corpo (`400`). Por isso, um canal de outro tipo recebe `422` mesmo com o corpo inválido. Com a Secret Key, o limite de 1 MiB do corpo é conferido antes da credencial. Trate o erro pelo `error`: o `message` é sempre em inglês e pode mudar.

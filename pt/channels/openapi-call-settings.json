@@ -1,0 +1,569 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Configuração de chamadas",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/call-settings": {
+      "get": {
+        "summary": "Consultar configuração de chamadas",
+        "description": "Devolve a configuração de chamadas de um canal **Z_API_WHATSAPP** (WhatsApp Web): se a recusa automática está ligada e qual mensagem o número manda depois de cada recusa. Chame sempre do backend. Veja [Configuração de chamadas](/channels/call-settings).",
+        "operationId": "getCallSettings",
+        "tags": [
+          "Canais"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "ID do canal `Z_API_WHATSAPP`",
+            "schema": {
+              "type": "string",
+              "example": "019E4C54B1B375A28970B605CA9B03C3"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuração de chamadas do canal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallSettings"
+                },
+                "example": {
+                  "callRejectAuto": true,
+                  "callRejectMessage": "No momento não atendemos ligações. Mande uma mensagem por aqui."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Secret Key recusada (veja os motivos em Autenticação) ou token OAuth inválido, vencido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "secretKey": {
+                    "summary": "Secret Key recusada",
+                    "value": {
+                      "error": "Authorization invalid",
+                      "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                    }
+                  },
+                  "invalidToken": {
+                    "summary": "Token OAuth inválido",
+                    "value": {
+                      "error": "invalid_token"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            }
+          },
+          "403": {
+            "description": "IP fora da lista do workspace, Secret Key com acesso restrito sem a permissão da rota, ou token OAuth sem o escopo da rota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ipNotAllowed": {
+                    "summary": "IP fora da lista",
+                    "value": {
+                      "error": "ip_not_allowed",
+                      "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                    }
+                  },
+                  "scopeDenied": {
+                    "summary": "Secret Key sem a permissão da rota",
+                    "value": {
+                      "error": "credential_scope_denied",
+                      "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                      "scope": "channels:read"
+                    }
+                  },
+                  "insufficientScope": {
+                    "summary": "Token OAuth sem o escopo da rota (o escopo vem no header `WWW-Authenticate`)",
+                    "value": {
+                      "error": "insufficient_scope"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Canal inexistente ou de outro workspace. Com token OAuth, o corpo é `{\"error\": \"Resource not found\"}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "instanceNotFound": {
+                    "summary": "Secret Key",
+                    "value": {
+                      "error": "instance not found"
+                    }
+                  },
+                  "resourceNotFound": {
+                    "summary": "Token OAuth",
+                    "value": {
+                      "error": "Resource not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Canal não provisionado, assinatura inativa, workspace bloqueado ou canal que não é WhatsApp Web",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "instanceNotProvisioned": {
+                    "summary": "Canal não provisionado",
+                    "value": {
+                      "error": "instance is not provisioned"
+                    }
+                  },
+                  "subscriptionInactive": {
+                    "summary": "Assinatura inativa",
+                    "value": {
+                      "error": "instance subscription is not active"
+                    }
+                  },
+                  "workspaceBlocked": {
+                    "summary": "Workspace bloqueado",
+                    "value": {
+                      "error": "You are blocked, contact support.",
+                      "message": "You are blocked, contact support. This workspace is blocked on the platform, so sending, editing and group calls are refused until it is unblocked. Talk to support through the panel at https://app.omni.z-api.io."
+                    }
+                  },
+                  "operationNotSupported": {
+                    "summary": "Canal que não é WhatsApp Web",
+                    "value": {
+                      "error": "operation not supported for this instance",
+                      "message": "Call settings are only available for WhatsApp Web channels."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Um serviço interno está indisponível. Tente de novo em alguns instantes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "A consulta passou do prazo. Repetir a chamada é seguro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "integration_timeout",
+                  "message": "The operation took too long to complete. Try again in a few moments."
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Alterar configuração de chamadas",
+        "description": "Liga ou desliga a recusa automática de chamadas de um canal **Z_API_WHATSAPP** (WhatsApp Web) e define a mensagem que o número manda ao contato depois de cada recusa. Mande um dos dois campos ou os dois: o campo ausente fica como está. A resposta traz a configuração depois da alteração. Veja [Configuração de chamadas](/channels/call-settings).",
+        "operationId": "updateCallSettings",
+        "tags": [
+          "Canais"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "ID do canal `Z_API_WHATSAPP`",
+            "schema": {
+              "type": "string",
+              "example": "019E4C54B1B375A28970B605CA9B03C3"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Pelo menos um dos dois campos. Outros campos são ignorados",
+                "minProperties": 1,
+                "properties": {
+                  "callRejectAuto": {
+                    "type": "boolean",
+                    "description": "`true` liga a recusa automática das chamadas recebidas; `false` desliga"
+                  },
+                  "callRejectMessage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 512,
+                    "description": "Mensagem enviada ao contato depois de cada recusa, com até 512 unidades UTF-16 (um emoji costuma contar 2). `null`, texto vazio ou só com espaços apagam a mensagem"
+                  }
+                }
+              },
+              "example": {
+                "callRejectAuto": true,
+                "callRejectMessage": "No momento não atendemos ligações. Mande uma mensagem por aqui."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configuração de chamadas depois da alteração",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallSettings"
+                },
+                "example": {
+                  "callRejectAuto": true,
+                  "callRejectMessage": "No momento não atendemos ligações. Mande uma mensagem por aqui."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corpo inválido. O `field` diz o que corrigir: `body` (o corpo não é um objeto JSON ou não tem nenhum dos dois campos), `callRejectAuto` ou `callRejectMessage`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                },
+                "examples": {
+                  "body": {
+                    "summary": "Corpo sem nenhum dos dois campos",
+                    "value": {
+                      "error": "invalid_request",
+                      "field": "body",
+                      "message": "Send a JSON object with callRejectAuto, callRejectMessage or both."
+                    }
+                  },
+                  "callRejectAuto": {
+                    "summary": "`callRejectAuto` não é booleano",
+                    "value": {
+                      "error": "invalid_request",
+                      "field": "callRejectAuto",
+                      "message": "callRejectAuto must be true or false."
+                    }
+                  },
+                  "callRejectMessage": {
+                    "summary": "`callRejectMessage` acima de 512 unidades UTF-16",
+                    "value": {
+                      "error": "invalid_request",
+                      "field": "callRejectMessage",
+                      "message": "callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Secret Key recusada (veja os motivos em Autenticação) ou token OAuth inválido, vencido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "secretKey": {
+                    "summary": "Secret Key recusada",
+                    "value": {
+                      "error": "Authorization invalid",
+                      "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                    }
+                  },
+                  "invalidToken": {
+                    "summary": "Token OAuth inválido",
+                    "value": {
+                      "error": "invalid_token"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            }
+          },
+          "403": {
+            "description": "IP fora da lista do workspace, Secret Key com acesso restrito sem a permissão da rota, ou token OAuth sem o escopo da rota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ipNotAllowed": {
+                    "summary": "IP fora da lista",
+                    "value": {
+                      "error": "ip_not_allowed",
+                      "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                    }
+                  },
+                  "scopeDenied": {
+                    "summary": "Secret Key sem a permissão da rota",
+                    "value": {
+                      "error": "credential_scope_denied",
+                      "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                      "scope": "channels:write"
+                    }
+                  },
+                  "insufficientScope": {
+                    "summary": "Token OAuth sem o escopo da rota (o escopo vem no header `WWW-Authenticate`)",
+                    "value": {
+                      "error": "insufficient_scope"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Canal inexistente ou de outro workspace. Com token OAuth, o corpo é `{\"error\": \"Resource not found\"}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "instanceNotFound": {
+                    "summary": "Secret Key",
+                    "value": {
+                      "error": "instance not found"
+                    }
+                  },
+                  "resourceNotFound": {
+                    "summary": "Token OAuth",
+                    "value": {
+                      "error": "Resource not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "O corpo passa de 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "payload_too_large"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Canal não provisionado, assinatura inativa, workspace bloqueado ou canal que não é WhatsApp Web",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "instanceNotProvisioned": {
+                    "summary": "Canal não provisionado",
+                    "value": {
+                      "error": "instance is not provisioned"
+                    }
+                  },
+                  "subscriptionInactive": {
+                    "summary": "Assinatura inativa",
+                    "value": {
+                      "error": "instance subscription is not active"
+                    }
+                  },
+                  "workspaceBlocked": {
+                    "summary": "Workspace bloqueado",
+                    "value": {
+                      "error": "You are blocked, contact support.",
+                      "message": "You are blocked, contact support. This workspace is blocked on the platform, so sending, editing and group calls are refused until it is unblocked. Talk to support through the panel at https://app.omni.z-api.io."
+                    }
+                  },
+                  "operationNotSupported": {
+                    "summary": "Canal que não é WhatsApp Web",
+                    "value": {
+                      "error": "operation not supported for this instance",
+                      "message": "Call settings are only available for WhatsApp Web channels."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`call_settings_not_applied`: o WhatsApp do canal não aceitou a configuração, e nada mudou; tente de novo. `integration_unavailable`: um serviço interno está indisponível",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "callSettingsNotApplied": {
+                    "summary": "O WhatsApp não aceitou a configuração",
+                    "value": {
+                      "error": "call_settings_not_applied",
+                      "message": "Could not apply the call settings to the channel's WhatsApp. Nothing was changed. Try again."
+                    }
+                  },
+                  "integrationUnavailable": {
+                    "summary": "Serviço interno indisponível",
+                    "value": {
+                      "error": "integration_unavailable",
+                      "message": "The operation could not be completed right now. Try again in a few moments."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "A alteração passou do prazo e pode ter sido aplicada. Confira com o `GET` da mesma rota antes de repetir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "outcome_unknown",
+                  "message": "The call settings change did not finish in time and may still be applied. Check the current settings with GET /v1/channels/{channelId}/call-settings before trying again."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CallSettings": {
+        "type": "object",
+        "required": [
+          "callRejectAuto",
+          "callRejectMessage"
+        ],
+        "properties": {
+          "callRejectAuto": {
+            "type": "boolean",
+            "description": "`true` quando o número recusa sozinho as chamadas recebidas"
+          },
+          "callRejectMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mensagem que o número manda ao contato depois de cada recusa, ou `null` quando não há mensagem. Só é enviada com `callRejectAuto` igual a `true`"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "InvalidRequest": {
+        "type": "object",
+        "required": [
+          "error",
+          "field",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "invalid_request"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "body",
+              "callRejectAuto",
+              "callRejectMessage"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key do workspace ou token OAuth de app conectado"
+      }
+    }
+  }
+}
