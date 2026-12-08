@@ -141,6 +141,37 @@ To grant the permission, the Owner or an Administrator generates a new key under
 
 A connected app's OAuth token follows the app's scopes, not the Secret Key permissions.
 
+## Connected app OAuth token
+
+A [connected app](/en/security/mcp) calls the Omni API with an OAuth token in the `Authorization: Bearer <token>` header, instead of the Secret Key. Token refusals follow the OAuth standard: the body has only `error`, and the header repeats the reason.
+
+| Status | When | Body | Header |
+|---|---|---|---|
+| `401` | Invalid, expired or revoked token | `{"error": "invalid_token"}` | `WWW-Authenticate: Bearer error="invalid_token"` |
+| `403` | The token lacks the scope the route requires | `{"error": "insufficient_scope"}` | `WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>"` |
+| `429` | The connection reached its daily send limit | `{"error": "send_limit_exceeded"}` | `Retry-After: <seconds>` |
+
+Handle the error by `error`.
+
+- **`401`:** when the API host is configured as a protected resource, the header also has `resource_metadata="<url>"`, the address of the resource metadata.
+- **`403`:** the header `scope` is the missing scope. [Create channel](/en/channels/create-channel) (`POST /v1/channels`) does not accept an OAuth token: it responds `403` with `scope="channels:write"`. Create the channel with the Secret Key.
+
+### Daily send limit
+
+Each OAuth connection has a daily send limit on the message sending routes. The day is counted in UTC.
+
+- Every authorized attempt counts, even if the send fails later.
+- Above the limit, the response is `429` with `{"error": "send_limit_exceeded"}`. `Retry-After` has the seconds until 00:00 UTC, when the counter resets.
+- The Secret Key has no such limit.
+
+### Revocation
+
+- **Confidential app:** revokes its own token at `POST /oauth2/revoke`, with the `client_id` and `client_secret` in Basic authentication. The response is `200`.
+- **Unknown token or another app's token:** the response is also `200`, and nothing is revoked.
+- **Reach:** revoking a token revokes the whole connection, not just that token.
+- **Token already issued:** an access token issued before the revocation may keep working on some reads until it expires.
+- **Public app** (no `client_secret`): currently gets `401` at `/oauth2/revoke`. To disconnect, revoke the access in the panel, under **Administration →** [Connected apps](https://app.omni.z-api.io/app/connected-apps).
+
 ## Summary
 
 | Key | Usage | Where to use | Can expose in frontend? |

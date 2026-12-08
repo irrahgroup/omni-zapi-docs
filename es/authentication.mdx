@@ -141,6 +141,37 @@ Para dar el permiso, el Propietario o un Administrador genera una clave nueva en
 
 El token OAuth de una app conectada sigue los scopes de la app, no los permisos de la Secret Key.
 
+## Token OAuth de una app conectada
+
+Una [app conectada](/es/security/mcp) llama a la API Omni con un token OAuth en el header `Authorization: Bearer <token>`, en lugar de la Secret Key. Los rechazos del token siguen el estándar OAuth: el cuerpo trae solo `error`, y el encabezado repite el motivo.
+
+| Status | Cuándo | Cuerpo | Encabezado |
+|---|---|---|---|
+| `401` | Token no válido, vencido o revocado | `{"error": "invalid_token"}` | `WWW-Authenticate: Bearer error="invalid_token"` |
+| `403` | El token no tiene el alcance que exige la ruta | `{"error": "insufficient_scope"}` | `WWW-Authenticate: Bearer error="insufficient_scope", scope="<alcance>"` |
+| `429` | La conexión alcanzó el límite diario de envío | `{"error": "send_limit_exceeded"}` | `Retry-After: <segundos>` |
+
+Trata el error por `error`.
+
+- **`401`:** cuando el host de la API está configurado como recurso protegido, el encabezado trae también `resource_metadata="<url>"`, la dirección de los metadatos del recurso.
+- **`403`:** el `scope` del encabezado es el alcance que falta. [Crear canal](/es/channels/create-channel) (`POST /v1/channels`) no acepta token OAuth: responde `403` con `scope="channels:write"`. Crea el canal con la Secret Key.
+
+### Límite diario de envío
+
+Cada conexión OAuth tiene un límite diario de envío en las rutas de envío de mensajes. El día se cuenta en UTC.
+
+- Cuenta todo intento autorizado, aunque el envío falle después.
+- Por encima del límite, la respuesta es `429` con `{"error": "send_limit_exceeded"}`. El `Retry-After` trae los segundos hasta las 00:00 UTC, cuando el contador vuelve a cero.
+- La Secret Key no tiene ese límite.
+
+### Revocación
+
+- **App confidencial:** revoca su propio token en `POST /oauth2/revoke`, con el `client_id` y el `client_secret` en autenticación Basic. La respuesta es `200`.
+- **Token inexistente o de otra app:** la respuesta también es `200`, y no se revoca nada.
+- **Alcance:** revocar un token revoca la conexión entera, no solo ese token.
+- **Token ya emitido:** un access token emitido antes de la revocación puede seguir valiendo en algunas lecturas hasta que venza.
+- **App pública** (sin `client_secret`): hoy recibe `401` en `/oauth2/revoke`. Para desconectarla, revoca el acceso en el panel, en **Administración →** [Apps conectadas](https://app.omni.z-api.io/app/connected-apps).
+
 ## Resumen
 
 | Clave | Uso | Dónde usarla | ¿Se puede exponer en el frontend? |
