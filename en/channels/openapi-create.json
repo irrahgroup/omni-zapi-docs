@@ -39,7 +39,7 @@
         },
         "responses": {
           "201": {
-            "description": "Channel created successfully. With the Secret Key, the response has `id` and `token`. With the OAuth token of an authorized app, or with a restricted-access Secret Key without the `channel_tokens:read` permission, only `id`.",
+            "description": "Channel created successfully. With the Secret Key, the response has `id` and `token`. With a restricted-access Secret Key without the `channel_tokens:read` permission, only `id`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -53,8 +53,8 @@
                       "token": "F1B29C3D4E5A6B7C8D9E0F1A2B3C4D5E"
                     }
                   },
-                  "oauthApp": {
-                    "summary": "Authenticated with an app's OAuth token",
+                  "restrictedKey": {
+                    "summary": "Restricted-access Secret Key without `channel_tokens:read`",
                     "value": {
                       "id": "019E4C54B1B375A28970B605CA9B03C3"
                     }
@@ -65,6 +65,27 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "This route does not accept an app OAuth token: with one, the response is `403` with a body that has only `error` and the header `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"channels:write\"`. Create the channel with the Secret Key. With a restricted-access Secret Key without `channels:write`, the refusal is `credential_scope_denied` (see Authentication).",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"channels:write\""
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
           },
           "409": {
             "description": "Name already used by another active channel in the workspace. The comparison ignores case and leading or trailing spaces; accents and inner spaces make names different. Recognize it by the `error` field, which is stable; `message` is always in English.",
@@ -157,7 +178,7 @@
           },
           "token": {
             "type": "string",
-            "description": "Channel token, the same one returned by `GET /v1/channels/{channelId}`. Use it on the channel's QR Code and status routes. Present only when the request is authenticated with the workspace Secret Key; with an app's OAuth token, the key is left out of the response. With a restricted-access Secret Key, it is present only if the key has the `channel_tokens:read` permission."
+            "description": "Channel token, the same one returned by `GET /v1/channels/{channelId}`. Use it on the channel's QR Code and status routes. With a restricted-access Secret Key, it is present only if the key has the `channel_tokens:read` permission."
           }
         }
       },
