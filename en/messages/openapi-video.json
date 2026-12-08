@@ -44,8 +44,10 @@
         },
         "responses": {
           "200": { "$ref": "#/components/responses/MessageSuccess" },
+          "400": { "$ref": "#/components/responses/MediaUrlRefused" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
-          "422": { "$ref": "#/components/responses/ChannelDisconnected" }
+          "422": { "$ref": "#/components/responses/ChannelDisconnected" },
+          "502": { "$ref": "#/components/responses/MediaDownloadFailed" }
         }
       }
     }
@@ -67,6 +69,61 @@
           "application/json": {
             "schema": { "$ref": "#/components/schemas/Error" },
             "example": { "error": 401, "message": "Unauthorized" }
+          }
+        }
+      },
+      "MediaUrlRefused": {
+        "description": "Invalid body or, on Meta Cloud API, a media URL that the API refuses right away. The message was not sent: fix the URL instead of repeating the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SendError"
+            },
+            "examples": {
+              "mediaUrlUnreachable": {
+                "summary": "Meta Cloud API: the media origin answered with a 4xx error",
+                "value": {
+                  "timestamp": "2026-12-08T14:00:00.123Z",
+                  "code": "VALIDATION_ERROR",
+                  "subCode": "MEDIA_URL_UNREACHABLE",
+                  "message": "Media URL returned HTTP 403"
+                }
+              },
+              "mediaInvalidUrl": {
+                "summary": "Meta Cloud API: media URL not allowed",
+                "value": {
+                  "timestamp": "2026-12-08T14:00:00.123Z",
+                  "code": "VALIDATION_ERROR",
+                  "subCode": "MEDIA_INVALID_URL",
+                  "message": "URL de mídia não permitida: a origem redireciona; envie o endereço final da mídia"
+                }
+              },
+              "mediaTooLarge": {
+                "summary": "Meta Cloud API: file above the limit",
+                "value": {
+                  "timestamp": "2026-12-08T14:00:00.123Z",
+                  "code": "VALIDATION_ERROR",
+                  "subCode": "MEDIA_TOO_LARGE",
+                  "message": "Mídia excede o tamanho máximo permitido: 1073741824 bytes (máx 104857600)"
+                }
+              }
+            }
+          }
+        }
+      },
+      "MediaDownloadFailed": {
+        "description": "Temporary failure while downloading the media from the URL, on Meta Cloud API. The message was not sent: you can try again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SendError"
+            },
+            "example": {
+              "timestamp": "2026-12-08T14:00:00.123Z",
+              "code": "INTEGRATION_ERROR",
+              "subCode": "MEDIA_DOWNLOAD_FAILED",
+              "message": "Message sending failed"
+            }
           }
         }
       },
@@ -105,7 +162,7 @@
                   "type": "object",
                   "required": ["url"],
                   "properties": {
-                    "url": { "type": "string", "description": "Video URL" },
+                    "url": { "type": "string", "description": "Video URL. It must be `https`, public, and the final address of the file, with no redirect. See [Media by URL](/en/messages/introduction#media-by-url)." },
                     "caption": { "type": "string", "description": "Video caption" }
                   }
                 }

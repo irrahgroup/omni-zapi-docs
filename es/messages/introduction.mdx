@@ -273,13 +273,53 @@ En Meta Cloud API, el código de acceso (OTP) con botón solo existe dentro de u
 
 Consulta [qué acepta cada canal](/es/channels/message-support).
 
+### Multimedia por URL
+
+Cuando el adjunto va por URL (`attachments[].url`), la `url` debe ser:
+
+- `https`, en el puerto 443;
+- pública: una dirección de red interna se rechaza;
+- la dirección final del archivo: la API no sigue redirecciones.
+
+Lo que ocurre con una URL que no sirve depende del canal.
+
+#### Meta Cloud API
+
+La API descarga el archivo durante la solicitud y lo rechaza en el acto, incluso en canales en coexistencia. El mensaje no se envía, y la respuesta nunca trae la URL enviada.
+
+| Estado | `code` | `subCode` | Cuándo | Qué hacer |
+|---|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | `MEDIA_URL_UNREACHABLE` | El origen respondió con un error 4xx. El `message` termina con el estado del origen, como `Media URL returned HTTP 403` | Corrige la URL o libera el acceso al archivo. Repetir la llamada no lo resuelve |
+| `400` | `VALIDATION_ERROR` | `MEDIA_INVALID_URL` | URL no permitida: dirección de red interna, redirección, sin `https` o en un puerto distinto del 443 | Envía la dirección final del archivo, en `https` en el puerto 443 |
+| `400` | `VALIDATION_ERROR` | `MEDIA_TOO_LARGE` | Archivo por encima del límite de entrada. El `message` trae el límite en bytes y, cuando el tamaño se conoce antes de la descarga, también el tamaño del archivo | Envía un archivo más pequeño |
+| `502` | `INTEGRATION_ERROR` | `MEDIA_DOWNLOAD_FAILED` | Fallo pasajero al descargar: origen con error 5xx, tiempo agotado, fallo de DNS o de red. El `message` es el fijo `"Message sending failed"` | Intenta de nuevo |
+
+```json
+{
+  "timestamp": "2026-12-08T14:00:00.123Z",
+  "code": "VALIDATION_ERROR",
+  "subCode": "MEDIA_URL_UNREACHABLE",
+  "message": "Media URL returned HTTP 403"
+}
+```
+
+Los límites de entrada son 16 MB para video y 100 MB para los demás tipos. El archivo que la API entrega a Meta, después de la conversión, sigue los límites de Meta: imagen 5 MB, audio 16 MB, documento 100 MB y sticker 100 KB (estático) o 500 KB (animado).
+
+Los mensajes mezclan inglés y portugués y pueden cambiar. Trata el error por `code` y `subCode`, nunca por el texto de `message`.
+
+#### WhatsApp Web y demás canales
+
+WhatsApp Web acepta el envío con `200` y `messageId` aunque la URL sea inaccesible. El fallo llega después, por el estado del mensaje. En una URL que respondió 403, el fallo se trató como formato no compatible, y no como error de descarga: la causa informada puede no apuntar a la URL.
+
+Instagram, Messenger y Telegram también aceptan el envío y avisan el fallo después, por el webhook. Consulta [webhooks de canal](/es/webhooks/channel-webhooks) y [qué acepta cada canal](/es/channels/message-support#multimedia-por-url-inaccesible).
+
 ### Otros errores
 
 | Estado | `code` | Cuándo |
 |---|---|---|
 | `400` | `VALIDATION_ERROR` | El cuerpo no sirve para el tipo de mensaje: un `content.type` que no existe o un campo obligatorio ausente. El campo viene en `message`, como `"Field 'content.type': invalid value"` |
 | `422` | `BUSINESS_RULE_VIOLATION` | Otra regla de envío rechazó el mensaje. Sin `subCode`, el motivo está solo en `message` |
-| `502` | — | Fallo de nuestro lado al procesar el envío. El cuerpo trae `"error": "integration_unavailable"`, o `code` con el `message` fijo `"Message sending failed"` |
+| `502` | `INTEGRATION_ERROR` | Fallo de nuestro lado al procesar el envío. El cuerpo trae `code` `INTEGRATION_ERROR` con el `message` fijo `"Message sending failed"`, o `"error": "integration_unavailable"`. Con `subCode` `MEDIA_DOWNLOAD_FAILED`, la multimedia por URL no pudo descargarse por un fallo pasajero: intenta de nuevo. Consulta [Multimedia por URL](#multimedia-por-url) |
 
 <Note>
   Los rechazos hechos antes de que el mensaje pase al envío, como una Secret Key no válida o una suscripción inactiva, llegan en otro formato, solo con el campo `error`.
