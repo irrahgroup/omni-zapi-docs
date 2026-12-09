@@ -1,0 +1,99 @@
+---
+title: "Update call settings"
+description: "Turn automatic call rejection on or off for the WhatsApp Web channel and set the message sent after the rejection"
+sidebarTitle: "Update"
+keywords: ["PATCH /v1/channels/{channelId}/call-settings", "callRejectAuto", "callRejectMessage", "reject calls", "Z_API_WHATSAPP", "WhatsApp Web"]
+openapi: "/en/channels/openapi-call-settings.json PATCH /v1/channels/{channelId}/call-settings"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="en" />
+
+## Overview
+
+Turns on or off the automatic rejection of the calls the number receives and sets the message it sends to the contact after each rejection. The settings are applied to the channel's WhatsApp before they are saved, and the response carries the settings after the change.
+
+Permission of a restricted Secret Key and scope of the OAuth token: `channels:write`. See [Credentials and permissions](/en/channels/call-settings#credentials-and-permissions).
+
+## Body
+
+| Field | Type | Description |
+|---|---|---|
+| `callRejectAuto` | boolean | `true` turns automatic rejection on; `false` turns it off |
+| `callRejectMessage` | string or `null` | Message sent to the contact after each rejection, up to 512 UTF-16 code units (an emoji usually counts as 2). `null`, an empty text or a text with only spaces removes the message. The message is only sent when the rejection is on |
+
+- Send at least one of the two fields. A missing field stays as it is.
+- Other fields are ignored.
+- A request that changes nothing answers `200` with the current settings, without going through WhatsApp.
+
+<Warning>
+  The message after the rejection is sent by the number itself, like the other messages of the channel. It goes into the conversation history and triggers the sent message webhook (`MESSAGE_DELIVERY`, and also `RECEIVED_AND_DELIVERY`).
+</Warning>
+
+## Examples
+
+Turn the rejection on with a message:
+
+```bash
+curl -X PATCH https://api.omni.z-api.io/v1/channels/CHANNEL_ID/call-settings \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"callRejectAuto": true, "callRejectMessage": "We do not take calls right now. Please send us a message here."}'
+```
+
+Remove the message, without touching the rejection:
+
+```json
+{
+  "callRejectMessage": null
+}
+```
+
+Turn the rejection off:
+
+```json
+{
+  "callRejectAuto": false
+}
+```
+
+## Response
+
+`200` response, with the settings after the change:
+
+```json
+{
+  "callRejectAuto": true,
+  "callRejectMessage": "We do not take calls right now. Please send us a message here."
+}
+```
+
+The fields are the same as in [Get call settings](/en/channels/get-call-settings).
+
+## Body errors
+
+An invalid body answers `400` and changes nothing. The `field` says what to fix:
+
+| `field` | `message` | When it happens |
+|---|---|---|
+| `body` | `Send a JSON object with callRejectAuto, callRejectMessage or both.` | The body is not a JSON object or has neither field |
+| `callRejectAuto` | `callRejectAuto must be true or false.` | `callRejectAuto` is not a boolean |
+| `callRejectMessage` | `callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message.` | `callRejectMessage` is neither text nor `null`, or is longer than 512 UTF-16 code units |
+
+Example:
+
+```json
+{
+  "error": "invalid_request",
+  "field": "callRejectMessage",
+  "message": "callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message."
+}
+```
+
+## Failure to apply and timeout
+
+- **`502` `call_settings_not_applied`:** the channel's WhatsApp did not accept the settings, and nothing changed. Try again.
+- **`504` `outcome_unknown`:** the change took more than 50 seconds and may have been applied. Check with [Get call settings](/en/channels/get-call-settings) before trying again.
+
+The other errors (`401`, `403`, `404`, `413`, `422` and `502` `integration_unavailable`) are in [Errors](/en/channels/call-settings#errors).
