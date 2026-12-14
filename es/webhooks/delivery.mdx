@@ -94,10 +94,41 @@ No dedupliques solo por el `x-webhook-event-id`: pierdes entregas.
 
 ## El orden de llegada no está garantizado
 
-Los eventos salen en el orden en que ocurren. Pero un evento que falló se envía de nuevo minutos u horas después, mientras los eventos siguientes se siguen entregando. Así, el status "leído" de un mensaje puede llegar antes del "entregado" que falló en el primer intento.
+Los eventos salen en el orden en que ocurren. Para los status de un mensaje, valen estas reglas:
 
-- Ordena por la hora del evento, que viene en el cuerpo (en el formato por defecto, el campo `moment`), y no por la hora de llegada.
+- **Los status de un mismo mensaje salen en orden.** Por ejemplo, el "entregado" sale antes del "leído".
+- **El status no sale antes del propio mensaje mientras el mensaje todavía se está entregando.** Esto vale cuando el mensaje y sus status van al mismo webhook. El mensaje incluye el aviso de envío (`DeliveryCallback`).
+- **Los status de mensajes diferentes pueden llegar intercalados.** El status de un mensaje no espera los status de otro.
+
+Aun así, el orden de llegada no está garantizado:
+
+- Una entrega que falló se envía de nuevo minutos u horas después, mientras los eventos siguientes se siguen entregando. Así, el status "leído" de un mensaje puede llegar antes del "entregado" que falló en el primer intento.
+- Si el propio mensaje pasó a un nuevo intento, sus status no lo esperan: pueden llegar antes del mensaje.
+- En situaciones raras, como durante una actualización de la plataforma, un status puede llegar antes del mensaje.
+
+Por eso:
+
+- Ordena por la hora del evento, que viene en el cuerpo, y no por la hora de llegada. Consulta el campo de cada formato abajo.
 - Para los status, solo avanza: ignora un status más antiguo que el que ya guardaste.
+- Sigue descartando las entregas repetidas por el `x-webhook-delivery-id` (consulta [Deduplica por `x-webhook-delivery-id`](#deduplica-por-x-webhook-delivery-id)).
+
+### El campo de la hora en cada formato
+
+En el formato por defecto, la hora del evento es el campo `moment`: en el mensaje, en `metadata.moment`; en el status, en `contents[0].moment`.
+
+En el formato `Z_API`, el campo depende del `type`. El nombre del campo es `momment`, con dos "m", y el valor está en milisegundos (epoch).
+
+| `type` | Campo de la hora del evento |
+|---|---|
+| `ReceivedCallback` | `momment` |
+| `MessageStatusCallback` | `momment`, cuando el canal informa la hora del status. Puede no venir |
+| `ConnectedCallback` y `DisconnectedCallback` | `momment` |
+| `DeliveryCallback` | Todavía no lo trae |
+| `ErrorCallback` | Todavía no lo trae |
+| `modelEventStatus` y `modelCategoryUpdate` | Todavía no lo trae |
+| `messagingTierEvent` | Todavía no lo trae |
+
+Cuando el evento no trae la hora, usa el orden de llegada y, para los status, la regla de solo avanzar.
 
 ## Cuando tu endpoint está caído
 
