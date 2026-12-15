@@ -11,6 +11,32 @@ Esta página registra los cambios de {projectName} que alteran lo que recibe su 
   Trate su integración por `status`, `error`, `code` y `subCode`. El texto de `message` es para lectura humana y puede cambiar sin aviso.
 </Info>
 
+<Update label="08/12/2026" description="Errores de multimedia por URL en la Meta Cloud API">
+
+El cambio de abajo entró en producción el 08/12/2026.
+
+## Envío de multimedia por URL: la Meta Cloud API informa el motivo cuando la URL no sirve
+
+Al enviar multimedia por URL en un canal Meta Cloud API (`META_WHATSAPP`, incluso en coexistencia), la API descarga el archivo durante la solicitud. Cuando la URL es el problema, la respuesta ahora dice el motivo. El mensaje no se envía, y el cuerpo nunca trae la URL enviada.
+
+| | Antes | Después |
+|---|---|---|
+| Cualquier fallo de descarga | `502` `INTEGRATION_ERROR` con `subCode` `MEDIA_PROCESSING_FAILED` y `message` `"Message sending failed"` | Cuando la URL es el problema: `400` `VALIDATION_ERROR` con `subCode` `MEDIA_URL_UNREACHABLE`, `MEDIA_INVALID_URL` o `MEDIA_TOO_LARGE` |
+| Fallo pasajero (origen con error 5xx, tiempo agotado, DNS, red) | El mismo `502` | `502` `INTEGRATION_ERROR` con `subCode` `MEDIA_DOWNLOAD_FAILED` |
+
+El cambio es solo de la Meta Cloud API. En WhatsApp Web y en los demás canales, la API acepta el envío con `200` y el fallo llega después, por el estado del mensaje.
+
+### Qué hacer
+
+- Ante un `400`, corrija la URL en lugar de repetir la llamada: la misma URL falla de nuevo. La URL debe ser `https`, pública y la dirección final del archivo, sin redirección.
+- Ante un `502` con `MEDIA_DOWNLOAD_FAILED`, puede intentar de nuevo.
+- Si su integración trataba el `502` con `MEDIA_PROCESSING_FAILED` en este caso, trate también los `400` de arriba y `MEDIA_DOWNLOAD_FAILED`.
+- Trate el error por `code` y `subCode`. El `message` mezcla inglés y portugués y puede cambiar.
+
+Consulte [Multimedia por URL](/es/messages/introduction#multimedia-por-url).
+
+</Update>
+
 <Update label="03/12/2026" description="Paridad con Z-API en WhatsApp Web, API nueva de newsletters, comunidades y etiquetas, edición de mensajes y estado entregado de Meta">
 
 Los cambios de abajo entraron en producción el 03/12/2026.
