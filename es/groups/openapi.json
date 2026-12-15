@@ -62,7 +62,8 @@
                         "LIST_GROUPS",
                         "GET_GROUP",
                         "GET_INVITE_LINK",
-                        "PREVIEW_INVITE"
+                        "PREVIEW_INVITE",
+                        "LIST_JOIN_REQUESTS"
                       ]
                     }
                   },
@@ -376,6 +377,288 @@
           },
           "429": {
             "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/groups/{groupId}/join-requests": {
+      "get": {
+        "summary": "Listar solicitudes de entrada",
+        "description": "Lista las solicitudes de entrada pendientes del grupo, de quien pidió entrar y espera la aprobación de un admin. Solo en el canal WhatsApp Web (`Z_API_WHATSAPP`). La consulta no cambia el grupo ni las solicitudes. Sin paginación: `nextCursor` viene siempre `null`, y `pageSize` y `cursor` se ignoran.",
+        "operationId": "listGroupJoinRequests",
+        "tags": [
+          "Grupos"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del grupo. De 1 a 128 caracteres en `[A-Za-z0-9._*-]`, sin ser `.` ni `..`.",
+            "schema": {
+              "type": "string",
+              "example": "120363430328583007-group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listar solicitudes de entrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "lid",
+                          "requestMethod",
+                          "requestedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Teléfono de quien pidió entrar, o el LID cuando el canal no informa el teléfono."
+                          },
+                          "lid": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "LID de quien pidió entrar. `null` cuando el canal no lo informa."
+                          },
+                          "requestMethod": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Cómo se hizo la solicitud, con el valor que informa WhatsApp, como `invite_link` o `non_admin_add`. `null` cuando el canal no lo informa."
+                          },
+                          "requestedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true,
+                            "description": "Cuándo se hizo la solicitud, en ISO-8601 UTC. `null` cuando el canal no lo informa."
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Siempre `null`: la ruta no pagina."
+                    }
+                  }
+                },
+                "examples": {
+                  "withRequests": {
+                    "value": {
+                      "content": [
+                        {
+                          "id": "5544999999999",
+                          "lid": "999999999999999@lid",
+                          "requestMethod": "invite_link",
+                          "requestedAt": "2026-12-09T14:16:28Z"
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  },
+                  "empty": {
+                    "value": {
+                      "content": [],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Id del grupo fuera de formato, o rechazo del canal con su texto en `message`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalidGroupId": {
+                    "summary": "Id del grupo fuera de formato",
+                    "value": {
+                      "error": "invalid_request",
+                      "field": "groupId"
+                    }
+                  },
+                  "notAdmin": {
+                    "summary": "El número no es admin",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "You need to be a group admin to list pending participants"
+                    }
+                  },
+                  "groupNotFound": {
+                    "summary": "Grupo no encontrado",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "Group not found, or instance is not a participant or not a group admin"
+                    }
+                  },
+                  "disconnected": {
+                    "summary": "Canal desconectado",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "You need to be connected with whatsapp"
+                    }
+                  },
+                  "wrongPhone": {
+                    "summary": "ID de grupo inválido",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "Phone is wrong"
+                    }
+                  },
+                  "lookupFailed": {
+                    "summary": "Falla en la consulta",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "Unable to get group pending participants"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IP fuera de la lista de IPs del workspace, o Secret Key con acceso restringido sin `channels:read`. Las apps OAuth y el MCP no llaman a esta ruta y reciben `403` `insufficient_scope`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ipNotAllowed": {
+                    "summary": "IP fuera de la lista",
+                    "value": {
+                      "error": "ip_not_allowed",
+                      "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                    }
+                  },
+                  "scopeDenied": {
+                    "summary": "Clave sin el permiso de la ruta",
+                    "value": {
+                      "error": "credential_scope_denied",
+                      "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                      "scope": "channels:read"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "description": "Operación no disponible en el canal, instancia no aprovisionada, suscripción inactiva o workspace bloqueado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "operationNotSupported": {
+                    "summary": "Canal sin soporte a solicitudes de entrada",
+                    "value": {
+                      "error": "operation not supported for this instance"
+                    }
+                  },
+                  "instanceNotProvisioned": {
+                    "summary": "Instancia no aprovisionada",
+                    "value": {
+                      "error": "instance is not provisioned"
+                    }
+                  },
+                  "subscriptionInactive": {
+                    "summary": "Suscripción inactiva",
+                    "value": {
+                      "error": "instance subscription is not active"
+                    }
+                  },
+                  "workspaceBlocked": {
+                    "summary": "Workspace bloqueado",
+                    "value": {
+                      "error": "You are blocked, contact support.",
+                      "message": "You are blocked, contact support. This workspace is blocked on the platform, so sending, editing and group calls are refused until it is unblocked. Talk to support through the panel at https://app.omni.z-api.io."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "El canal limitó las consultas. El header `Retry-After` trae el tiempo en segundos cuando el canal lo envía",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos a esperar antes de repetir. Solo viene cuando el canal envía el tiempo en segundos",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "30"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "provider_error",
+                  "message": "WhatsApp rate limit reached, please try again later"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falla de conexión con el canal, respuesta fuera del formato esperado, o lista de solicitudes demasiado grande",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unavailable": {
+                    "summary": "Canal no disponible",
+                    "value": {
+                      "error": "integration_unavailable",
+                      "message": "The operation could not be completed right now. Try again in a few moments."
+                    }
+                  },
+                  "tooLarge": {
+                    "summary": "Lista demasiado grande",
+                    "value": {
+                      "error": "provider_response_too_large",
+                      "message": "The list of pending join requests of this group is too large for the channel to return in one answer."
+                    }
+                  }
+                }
+              }
+            }
           },
           "504": {
             "$ref": "#/components/responses/IntegrationTimeout"

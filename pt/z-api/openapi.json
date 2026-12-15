@@ -1970,6 +1970,184 @@
         }
       }
     },
+    "/group-pending-participants/{phone}": {
+      "get": {
+        "summary": "Listar participantes pendentes",
+        "description": "Lista os pedidos de entrada pendentes do grupo. Só no canal WhatsApp Web: nos demais canais, inclusive no WhatsApp Oficial, responde `422`. A consulta não altera o grupo nem os pedidos. O `phone` de cada pedido é o valor que você envia em `approve-participant` e `reject-participant`.",
+        "operationId": "getGroupPendingParticipants",
+        "tags": [
+          "Grupos"
+        ],
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "path",
+            "required": true,
+            "description": "ID do grupo, como `120363019502650977-group`. Até 128 caracteres, sem `/`, `\\`, `?`, `#` nem `%`, e sem ser `.` nem `..`.",
+            "schema": {
+              "type": "string",
+              "example": "120363019502650977-group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Um item por pedido pendente; sem pedidos, `[]`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "phone"
+                    ],
+                    "properties": {
+                      "phone": {
+                        "type": "string",
+                        "description": "Telefone de quem pediu para entrar. Sempre presente; igual ao `lid` quando o WhatsApp não informa o telefone."
+                      },
+                      "lid": {
+                        "type": "string",
+                        "description": "LID de quem pediu para entrar. Só vem quando informado."
+                      },
+                      "requestMethod": {
+                        "type": "string",
+                        "description": "Como o pedido foi feito, com o valor que o WhatsApp informa, como `invite_link` ou `non_admin_add`. Só vem quando informado."
+                      },
+                      "requestedAt": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Quando o pedido foi feito, em milissegundos. Só vem quando informado."
+                      }
+                    }
+                  }
+                },
+                "example": [
+                  {
+                    "phone": "5544999999999",
+                    "lid": "999999999999999@lid",
+                    "requestMethod": "invite_link",
+                    "requestedAt": 1796736988000
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Recusa da Z-API, com o texto dela em `error`, sem alteração, ou parâmetro de caminho fora das regras (`invalid path parameter`). `WhatsApp rate limit reached, please try again later` pode vir com o header `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos a esperar antes de repetir. Pode vir com `WhatsApp rate limit reached, please try again later`.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "30"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupError"
+                },
+                "examples": {
+                  "badRequestNotAdmin": {
+                    "summary": "Número não é admin",
+                    "value": {
+                      "error": "You need to be a group admin to list pending participants"
+                    }
+                  },
+                  "badRequestGroupNotFound": {
+                    "summary": "Grupo não encontrado",
+                    "value": {
+                      "error": "Group not found, or instance is not a participant or not a group admin"
+                    }
+                  },
+                  "badRequestDisconnected": {
+                    "summary": "Canal desconectado",
+                    "value": {
+                      "error": "You need to be connected with whatsapp"
+                    }
+                  },
+                  "badRequestRateLimited": {
+                    "summary": "Limite do WhatsApp",
+                    "value": {
+                      "error": "WhatsApp rate limit reached, please try again later"
+                    }
+                  },
+                  "badRequestWrongPhone": {
+                    "summary": "ID do grupo inválido",
+                    "value": {
+                      "error": "Phone is wrong"
+                    }
+                  },
+                  "badRequestLookupFailed": {
+                    "summary": "Falha na consulta",
+                    "value": {
+                      "error": "Unable to get group pending participants"
+                    }
+                  },
+                  "invalidPathParameter": {
+                    "summary": "Parâmetro de caminho inválido",
+                    "value": {
+                      "error": "invalid path parameter"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A Secret Key tem acesso restrito e não tem a permissão da rota.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Secret key scope does not allow this route",
+                  "scope": "channels:read",
+                  "type": "credential.scope.denied"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Canal que não é WhatsApp Web (inclusive WhatsApp Oficial) ou assinatura inativa. Veja os erros comuns na Introdução aos grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupError"
+                },
+                "example": {
+                  "error": "group route is not available for META_WHATSAPP channels; available only on Z-API (WhatsApp Web) instances"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/GroupInternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/GroupBadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/GroupUnavailable"
+          }
+        }
+      }
+    },
     "/approve-participant": {
       "post": {
         "summary": "Aprovar participantes",

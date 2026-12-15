@@ -1,0 +1,54 @@
+---
+title: "List pending participants"
+description: "Lists the group's pending join requests"
+sidebarTitle: "List pending participants"
+keywords: ["group-pending-participants", "pending-participants"]
+openapi: "/en/z-api/openapi.json GET /group-pending-participants/{phone}"
+---
+
+import { ZapiResponseText } from '/snippets/notes.mdx';
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+
+<ZapiChannels route="group-pending-participants" lang="en" />
+
+## Overview
+
+Method that lists the group's pending join requests, from people who asked to join and are still waiting for an admin's approval. The query does not change the group or the requests.
+
+The `phone` of each request is the value you send in `phones` in [Approve participants](/en/z-api/groups/approve-participant) and in [Reject participants](/en/z-api/groups/reject-participant).
+
+Permission for a restricted-access Secret Key: `channels:read`. Without it, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
+## Response
+
+The response is a list with one item per request, passed on as Z-API returns it. A group with no pending requests answers `[]`.
+
+| Attribute | Type | Description |
+|---|---|---|
+| `phone` | string | Phone of the person who asked to join. Always present. When WhatsApp does not provide the phone, it equals the `lid`. |
+| `lid` | string | LID of the person who asked to join. Only present when provided. |
+| `requestMethod` | string | How the request was made, with the value WhatsApp provides, such as `invite_link` or `non_admin_add`. Only present when provided. |
+| `requestedAt` | integer | When the request was made, in milliseconds. Only present when provided. |
+
+<Warning>
+  This route works only on **WhatsApp Web** channels. On other channels, including WhatsApp Official, it answers `422` with `group route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances`.
+</Warning>
+
+## Z-API errors
+
+When Z-API refuses the query, the response is `400` with the Z-API text in `error`, unchanged:
+
+| `error` | When |
+|---|---|
+| `You need to be a group admin to list pending participants` | The number is in the group but is not an admin. |
+| `Group not found, or instance is not a participant or not a group admin` | The group does not exist, or the number is not a participant or not an admin. |
+| `You need to be connected with whatsapp` | The channel is not connected to WhatsApp. |
+| `WhatsApp rate limit reached, please try again later` | WhatsApp limited the queries. It may come with the `Retry-After` header: wait that long before trying again. |
+| `Phone is wrong` | The group ID is not valid. |
+| `Unable to get group pending participants` | Z-API could not query the requests. |
+
+The other errors, such as a group ID out of format (`400` `invalid path parameter`) and a channel without an active subscription, are in [Common errors](/en/z-api/groups/introduction#common-errors).
+
+<Note>
+  <ZapiResponseText lang="en" />
+</Note>
