@@ -166,11 +166,17 @@ Cada conexão OAuth tem um teto diário de envio nas rotas de envio de mensagem.
 
 ### Revogação
 
-- **App confidencial:** revoga o próprio token em `POST /oauth2/revoke`, com o `client_id` e o `client_secret` em autenticação Basic. A resposta é `200`.
+O app revoga o próprio token em `POST /oauth2/revoke`, com o corpo em `application/x-www-form-urlencoded` e o access token ou o refresh token no parâmetro `token`.
+
+- **App confidencial:** envia o `client_id` e o `client_secret` em autenticação Basic. A resposta é `200`.
+- **App público** (sem `client_secret`): envia o `client_id` no corpo, junto com o `token`, sem o cabeçalho `Authorization`. A resposta é `200`. Os metadados do servidor de autorização trazem `none` em `revocation_endpoint_auth_methods_supported`.
 - **Token inexistente ou de outro app:** a resposta também é `200`, e nada é revogado.
-- **Alcance:** revogar um token revoga a conexão inteira, e não só aquele token.
-- **Token já emitido:** um access token emitido antes da revogação pode continuar valendo até vencer em algumas leituras.
-- **App público** (sem `client_secret`): hoje recebe `401` em `/oauth2/revoke`. Para desconectar, revogue o acesso no painel, em **Administração →** [Apps conectados](https://app.omni.z-api.io/app/connected-apps).
+- **Alcance:** revogar um token revoga a conexão inteira, e não só aquele token. O refresh token passa a responder `400` com `{"error": "invalid_grant"}`.
+- **Token já emitido:** o access token deixa de valer em poucos segundos. Toda rota da API Omni confere o status da conexão, que fica em cache por no máximo 5 segundos; depois disso, a resposta é `401` com `{"error": "invalid_token"}`. O escopo é conferido antes do status da conexão: sem o escopo da rota, o token revogado recebe `403` com `insufficient_scope`.
+- **`401`:** o `client_id` não existe, ou é de um app confidencial e veio sem o `client_secret`. O corpo é `{"error": "invalid_client"}`. O app público também recebe `401` quando envia os parâmetros na query string ou qualquer credencial, como um cabeçalho `Authorization`.
+- **`429`:** mais de 30 revogações por minuto do mesmo IP, sem autenticação Basic. O corpo é `{"error": "temporarily_unavailable"}`, e o `Retry-After` vem com `60`.
+
+Quem autorizou o app também revoga o acesso no painel, em **Administração →** [Apps conectados](https://app.omni.z-api.io/app/connected-apps).
 
 ## Resumo
 
