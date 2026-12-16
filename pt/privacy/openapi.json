@@ -1,0 +1,1111 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Privacidade",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/privacy/capabilities": {
+      "get": {
+        "summary": "Capacidades de configurações de privacidade",
+        "description": "Lista as operações de configurações de privacidade disponíveis no canal. Fora do WhatsApp Web, a lista vem vazia.",
+        "operationId": "privacyCapabilities",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capacidades de configurações de privacidade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "whatsappWeb": {
+                    "value": {
+                      "type": "Z_API_WHATSAPP",
+                      "operations": [
+                        "LIST_EXCLUDED_CONTACTS",
+                        "SET_LAST_SEEN",
+                        "SET_PROFILE_PHOTO",
+                        "SET_ABOUT",
+                        "SET_GROUP_ADD",
+                        "SET_ONLINE",
+                        "SET_READ_RECEIPTS",
+                        "SET_DISAPPEARING_MESSAGES"
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "value": {
+                      "type": "META_WHATSAPP",
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/{setting}/excluded-contacts": {
+      "get": {
+        "summary": "Listar contatos excluídos",
+        "description": "Lista os contatos que ficam de fora de uma configuração de privacidade. Cada configuração tem a própria lista de contatos que ficam de fora. A resposta traz o `setting` do caminho e os `contacts`. Permissão da Secret Key com acesso restrito: `channels:read`.",
+        "operationId": "listExcludedContacts",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "setting",
+            "in": "path",
+            "required": true,
+            "description": "Configuração: `last-seen`, `profile-photo`, `about` ou `group-add`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcludedContacts"
+                },
+                "example": {
+                  "setting": "last-seen",
+                  "contacts": [
+                    "5544111111111",
+                    "5544222222222"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/last-seen": {
+      "put": {
+        "summary": "Alterar visto por último",
+        "description": "Define quem vê o \"visto por último\" do número. Com `CONTACTS_EXCEPT`, `excludedContacts` muda a lista de contatos que ficam de fora, com as listas `add` e `remove`. A lista é diferente para cada configuração. Permissão da Secret Key com acesso restrito: `channels:write`. Um `204` não prova que a exceção foi gravada: confira com a consulta de contatos excluídos.",
+        "operationId": "setLastSeen",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "type": "string",
+                    "description": "Quem vê",
+                    "enum": [
+                      "EVERYONE",
+                      "CONTACTS",
+                      "CONTACTS_EXCEPT",
+                      "NOBODY"
+                    ]
+                  },
+                  "excludedContacts": {
+                    "type": "object",
+                    "description": "Mudanças na lista de contatos que ficam de fora, com `add` e `remove`. Use com `CONTACTS_EXCEPT`",
+                    "properties": {
+                      "add": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a incluir na lista"
+                      },
+                      "remove": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a tirar da lista"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "audience"
+                ]
+              },
+              "example": {
+                "audience": "CONTACTS_EXCEPT",
+                "excludedContacts": {
+                  "add": [
+                    "5511999999999"
+                  ],
+                  "remove": []
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/profile-photo": {
+      "put": {
+        "summary": "Alterar foto do perfil",
+        "description": "Define quem vê a foto do perfil do número. Com `CONTACTS_EXCEPT`, `excludedContacts` funciona como em [Alterar visto por último](/privacy/set-last-seen). Permissão da Secret Key com acesso restrito: `channels:write`. Indisponível por enquanto: responde `204`, mas não aplica a configuração.",
+        "operationId": "setProfilePhoto",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "type": "string",
+                    "description": "Quem vê",
+                    "enum": [
+                      "EVERYONE",
+                      "CONTACTS",
+                      "CONTACTS_EXCEPT",
+                      "NOBODY"
+                    ]
+                  },
+                  "excludedContacts": {
+                    "type": "object",
+                    "description": "Mudanças na lista de contatos que ficam de fora, com `add` e `remove`. Use com `CONTACTS_EXCEPT`",
+                    "properties": {
+                      "add": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a incluir na lista"
+                      },
+                      "remove": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a tirar da lista"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "audience"
+                ]
+              },
+              "example": {
+                "audience": "CONTACTS"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/about": {
+      "put": {
+        "summary": "Alterar recado",
+        "description": "Define quem vê o recado do perfil do número. Com `CONTACTS_EXCEPT`, `excludedContacts` funciona como em [Alterar visto por último](/privacy/set-last-seen). Permissão da Secret Key com acesso restrito: `channels:write`. Um `204` não prova que a exceção foi gravada: confira com a consulta de contatos excluídos.",
+        "operationId": "setAbout",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "type": "string",
+                    "description": "Quem vê",
+                    "enum": [
+                      "EVERYONE",
+                      "CONTACTS",
+                      "CONTACTS_EXCEPT",
+                      "NOBODY"
+                    ]
+                  },
+                  "excludedContacts": {
+                    "type": "object",
+                    "description": "Mudanças na lista de contatos que ficam de fora, com `add` e `remove`. Use com `CONTACTS_EXCEPT`",
+                    "properties": {
+                      "add": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a incluir na lista"
+                      },
+                      "remove": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a tirar da lista"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "audience"
+                ]
+              },
+              "example": {
+                "audience": "EVERYONE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/group-add": {
+      "put": {
+        "summary": "Alterar quem adiciona a grupos",
+        "description": "Define quem pode adicionar o número a grupos. Esta configuração não tem `NOBODY`. Com `CONTACTS_EXCEPT`, `excludedContacts` funciona como em [Alterar visto por último](/privacy/set-last-seen). Permissão da Secret Key com acesso restrito: `channels:write`. Um `204` não prova que a exceção foi gravada: confira com a consulta de contatos excluídos.",
+        "operationId": "setGroupAdd",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "type": "string",
+                    "description": "Quem pode adicionar o número a grupos",
+                    "enum": [
+                      "EVERYONE",
+                      "CONTACTS",
+                      "CONTACTS_EXCEPT"
+                    ]
+                  },
+                  "excludedContacts": {
+                    "type": "object",
+                    "description": "Mudanças na lista de contatos que ficam de fora, com `add` e `remove`. Use com `CONTACTS_EXCEPT`",
+                    "properties": {
+                      "add": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a incluir na lista"
+                      },
+                      "remove": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Contatos a tirar da lista"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "audience"
+                ]
+              },
+              "example": {
+                "audience": "CONTACTS"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/online": {
+      "put": {
+        "summary": "Alterar visibilidade online",
+        "description": "Define quem vê quando o número está online. Permissão da Secret Key com acesso restrito: `channels:write`.",
+        "operationId": "setOnline",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "type": "string",
+                    "description": "Quem vê quando o número está online. `SAME_AS_LAST_SEEN` segue o \"visto por último\"",
+                    "enum": [
+                      "EVERYONE",
+                      "SAME_AS_LAST_SEEN"
+                    ]
+                  }
+                },
+                "required": [
+                  "audience"
+                ]
+              },
+              "example": {
+                "audience": "SAME_AS_LAST_SEEN"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/read-receipts": {
+      "put": {
+        "summary": "Alterar confirmação de leitura",
+        "description": "Liga ou desliga as confirmações de leitura. Com `enabled` igual a `false`, o webhook de status de mensagem deixa de trazer `READ` para as mensagens que o canal envia em conversas individuais, e o que o painel mostra a partir de `READ` deixa de aparecer. Quem desliga a confirmação também deixa de ver se as próprias mensagens foram lidas. Permissão da Secret Key com acesso restrito: `channels:write`.",
+        "operationId": "setReadReceipts",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "`true` liga e `false` desliga a confirmação de leitura"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              },
+              "example": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/privacy/disappearing-messages": {
+      "put": {
+        "summary": "Alterar mensagens temporárias",
+        "description": "Define a duração das mensagens temporárias para novas conversas. A configuração vale só para novas conversas, e a expiração apaga as mensagens só no aparelho. O Omni Z-API continua guardando as mensagens pelo prazo de retenção dele. Permissão da Secret Key com acesso restrito: `channels:write`.",
+        "operationId": "setDisappearingMessages",
+        "tags": [
+          "Privacidade"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "duration": {
+                    "type": "string",
+                    "description": "Duração das mensagens temporárias em novas conversas",
+                    "enum": [
+                      "OFF",
+                      "24_HOURS",
+                      "7_DAYS",
+                      "90_DAYS"
+                    ]
+                  }
+                },
+                "required": [
+                  "duration"
+                ]
+              },
+              "example": {
+                "duration": "7_DAYS"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sucesso, sem corpo na resposta"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ExcludedContacts": {
+        "type": "object",
+        "properties": {
+          "setting": {
+            "type": "string"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Secret Key ausente ou inválida",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Sempre `Bearer`",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        }
+      },
+      "InstanceNotFound": {
+        "description": "Canal (instância) não encontrado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "instance not found"
+            }
+          }
+        }
+      },
+      "ProviderRateLimited": {
+        "description": "O canal pediu para esperar. O header `Retry-After` traz o tempo em segundos quando o canal o manda. Outras recusas do canal (`4xx`) chegam com o mesmo status que ele deu e o mesmo corpo",
+        "headers": {
+          "Retry-After": {
+            "description": "Segundos a esperar antes de repetir. Só vem quando o canal manda o tempo em segundos",
+            "schema": {
+              "type": "string"
+            },
+            "example": "30"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "provider_error"
+            }
+          }
+        }
+      },
+      "IntegrationTimeout": {
+        "description": "O canal passou do prazo para responder. A rota só lê dados: você pode repetir a chamada",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "integration_timeout",
+              "message": "The operation took too long to complete. Try again in a few moments."
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Requisição inválida: parâmetro de caminho ou campo fora das regras, ou corpo que não é um objeto JSON. O valor enviado nunca volta no texto",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "field": {
+                "summary": "Campo fora das regras",
+                "value": {
+                  "error": "name is required and must be a non-empty text"
+                }
+              },
+              "pathParameter": {
+                "summary": "Parâmetro de caminho",
+                "value": {
+                  "error": "newsletterId must have 1 to 128 ASCII characters from ! to ~, without /, \\, ?, # or %"
+                }
+              },
+              "body": {
+                "summary": "Corpo ausente ou que não é um objeto JSON",
+                "value": {
+                  "error": "Required request body is missing"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "O corpo passa de 1 MiB",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "payload_too_large"
+            }
+          }
+        }
+      },
+      "ForbiddenScope": {
+        "description": "IP fora da lista de IPs do workspace, ou Secret Key com acesso restrito sem a permissão da rota. Apps OAuth e o MCP também recebem `403` nas operações (`insufficient_scope`)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ipNotAllowed": {
+                "summary": "IP fora da lista",
+                "value": {
+                  "error": "ip_not_allowed",
+                  "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                }
+              },
+              "scopeDenied": {
+                "summary": "Chave sem a permissão da rota",
+                "value": {
+                  "error": "Secret key scope does not allow this route",
+                  "scope": "channels:write",
+                  "type": "credential.scope.denied"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Instância não provisionada, assinatura inativa, workspace bloqueado ou operação não suportada pelo canal. Só o WhatsApp Web tem estas operações",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "instanceNotProvisioned": {
+                "summary": "Instância não provisionada",
+                "value": {
+                  "error": "instance is not provisioned"
+                }
+              },
+              "subscriptionInactive": {
+                "summary": "Assinatura inativa",
+                "value": {
+                  "error": "instance subscription is not active"
+                }
+              },
+              "workspaceBlocked": {
+                "summary": "Workspace bloqueado",
+                "value": {
+                  "error": "You are blocked, contact support.",
+                  "message": "You are blocked, contact support. This workspace is blocked on the platform, so sending, editing and group calls are refused until it is unblocked. Talk to support through the panel at https://app.omni.z-api.io."
+                }
+              },
+              "operationNotSupported": {
+                "summary": "Operação não suportada pelo canal",
+                "value": {
+                  "error": "operation not supported for this instance",
+                  "message": "Listing newsletters is not supported on WhatsApp official API (Meta) channels: the official API does not offer newsletters. Use a WhatsApp Web channel for newsletters; GET /v1/channels/{id}/newsletters/capabilities lists what each channel supports."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReadBadGateway": {
+        "description": "Falha de conexão com o canal, resposta fora do formato esperado, ou resposta grande demais",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "unavailable": {
+                "summary": "Canal indisponível",
+                "value": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              },
+              "tooLarge": {
+                "summary": "Resposta grande demais",
+                "value": {
+                  "error": "provider_response_too_large",
+                  "message": "The channel answer is too large. Use a smaller pageSize."
+                }
+              }
+            }
+          }
+        }
+      },
+      "WriteBadGateway": {
+        "description": "O canal respondeu que não aplicou a operação, ou a conexão com o canal falhou, ou ele deu uma resposta fora do formato esperado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "refused": {
+                "summary": "Canal não aplicou a operação",
+                "value": {
+                  "error": "provider_refused",
+                  "message": "The WhatsApp channel answered that it did not apply the operation, without a reason. Check that the number can do it (for example, that it owns or administers the resource and that the ids are right) before trying again."
+                }
+              },
+              "unavailable": {
+                "summary": "Canal indisponível",
+                "value": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              }
+            }
+          }
+        }
+      },
+      "OutcomeUnknown": {
+        "description": "O canal passou do prazo para responder. A operação pode ter sido concluída: confira o resultado antes de repetir",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "outcome_unknown",
+              "message": "The operation did not finish in time and may still be completed. Check the result before trying again."
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key"
+      }
+    }
+  }
+}

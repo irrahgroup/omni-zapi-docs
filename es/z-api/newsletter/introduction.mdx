@@ -1,0 +1,64 @@
+---
+title: "Introducción a las newsletters"
+description: "Las 18 rutas de newsletter de Z-API (canales de WhatsApp), solo en WhatsApp Web"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Conceptos
+
+Esta sección documenta las 18 rutas de newsletter de Z-API que {projectName} atiende en la Compatibilidad con Z-API: listar, buscar, crear y cambiar newsletters, administrar quién las gestiona, seguir, silenciar y eliminar. La ruta (`/instances/` o `/channels/`, seguida de `/{id}/token/{token}/` y de la ruta), los parámetros, el cuerpo y el formato de la respuesta son los de Z-API. El único cambio en tu aplicación sigue siendo la base URL y el header de autenticación.
+
+Las rutas de newsletter funcionan solo en canales **WhatsApp Web**. En los demás canales, incluido **WhatsApp Oficial** (API oficial de Meta), responden `422`.
+
+La respuesta es la que dio Z-API, con el mismo estado y el mismo cuerpo. Los estados y los ejemplos de cada página siguen la documentación de Z-API.
+
+## Disponibilidad por canal
+
+<ZapiChannelMatrix family="newsletter" lang="es" />
+
+En los canales que no son WhatsApp Web, las rutas responden:
+
+```json
+{ "error": "newsletter route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TIPO>` es el tipo del canal, como `META_WHATSAPP`. Un canal sin tipo recibe `newsletter route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Qué es una newsletter
+
+Newsletter es el nombre técnico de lo que WhatsApp llama canal: una transmisión en la que los administradores publican y los seguidores reciben. No la confundas con el canal de {projectName}, que es la integración de tu número. En esta sección, "newsletter" es siempre el canal de WhatsApp.
+
+## ID de la newsletter
+
+El ID siempre termina en `@newsletter`, como `999999999999999999@newsletter`.
+
+- Obtén el ID en [Listar newsletters](/es/z-api/newsletter/newsletter-list) o en la respuesta de [Crear newsletter](/es/z-api/newsletter/create-newsletter) y usa el valor tal como lo recibiste.
+- En las rutas con `{newsletterId}` en la ruta, el valor tiene de 1 a 128 caracteres visibles, sin `/`, `\`, `?`, `#` ni `%`. Fuera de eso, la ruta responde `400` con `invalid path parameter`.
+
+## Límites
+
+El cuerpo acepta hasta 1 MiB. En [Actualizar la imagen de la newsletter](/es/z-api/newsletter/update-newsletter-picture), acepta hasta 10 MiB.
+
+## Permiso de la clave de API
+
+Una Secret Key con acceso restringido necesita `channels:read` para las rutas que solo consultan ([Listar newsletters](/es/z-api/newsletter/newsletter-list), [Metadatos de la newsletter](/es/z-api/newsletter/newsletter-metadata), [Listar seguidores de la newsletter](/es/z-api/newsletter/newsletter-subscribers), [Buscar newsletters](/es/z-api/newsletter/search-newsletter)) y `channels:write` para las demás. Sin el permiso, la API responde `403` con `credential.scope.denied`. Consulta [Autenticación](/es/authentication#permisos).
+
+## Errores comunes
+
+Todos los errores de {projectName} tienen el formato `{"error": "<mensaje>"}`. Los que valen para las rutas de esta sección:
+
+| Estado | `error` | Cuándo |
+|---|---|---|
+| `404` | `instance not found` | Id o token del canal incorrectos. La autenticación está en [Autenticación](/es/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | La clave tiene acceso restringido y no tiene el permiso de la ruta. |
+| `422` | `instance subscription is not active` | La suscripción del canal no está activa. |
+| `422` | `newsletter route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances` | Canal que no es WhatsApp Web. |
+| `400` | `invalid path parameter` | Parámetro de ruta vacío, de más de 128 caracteres o con un carácter inválido (`/`, `\`, `?`, `#` o `%`). |
+| `400` | `request body is too large` | El cuerpo supera el límite de la ruta: 1 MiB; 10 MiB en Actualizar la imagen de la newsletter. |
+| `400` | `invalid request body` | No fue posible leer el cuerpo de la solicitud. |
+| `502` | `failed to reach the Z-API instance` | El canal WhatsApp Web no respondió. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | La respuesta es demasiado grande para el reenvío. Donde la ruta tiene `page` y `pageSize`, usa ambos. |
+
+Cuando Z-API rechaza la operación, su estado y su cuerpo llegan tal como vinieron, en el formato de Z-API.

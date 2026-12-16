@@ -1,0 +1,67 @@
+---
+title: "Etiquetas"
+description: "Rotas de etiqueta da API nova, só no canal WhatsApp Web."
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+## Conceituação
+
+Rotas de etiqueta da API nova, em `/v1/channels/{channelId}/labels` (e a atribuição em `/v1/channels/{channelId}/chats/{contact}/labels/{labelId}`), no padrão do Omni (não é cópia da Z-API). Disponíveis **só no canal WhatsApp Web** (`Z_API_WHATSAPP`): capacidades, listar etiquetas e cores, criar, alterar, apagar e atribuir ou remover etiqueta de um chat.
+
+<Note>
+  No canal Meta (`META_WHATSAPP`), estas rotas respondem `422`: a API oficial da Meta não oferece etiquetas. A rota de [capacidades](/labels/capabilities) responde `200` com `operations` vazia. Telegram, Instagram e Messenger também respondem `422`: etiquetas pertencem a um número de WhatsApp.
+</Note>
+
+Etiquetas são um recurso do WhatsApp Business. Num número que não é Business, o resultado é o que o canal devolver. O `color` é o índice de uma cor: veja [Listar cores de etiquetas](/labels/list-label-colors).
+
+A autenticação é a [Secret Key](/authentication). Só o caminho `/v1/channels/{channelId}/...` é atendido. Apps OAuth e o MCP não chamam as operações e recebem `403` `insufficient_scope`: só as capacidades ficam abertas a apps com `channels:read`.
+
+## Rotas
+
+| Operação | Rota | Permissão |
+|---|---|---|
+| [Capacidades](/labels/capabilities) | `GET /labels/capabilities` | `channels:read` |
+| [Listar etiquetas](/labels/list-labels) | `GET /labels` | `channels:read` |
+| [Listar cores de etiquetas](/labels/list-label-colors) | `GET /labels/colors` | `channels:read` |
+| [Criar etiqueta](/labels/create-label) | `POST /labels` | `channels:write` |
+| [Alterar etiqueta](/labels/update-label) | `PUT /labels/{labelId}` | `channels:write` |
+| [Apagar etiqueta](/labels/delete-label) | `DELETE /labels/{labelId}` | `channels:write` |
+| [Etiquetar chat](/labels/label-chat) | `PUT /chats/{contact}/labels/{labelId}` | `channels:write` |
+| [Remover etiqueta do chat](/labels/unlabel-chat) | `DELETE /chats/{contact}/labels/{labelId}` | `channels:write` |
+
+## Permissões
+
+Uma Secret Key com acesso restrito precisa de `channels:read` para as rotas de leitura, de `channels:write` para as de escrita e de `messages:send` para as de ação em chat. Veja [Autenticação](/authentication#permissões).
+
+## Respostas de sucesso
+
+Leituras respondem `200`, criações respondem `201` com o `id` do que foi criado, e as demais escritas respondem `204`, sem corpo. Os nomes dos campos são os do Omni, não os da Z-API, e um campo que o canal não devolve sai `null`. As horas saem em ISO-8601 UTC.
+
+## Erros comuns
+
+Toda rota pode responder, na **API Omni**: `401` quando a Secret Key é recusada ([Autenticação](/authentication)); `403` `ip_not_allowed` quando o IP está fora da lista ([Restrição de IP](/security/ip-restriction)); `403` com `"type": "credential.scope.denied"` quando a chave tem acesso restrito e não tem a permissão da rota; e `404` `{"error": "instance not found"}` quando o canal não existe.
+
+Nas rotas com corpo, a forma do corpo é conferida primeiro, antes da credencial: um corpo que não é um objeto JSON responde `400` `{"error": "Required request body is missing"}`, e um corpo acima de 1 MiB responde `413` `{"error": "payload_too_large"}`.
+
+Nas operações, as checagens seguem esta ordem: canal inexistente (`404`), instância não provisionada (`422` `{"error": "instance is not provisioned"}`), assinatura inativa (`422` `{"error": "instance subscription is not active"}`), workspace bloqueado (`422` `{"error": "You are blocked, contact support."}`), operação não suportada no canal (`422` `{"error": "operation not supported for this instance", "message": "<explicação>"}`) e, por último, os campos e os parâmetros (`400` `{"error": "<texto>"}`, com o campo e os valores aceitos, como `audience must be one of EVERYONE, CONTACTS, CONTACTS_EXCEPT, NOBODY`). Por isso, um canal de outro tipo recebe `422` mesmo com campo inválido.
+
+Os parâmetros de caminho têm de 1 a 128 caracteres ASCII, de `!` a `~`, sem `/`, `\`, `?`, `#` nem `%`. O `@` passa.
+
+A rota de capacidades não faz as checagens de assinatura, de workspace nem de campos.
+
+<Note>
+  A situação de bloqueado fica em cache por até 4 horas: bloquear ou desbloquear o workspace pode levar esse tempo para valer.
+</Note>
+
+## Erros do canal
+
+As operações repassam o pedido ao canal. Além dos erros acima, elas podem responder:
+
+- **Recusa do canal (`4xx`)**: o mesmo status que o canal deu, com `{"error": "provider_error", "message": "<texto do canal>"}`. O `message` pode faltar.
+- **`429`**: o mesmo corpo, com o header `Retry-After` quando o canal manda o tempo em segundos. Espere esse tempo antes de repetir.
+- **`504`** `{"error": "integration_timeout", ...}` nas leituras: o canal passou do prazo para responder, e repetir a chamada é seguro.
+- **`504`** `{"error": "outcome_unknown", ...}` nas escritas e criações: o canal passou do prazo, mas a operação pode ter sido concluída. Confira o resultado antes de repetir.
+- **`502`** `{"error": "integration_unavailable", ...}`: a conexão com o canal falhou, o canal respondeu `401`, `403`, `405` ou `5xx`, ou deu uma resposta fora do formato esperado.
+- **`502`** `{"error": "provider_refused", ...}` nas escritas: o canal respondeu que não aplicou a operação, sem dizer o motivo. Confira se o número pode fazer a operação (por exemplo, se é dono ou admin do recurso) e se os IDs estão certos. A rota nunca responde `204` para uma escrita que não aconteceu.
+- **`502`** `{"error": "provider_response_too_large", ...}` nas leituras: a resposta do canal passou do tamanho aceito (5 MiB).

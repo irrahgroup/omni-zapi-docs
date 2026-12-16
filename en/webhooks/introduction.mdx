@@ -1,9 +1,11 @@
 ---
-title: "Introduction"
-description: "Receive real-time events from Omni Z-API in your system via webhooks"
+title: "Webhooks introduction"
+description: "Receive Omni Z-API events in your system: webhook types, URL, authentication, HMAC signing and supported channels"
+keywords: ["webhook", "HMAC", "x-webhook-signature", "payloadFormat"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
+import { ChannelMatrix } from '/snippets/channel-support.mdx';
 
 ## What are webhooks?
 
@@ -35,6 +37,12 @@ Event happens → Omni Z-API → POST to your URL → Your system processes it
   </Card>
 </CardGroup>
 
+## Availability per channel
+
+<ChannelMatrix family="webhooks" lang="en" />
+
+Account events, such as billing and the channel disconnection notice, reach the template webhook and do not depend on the channel.
+
 ## Payload formats
 
 {projectName} supports three payload formats:
@@ -44,6 +52,51 @@ Event happens → Omni Z-API → POST to your URL → Your system processes it
 | `DEFAULT` | Standard Omni Z-API format |
 | `Z_API` | Z-API compatible format — keeps the structure your integrations already handle, ideal when migrating |
 | `CHATWOOT` | The format Chatwoot expects, to plug the channel straight into its inbox |
+
+<Warning>
+  **`Z_API` format change since November 18, 2026: notifications at the callback root.**
+
+  For notification events (group, call, profile, newsletter and system messages), the `Z_API` webhook delivers
+  `notification` as a string and `notificationParameters` as an array, both at the root of the `ReceivedCallback`,
+  as Z-API does. Before, both arrived inside a `notification` object.
+
+  Before:
+
+  ```json
+  {
+    "type": "ReceivedCallback",
+    "phone": "5511999999999",
+    "notification": {
+      "notification": "GROUP_PARTICIPANT_ADD",
+      "notificationParameters": ["5511988888888"],
+      "type": "notification"
+    }
+  }
+  ```
+
+  After:
+
+  ```json
+  {
+    "type": "ReceivedCallback",
+    "phone": "5511999999999",
+    "notification": "GROUP_PARTICIPANT_ADD",
+    "notificationParameters": ["5511988888888"]
+  }
+  ```
+
+  What to do: if your integration reads `notification.notification` or `notification.notificationParameters`,
+  read `notification` and `notificationParameters` at the root instead. If you already follow the Z-API
+  documentation, no change is needed.
+
+  - `notificationParameters` is only sent when the event has parameters. It can be empty (`[]`).
+  - Pinned messages stay in `pinMessage`, unchanged.
+  - The `DEFAULT` and `CHATWOOT` formats do not change.
+  - On official API (Meta) channels, the `notification` value is still what Meta sends (for example, `revoke`).
+    Only the field position changes.
+
+  Details in the [changelog](/en/changelog).
+</Warning>
 
 <Note>
   `payloadFormat` applies to **channel webhooks** only. On [template webhooks](/en/webhooks/template-webhooks) the format is always `DEFAULT` and the field is discarded.
@@ -84,7 +137,7 @@ You can configure how {projectName} authenticates when calling your URL:
 |---|---|
 | `NONE` | No authentication (not recommended in production) |
 | `BEARER` | Sends `Authorization: Bearer <token>` |
-| `API_KEY` | Sends a configured API key |
+| `API_KEY` | Sends the configured key in the `X-API-Key: <key>` header |
 | `BASIC` | HTTP Basic Authentication (`username:password`) |
 | `CUSTOM_HEADER` | Sends a custom header with a name and value you define |
 

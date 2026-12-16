@@ -1,0 +1,1137 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Communities",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/communities/capabilities": {
+      "get": {
+        "summary": "Capabilities of communities",
+        "description": "Lists the communities operations available on the channel. Outside WhatsApp Web, the list comes back empty.",
+        "operationId": "communitiesCapabilities",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capabilities of communities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "whatsappWeb": {
+                    "value": {
+                      "type": "Z_API_WHATSAPP",
+                      "operations": [
+                        "LIST_COMMUNITIES",
+                        "CREATE_COMMUNITY",
+                        "GET_COMMUNITY",
+                        "UPDATE_COMMUNITY_DESCRIPTION",
+                        "UPDATE_COMMUNITY_SETTINGS",
+                        "LINK_GROUPS",
+                        "UNLINK_GROUPS",
+                        "DEACTIVATE_COMMUNITY"
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "value": {
+                      "type": "META_WHATSAPP",
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/communities": {
+      "get": {
+        "summary": "List communities",
+        "description": "Paginated list of the communities the number belongs to. Pagination uses an opaque cursor: send the `nextCursor` back as it came to get the next page. `pageSize` is 20 by default, with no maximum (positive integer of up to 9 digits). `nextCursor` is null only when the page has fewer items than `pageSize`. The communities cursor (`m1:`) does not work for other lists. Permission of a restricted-access Secret Key: `channels:read`.",
+        "operationId": "listCommunities",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Items per page. Default 20, no maximum, positive integer of up to 9 digits.",
+            "schema": {
+              "type": "integer",
+              "example": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque cursor of the next page. Send back exactly the `nextCursor` received.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CommunitySummary"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "content": [
+                    {
+                      "id": "98372465382764532938",
+                      "name": "Minha comunidade"
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create community",
+        "description": "Creates a community on the number. WhatsApp also creates the community announcement group, which comes in `groups` with `announcements` set to `true`. Permission of a restricted-access Secret Key: `channels:write`. WhatsApp can refuse the creation for no stated reason: the route answers `404` `provider_error`. Space out the creations and check List communities before you repeat. As a precaution, create with only `name` and set the description afterwards.",
+        "operationId": "createCommunity",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Community name"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Community description. Optional. As a precaution, create with only `name` and set the description afterwards, in `PUT .../communities/{communityId}/description`"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "example": {
+                "name": "Minha comunidade"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityCreated"
+                },
+                "example": {
+                  "id": "98372465382764532938",
+                  "groups": [
+                    {
+                      "id": "342532456234453-group",
+                      "name": "Minha comunidade",
+                      "announcements": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/communities/{communityId}": {
+      "get": {
+        "summary": "Get community",
+        "description": "Returns the name, description and groups of a community. Permission of a restricted-access Secret Key: `channels:read`.",
+        "operationId": "getCommunity",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "description": "Community ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Community"
+                },
+                "example": {
+                  "id": "98372465382764532938",
+                  "name": "Minha comunidade",
+                  "description": "Grupos da loja",
+                  "groups": [
+                    {
+                      "id": "342532456234453-group",
+                      "name": "Minha comunidade",
+                      "announcements": true
+                    },
+                    {
+                      "id": "1203634230225498-group",
+                      "name": "Grupo 01",
+                      "announcements": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReadBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/IntegrationTimeout"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Deactivate community",
+        "description": "Deactivates a community. Deactivating the community does not delete the groups: they leave the community and keep existing. Permission of a restricted-access Secret Key: `channels:write`.",
+        "operationId": "deactivateCommunity",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "description": "Community ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success, with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/communities/{communityId}/description": {
+      "put": {
+        "summary": "Change community description",
+        "description": "Changes the description of a community. Permission of a restricted-access Secret Key: `channels:write`.",
+        "operationId": "updateCommunityDescription",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "description": "Community ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "description": "New description. An empty text clears the description"
+                  }
+                },
+                "required": [
+                  "description"
+                ]
+              },
+              "example": {
+                "description": "Grupos da loja"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success, with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/communities/{communityId}/settings": {
+      "put": {
+        "summary": "Change community settings",
+        "description": "Changes who can add new groups to the community. Permission of a restricted-access Secret Key: `channels:write`.",
+        "operationId": "updateCommunitySettings",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "description": "Community ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "whoCanAddGroups": {
+                    "type": "string",
+                    "description": "Who can add new groups",
+                    "enum": [
+                      "ADMINS",
+                      "ALL"
+                    ]
+                  }
+                },
+                "required": [
+                  "whoCanAddGroups"
+                ]
+              },
+              "example": {
+                "whoCanAddGroups": "ADMINS"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success, with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/communities/{communityId}/groups": {
+      "post": {
+        "summary": "Link groups",
+        "description": "Adds groups to a community. There is no limit on calls or on groups per call. Linking many groups at once can get the number banned by WhatsApp. Link them gradually. Permission of a restricted-access Secret Key: `channels:write`.",
+        "operationId": "linkGroups",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "description": "Community ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "groupIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "IDs of the groups to link, such as `1203634230225498-group`. Non-empty list"
+                  }
+                },
+                "required": [
+                  "groupIds"
+                ]
+              },
+              "example": {
+                "groupIds": [
+                  "1203634230225498-group"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success, with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/communities/{communityId}/groups/remove": {
+      "post": {
+        "summary": "Unlink groups",
+        "description": "Removes groups from a community. Permission of a restricted-access Secret Key: `channels:write`.",
+        "operationId": "unlinkGroups",
+        "tags": [
+          "Communities"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel id",
+            "schema": {
+              "type": "string",
+              "example": "58907809F0964E998D36C87F10EBA60C"
+            }
+          },
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "description": "Community ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "groupIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "IDs of the groups to unlink, such as `1203634230225498-group`. Non-empty list"
+                  }
+                },
+                "required": [
+                  "groupIds"
+                ]
+              },
+              "example": {
+                "groupIds": [
+                  "1203634230225498-group"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success, with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenScope"
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProviderRateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/WriteBadGateway"
+          },
+          "504": {
+            "$ref": "#/components/responses/OutcomeUnknown"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Community": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommunityGroup"
+            }
+          }
+        }
+      },
+      "CommunityCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommunityGroup"
+            }
+          }
+        }
+      },
+      "CommunitySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CommunityGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "announcements": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Secret Key missing or invalid",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Always `Bearer`",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        }
+      },
+      "InstanceNotFound": {
+        "description": "Channel (instance) not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "instance not found"
+            }
+          }
+        }
+      },
+      "ProviderRateLimited": {
+        "description": "The channel asked to wait. The `Retry-After` header carries the wait in seconds when the channel sends it. Other channel refusals (`4xx`) arrive with the same status the channel gave and the same body",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before trying again. Present only when the channel sends the wait in seconds",
+            "schema": {
+              "type": "string"
+            },
+            "example": "30"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "provider_error"
+            }
+          }
+        }
+      },
+      "IntegrationTimeout": {
+        "description": "The channel ran out of time to answer. The route only reads data: you can repeat the call",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "integration_timeout",
+              "message": "The operation took too long to complete. Try again in a few moments."
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Invalid request: path parameter or field outside the rules, or a body that is not a JSON object. The value sent never comes back in the text",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "field": {
+                "summary": "Field outside the rules",
+                "value": {
+                  "error": "name is required and must be a non-empty text"
+                }
+              },
+              "pathParameter": {
+                "summary": "Path parameter",
+                "value": {
+                  "error": "newsletterId must have 1 to 128 ASCII characters from ! to ~, without /, \\, ?, # or %"
+                }
+              },
+              "body": {
+                "summary": "Missing body or a body that is not a JSON object",
+                "value": {
+                  "error": "Required request body is missing"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The body exceeds 1 MiB",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "payload_too_large"
+            }
+          }
+        }
+      },
+      "ForbiddenScope": {
+        "description": "IP outside the workspace IP list, or a restricted-access Secret Key without the route permission. OAuth apps and MCP also get `403` on the operations (`insufficient_scope`)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ipNotAllowed": {
+                "summary": "IP outside the list",
+                "value": {
+                  "error": "ip_not_allowed",
+                  "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                }
+              },
+              "scopeDenied": {
+                "summary": "Key without the route permission",
+                "value": {
+                  "error": "Secret key scope does not allow this route",
+                  "scope": "channels:write",
+                  "type": "credential.scope.denied"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Instance not provisioned, inactive subscription, blocked workspace or operation not supported by the channel. Only WhatsApp Web has these operations",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "instanceNotProvisioned": {
+                "summary": "Instance not provisioned",
+                "value": {
+                  "error": "instance is not provisioned"
+                }
+              },
+              "subscriptionInactive": {
+                "summary": "Inactive subscription",
+                "value": {
+                  "error": "instance subscription is not active"
+                }
+              },
+              "workspaceBlocked": {
+                "summary": "Blocked workspace",
+                "value": {
+                  "error": "You are blocked, contact support.",
+                  "message": "You are blocked, contact support. This workspace is blocked on the platform, so sending, editing and group calls are refused until it is unblocked. Talk to support through the panel at https://app.omni.z-api.io."
+                }
+              },
+              "operationNotSupported": {
+                "summary": "Operation not supported by the channel",
+                "value": {
+                  "error": "operation not supported for this instance",
+                  "message": "Listing newsletters is not supported on WhatsApp official API (Meta) channels: the official API does not offer newsletters. Use a WhatsApp Web channel for newsletters; GET /v1/channels/{id}/newsletters/capabilities lists what each channel supports."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReadBadGateway": {
+        "description": "Connection failure with the channel, response outside the expected format, or response too large",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "unavailable": {
+                "summary": "Channel unavailable",
+                "value": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              },
+              "tooLarge": {
+                "summary": "Response too large",
+                "value": {
+                  "error": "provider_response_too_large",
+                  "message": "The channel answer is too large. Use a smaller pageSize."
+                }
+              }
+            }
+          }
+        }
+      },
+      "WriteBadGateway": {
+        "description": "The channel answered that it did not apply the operation, or the connection with the channel failed, or it gave a response outside the expected format",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "refused": {
+                "summary": "Channel did not apply the operation",
+                "value": {
+                  "error": "provider_refused",
+                  "message": "The WhatsApp channel answered that it did not apply the operation, without a reason. Check that the number can do it (for example, that it owns or administers the resource and that the ids are right) before trying again."
+                }
+              },
+              "unavailable": {
+                "summary": "Channel unavailable",
+                "value": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              }
+            }
+          }
+        }
+      },
+      "OutcomeUnknown": {
+        "description": "The channel took too long to answer. The operation may have been completed: check the result before trying again",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "outcome_unknown",
+              "message": "The operation did not finish in time and may still be completed. Check the result before trying again."
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key"
+      }
+    }
+  }
+}

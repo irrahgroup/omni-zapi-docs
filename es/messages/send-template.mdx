@@ -1,10 +1,14 @@
 ---
 title: "Enviar plantilla"
 description: "Envía plantillas aprobadas por Meta"
+sidebarTitle: "Enviar plantilla"
+keywords: ["POST /v1/channels/{channelId}/messages", "TEMPLATE", "template message", "message_templates", "plantilla aprobada", "fuera de la ventana de 24 horas"]
 openapi: "/es/messages/openapi-template.json POST /v1/channels/{channelId}/messages"
 ---
 
-import { ChannelSupport } from '/snippets/channel-support.mdx';
+import { ChannelBadges, ChannelSupport } from '/snippets/channel-support.mdx';
+
+<ChannelBadges type="TEMPLATE" lang="es" />
 
 ## Conceptos
 
@@ -14,14 +18,72 @@ El campo `content.type` debe ser `TEMPLATE` y la plantilla se envía dentro de `
 
 <ChannelSupport type="TEMPLATE" lang="es" />
 
-<Warning>
-  Las plantillas son un recurso **exclusivo de Meta Cloud API**. No existen en los demás canales, y ahí no hacen falta porque no hay ninguna ventana que reabrir. Consulta [qué acepta cada canal](/es/channels/message-support).
-</Warning>
+## Variables del template
+
+El formato de las variables viene del `parameter_format` del template (vea [Variables](/es/templates/anatomy#variables)).
+
+| `parameter_format` | Cómo enviar los parámetros |
+|---|---|
+| `POSITIONAL` | Sin `parameter_name`, en el orden de las variables `{{1}}`, `{{2}}`... |
+| `NAMED` | Cada parámetro `type: text` del cuerpo (`body`) y del encabezado (`header`) lleva `parameter_name`, con el nombre de la variable **sin las llaves**, y un `text` con valor (envíe un valor no vacío) |
+
+Para el texto `Hola {{nombre}}, su pedido {{pedido}} salió para la entrega`:
+
+```json
+{
+  "type": "body",
+  "parameters": [
+    { "type": "text", "parameter_name": "nombre", "text": "Fulano" },
+    { "type": "text", "parameter_name": "pedido", "text": "1042" }
+  ]
+}
+```
 
 <Warning>
-  La plantilla debe tener el estado `APPROVED` para poder usarse. Utiliza los endpoints de [Plantillas](/es/templates/introduction) para crear y gestionar tus plantillas.
+  En Meta Cloud API, la plantilla debe tener el estado `APPROVED` para poder usarse. En Messenger no hay aprobación por nombre e idioma: `TEMPLATE` sale como plantilla genérica de Messenger. Utiliza los endpoints de [Plantillas](/es/templates/introduction) para crear y gestionar tus plantillas.
 </Warning>
 
 <Note>
   Con el canal desconectado, la API rechaza el envío con `422` y `subCode` `CHANNEL_DISCONNECTED`, y el mensaje no se envía. Consulta [Errores al enviar](/es/messages/introduction#errores-al-enviar).
+</Note>
+
+<Note>
+  La plantilla solo sale por canales Meta Cloud API (`META_WHATSAPP`) o Messenger (`META_MESSENGER`). En otro canal, `POST /v1/channels/{channelId}/messages` responde `422` con `code` `BUSINESS_RULE_VIOLATION` y `subCode` `TEMPLATE_NOT_SUPPORTED`, y el mensaje no se envía:
+
+  ```json
+  {
+    "timestamp": "2026-10-22T14:00:00.123Z",
+    "code": "BUSINESS_RULE_VIOLATION",
+    "subCode": "TEMPLATE_NOT_SUPPORTED",
+    "message": "TEMPLATE messages are only supported on META_WHATSAPP and META_MESSENGER channels"
+  }
+  ```
+</Note>
+
+<Note>
+  En la Meta Cloud API, antes del envío, la API valida el template. En estos dos casos, responde `422` con `code` `BUSINESS_RULE_VIOLATION`, sin `subCode`, y el mensaje no se envía: el template no existe en el idioma enviado, o la cantidad de parámetros del cuerpo es distinta de la del template.
+
+  Cuerpo del `422` cuando el template no existe en el idioma:
+
+  ```json
+  {
+    "timestamp": "2026-10-22T14:00:00.123Z",
+    "code": "BUSINESS_RULE_VIOLATION",
+    "message": "Template 'atualizacao_pedido_v1' does not exist in language 'pt_BR'"
+  }
+  ```
+
+  Cuerpo del `422` cuando la cantidad de parámetros del cuerpo es distinta:
+
+  ```json
+  {
+    "timestamp": "2026-10-22T14:00:00.123Z",
+    "code": "BUSINESS_RULE_VIOLATION",
+    "message": "Template 'atualizacao_pedido_v1' expects 3 body parameter(s) but 1 was provided"
+  }
+  ```
+</Note>
+
+<Note>
+  La ruta `POST /v1/channels/{channelId}/send-template` acepta el mismo cuerpo de esta página y da la misma respuesta. En ella, `content.type` es opcional y, si lo envías, debe ser `TEMPLATE`. Con otro valor, la API responde `400` `{"error": "invalid_request", "field": "content.type", "message": "content.type must be TEMPLATE on /send-template; leave it out, or send other types with POST /v1/channels/{id}/messages"}`. La ruta solo acepta canales Meta Cloud API (WhatsApp Oficial): en otro canal, la API responde `422` `{"error": "operation not supported for this instance"}`. En los dos casos, el mensaje no se envía. Consulta [Rutas por tipo](/es/messages/introduction#rutas-por-tipo).
 </Note>

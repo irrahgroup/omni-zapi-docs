@@ -1,0 +1,350 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Send GIF",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/messages": {
+      "post": {
+        "summary": "Send GIF",
+        "description": "Send an animated GIF.",
+        "operationId": "sendGifMessage",
+        "tags": [
+          "Messages"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel ID",
+            "schema": {
+              "type": "string",
+              "example": "YOUR_CHANNEL_ID"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendGifRequest"
+              },
+              "example": {
+                "recipient": {
+                  "identifier": "5511999999999"
+                },
+                "content": {
+                  "type": "GIF",
+                  "attachments": [
+                    {
+                      "url": "https://exemplo.com/comemoracao.gif",
+                      "caption": "Pedido confirmado!"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/MessageSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "OAuth token without the scope the route requires. The body has only `error`; the missing scope comes in the `WWW-Authenticate` header. With a restricted-access Secret Key, the refusal is `credential_scope_denied` (see Authentication).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer error=\"insufficient_scope\", scope=\"<scope>\"`, with the missing scope.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ChannelDisconnected"
+          },
+          "429": {
+            "description": "Daily send limit of the OAuth connection reached. It applies only to the OAuth token of a connected app: the Secret Key has no such limit. Every authorized attempt on the message sending routes counts, even if the send fails later. The counter resets at 00:00 UTC.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until 00:00 UTC, when the limit resets.",
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 3600
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "send_limit_exceeded"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "MessageSuccess": {
+        "description": "Message sent successfully",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MessageResponse"
+            },
+            "example": {
+              "messageId": "01A0C92D0C957FE98B73C8BA0CACF741"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Credential rejected. With an invalid, expired or revoked OAuth token, the body is `{\"error\": \"invalid_token\"}` and the header is `WWW-Authenticate: Bearer error=\"invalid_token\"`. With the Secret Key, the body is `{\"error\": \"Authorization invalid\", \"message\": <reason>}` and the header is `WWW-Authenticate: Bearer`. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "With an OAuth token: `Bearer error=\"invalid_token\"`, sometimes followed by `resource_metadata=\"<url>\"`, the address of the resource metadata. With the Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AuthError"
+            },
+            "examples": {
+              "oauthToken": {
+                "summary": "Invalid, expired or revoked OAuth token",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rejected",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChannelDisconnected": {
+        "description": "Channel disconnected. The message was not sent: reconnect the channel and send it again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SendError"
+            },
+            "example": {
+              "timestamp": "2026-10-22T14:00:00.123Z",
+              "code": "BUSINESS_RULE_VIOLATION",
+              "subCode": "CHANNEL_DISCONNECTED",
+              "message": "Channel is disconnected"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Body without the required field of the type, or, on the Meta Cloud API, media type not allowed for GIF",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SendError"
+            },
+            "examples": {
+              "missingAttachments": {
+                "summary": "Missing required field",
+                "value": {
+                  "timestamp": "2026-10-22T14:00:00.123Z",
+                  "code": "VALIDATION_ERROR",
+                  "message": "Field 'content.attachments': is required for message type GIF"
+                }
+              },
+              "mediaMimeNotAllowed": {
+                "summary": "Meta Cloud API: media type not allowed for GIF",
+                "value": {
+                  "timestamp": "2026-10-22T14:00:00.123Z",
+                  "code": "VALIDATION_ERROR",
+                  "subCode": "MEDIA_MIME_NOT_ALLOWED",
+                  "message": "Tipo de mídia não permitido para GIF: application/octet-stream"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "SendGifRequest": {
+        "type": "object",
+        "required": [
+          "recipient",
+          "content"
+        ],
+        "properties": {
+          "recipient": {
+            "type": "object",
+            "required": [
+              "identifier"
+            ],
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "description": "Recipient phone number (country code + area code + number)",
+                "example": "5511999999999"
+              }
+            }
+          },
+          "content": {
+            "type": "object",
+            "required": [
+              "type",
+              "attachments"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Message type",
+                "enum": [
+                  "GIF"
+                ]
+              },
+              "attachments": {
+                "type": "array",
+                "description": "List with the GIF",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "File URL. It must be `https`, public, and the final address of the file, with no redirect. See [Media by URL](/en/messages/introduction#media-by-url)."
+                    },
+                    "mimeType": {
+                      "type": "string",
+                      "description": "File type"
+                    },
+                    "caption": {
+                      "type": "string",
+                      "description": "Caption"
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "File id"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "Sent message ID — 32-character uppercase hexadecimal string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SendError": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date and time of the refusal, in UTC"
+          },
+          "code": {
+            "type": "string",
+            "description": "Error category",
+            "example": "BUSINESS_RULE_VIOLATION"
+          },
+          "subCode": {
+            "type": "string",
+            "description": "Case code. Present only when the case has its own code",
+            "example": "CHANNEL_DISCONNECTED"
+          },
+          "message": {
+            "type": "string",
+            "description": "Error description. The text may change: handle the error by `code` and `subCode`",
+            "example": "Channel is disconnected"
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key generated in the Omni Z-API Security panel"
+      }
+    }
+  }
+}

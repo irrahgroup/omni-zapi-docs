@@ -1,0 +1,66 @@
+---
+title: "Introdução à privacidade"
+description: "As 8 rotas de privacidade da Z-API, só no WhatsApp Web"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Conceituação
+
+Esta seção documenta as 8 rotas de privacidade da Z-API que o {projectName} atende na Z-API Compatibilidade: consultar a lista de exceção de uma configuração e alterar quem vê o visto por último, o online, a foto e o recado, as confirmações de leitura, quem adiciona o número a grupos e as mensagens temporárias. O caminho (`/instances/` ou `/channels/`, seguido de `/{id}/token/{token}/` e da rota), os parâmetros, o corpo e o formato da resposta são os da Z-API. A única mudança na sua aplicação continua sendo a base URL e o header de autenticação.
+
+<Note>
+  A rota [Foto do perfil](/z-api/privacy/set-photo-visualization) (`POST /privacy/photo-visualization`) está indisponível por enquanto: responde `200` com `{"error": "NOT_FOUND"}` no corpo. A rota da API nova, [Alterar foto do perfil](/privacy/set-profile-photo), também está indisponível.
+</Note>
+
+As rotas de privacidade funcionam só em canais **WhatsApp Web**. Nos demais canais, incluindo o **WhatsApp Oficial** (API oficial da Meta), respondem `422`.
+
+A resposta é a que a Z-API deu, com o mesmo status e o mesmo corpo. Os status e os exemplos de cada página seguem a documentação da Z-API.
+
+## Disponibilidade por canal
+
+<ZapiChannelMatrix family="privacy" lang="pt" />
+
+Nos canais que não são WhatsApp Web, as rotas respondem:
+
+```json
+{ "error": "privacy route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TIPO>` é o tipo do canal, como `META_WHATSAPP`. Um canal sem tipo recebe `privacy route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Configurações e lista de exceção
+
+Cada rota altera uma configuração de privacidade do número no WhatsApp. Nas configurações que aceitam `CONTACT_BLACKLIST` (visto por último, foto, recado e adição a grupos), o campo `contactsBlacklist` muda a lista de contatos que ficam de fora, e a lista é diferente para cada configuração. Para ler a lista, use [Listar contatos não permitidos](/z-api/privacy/get-disallowed-contacts) com o parâmetro `type`.
+
+## Efeitos no {projectName}
+
+<Warning>
+  [Confirmação de leitura](/z-api/privacy/set-read-receipts) com `disable` faz o webhook de status de mensagem deixar de trazer `READ` para as mensagens que o canal envia em conversas individuais. Quem desliga a confirmação também deixa de ver se as próprias mensagens foram lidas.
+</Warning>
+
+<Warning>
+  [Mensagens temporárias](/z-api/privacy/set-messages-duration) vale só para novas conversas, e a expiração apaga as mensagens só no aparelho. O {projectName} continua guardando as mensagens pelo prazo de retenção dele.
+</Warning>
+
+## Permissão da chave de API
+
+Uma Secret Key com acesso restrito precisa de `channels:read` para as rotas que só consultam ([Listar contatos não permitidos](/z-api/privacy/get-disallowed-contacts)) e de `channels:write` para as demais. Sem a permissão, a API responde `403` com `credential.scope.denied`. Veja [Autenticação](/authentication#permissões).
+
+## Erros comuns
+
+Todos os erros do {projectName} têm o formato `{"error": "<mensagem>"}`. Os que valem para as rotas desta seção:
+
+| Status | `error` | Quando |
+|---|---|---|
+| `404` | `instance not found` | Id ou token do canal errados. A autenticação está em [Autenticação](/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | A chave tem acesso restrito e não tem a permissão da rota. |
+| `422` | `instance subscription is not active` | A assinatura do canal não está ativa. |
+| `422` | `privacy route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances` | Canal que não é WhatsApp Web. |
+| `400` | `request body is too large` | O corpo passa do limite da rota: 1 MiB. |
+| `400` | `invalid request body` | Não foi possível ler o corpo da requisição. |
+| `502` | `failed to reach the Z-API instance` | O canal WhatsApp Web não respondeu. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | A resposta é grande demais para o repasse. Onde a rota tem `page` e `pageSize`, use os dois. |
+
+Quando a Z-API recusa a operação, o status e o corpo dela chegam como vieram, no formato da Z-API.

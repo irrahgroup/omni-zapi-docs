@@ -1,0 +1,63 @@
+---
+title: "Introdução às listas de transmissão"
+description: "As 4 rotas de lista de transmissão da Z-API, só no WhatsApp Web"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Conceituação
+
+Esta seção documenta as 4 rotas de listas de transmissão da Z-API que o {projectName} atende na Z-API Compatibilidade: listar, criar, editar e apagar listas de transmissão. O caminho (`/instances/` ou `/channels/`, seguido de `/{id}/token/{token}/` e da rota), os parâmetros, o corpo e o formato da resposta são os da Z-API. A única mudança na sua aplicação continua sendo a base URL e o header de autenticação.
+
+<Note>
+  Criar e editar uma lista exigem 2 ou mais números em `phones`. Com 1 número, a resposta é HTTP `200` com `{"statusCode": 500, "message": "Internal server error"}` no corpo. Nestas rotas o erro pode vir dentro de um `200`: leia o `statusCode` do corpo.
+</Note>
+
+As rotas de listas de transmissão funcionam só em canais **WhatsApp Web**. Nos demais canais, incluindo o **WhatsApp Oficial** (API oficial da Meta), respondem `422`.
+
+A resposta é a que a Z-API deu, com o mesmo status e o mesmo corpo. Os status e os exemplos de cada página seguem a documentação da Z-API.
+
+## Disponibilidade por canal
+
+<ZapiChannelMatrix family="broadcast" lang="pt" />
+
+Nos canais que não são WhatsApp Web, as rotas respondem:
+
+```json
+{ "error": "broadcast list route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TIPO>` é o tipo do canal, como `META_WHATSAPP`. Um canal sem tipo recebe `broadcast list route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Lista de transmissão
+
+Uma lista de transmissão reúne destinatários para uma mensagem enviada a cada um de forma individual. O ID termina em `@broadcast`, como `1779474934@broadcast`. Obtenha o ID em [Listar listas de transmissão](/z-api/broadcast/list-broadcast) ou na resposta de [Criar lista de transmissão](/z-api/broadcast/create-broadcast).
+
+## O que esta seção cobre
+
+As 4 rotas gerenciam a lista: listar, criar, editar e apagar. O envio de mensagem para uma lista de transmissão não faz parte desta seção.
+
+O campo `phones` recebe os números no formato E.164 sem o `+`, como `5511999999999`.
+
+## Permissão da chave de API
+
+Uma Secret Key com acesso restrito precisa de `channels:read` para as rotas que só consultam ([Listar listas de transmissão](/z-api/broadcast/list-broadcast)) e de `channels:write` para as demais. Sem a permissão, a API responde `403` com `credential.scope.denied`. Veja [Autenticação](/authentication#permissões).
+
+## Erros comuns
+
+Todos os erros do {projectName} têm o formato `{"error": "<mensagem>"}`. Os que valem para as rotas desta seção:
+
+| Status | `error` | Quando |
+|---|---|---|
+| `404` | `instance not found` | Id ou token do canal errados. A autenticação está em [Autenticação](/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | A chave tem acesso restrito e não tem a permissão da rota. |
+| `422` | `instance subscription is not active` | A assinatura do canal não está ativa. |
+| `422` | `broadcast list route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances` | Canal que não é WhatsApp Web. |
+| `400` | `invalid path parameter` | Parâmetro de caminho vazio, com mais de 128 caracteres ou com caractere inválido (`/`, `\`, `?`, `#` ou `%`). |
+| `400` | `request body is too large` | O corpo passa do limite da rota: 1 MiB. |
+| `400` | `invalid request body` | Não foi possível ler o corpo da requisição. |
+| `502` | `failed to reach the Z-API instance` | O canal WhatsApp Web não respondeu. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | A resposta é grande demais para o repasse. Onde a rota tem `page` e `pageSize`, use os dois. |
+
+Quando a Z-API recusa a operação, o status e o corpo dela chegam como vieram, no formato da Z-API.

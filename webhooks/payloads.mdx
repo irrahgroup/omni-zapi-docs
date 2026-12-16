@@ -1,6 +1,8 @@
 ---
-title: "Estrutura dos payloads"
+title: "Estrutura dos payloads de canal"
 description: "Exemplos reais dos payloads recebidos no seu webhook para cada tipo de mensagem"
+sidebarTitle: "Payloads de canal"
+keywords: ["payload", "MESSAGE_RECEIVED", "MESSAGE_STATUS", "metadata.middleware"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -112,14 +114,19 @@ Em mensagem recebida de grupo, `sender.identifier` é o telefone de quem escreve
   Nos webhooks no formato Z-API, enviados aos canais da [Compatibilidade Z-API](/z-api/introduction), a mensagem recebida de grupo segue a estrutura da Z-API: `phone` e `chatName` identificam o grupo, `participantPhone` e `participantLid` identificam quem enviou, e o callback de status traz `isGroup: true`.
 </Note>
 
-## Resposta citada (Meta Cloud API)
+## Resposta citada
 
-Na mensagem enviada como [resposta citada](/messages/introduction#responder-citando-uma-mensagem), cada item de `contents` e de `attachments` traz a mensagem citada:
+Cada item de `contents` e de `attachments` traz a mensagem citada:
+
+- no Meta Cloud API, na mensagem enviada como [resposta citada](/messages/introduction#responder-citando-uma-mensagem);
+- no WhatsApp Web, em toda mensagem que cita outra, enviada ou recebida.
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| `message_id_reply` | string | `_id` da mensagem citada, mesmo quando a referência enviada foi o `identifier` de um conteúdo |
-| `integration_id_reply` | string | Id da mensagem citada na Meta (`wamid`) |
+| `message_id_reply` | string | `_id` da mensagem citada, mesmo quando a referência enviada foi o `identifier` de um conteúdo. No WhatsApp Web, pode não vir: quando a mensagem citada não está no histórico do canal, como uma mensagem de antes da conexão, vem só o `integration_id_reply` |
+| `integration_id_reply` | string | Id da mensagem citada no WhatsApp: no Meta Cloud API, o `wamid` |
+
+Na mensagem enviada como resposta citada no Meta Cloud API:
 
 ```json
 "contents": [
@@ -128,6 +135,20 @@ Na mensagem enviada como [resposta citada](/messages/introduction#responder-cita
     "message": "Temos sim, no tamanho M.",
     "message_id_reply": "01A0C92D0C957FE98B73C8BA0CACF741",
     "integration_id_reply": "wamid.HBgNNTUxMTk5OTk5OTk5ORUCABEYEkIxRUE3ODJFREM1MjU2OTdDMQA=",
+    "type": "TEXT"
+  }
+]
+```
+
+Na mensagem recebida no WhatsApp Web, o cliente citou uma mensagem da conversa:
+
+```json
+"contents": [
+  {
+    "@class": ".TextContent",
+    "message": "Pode ser no tamanho G?",
+    "message_id_reply": "4F2B7E9A1C3D5E6F708192A3B4C5D6E7",
+    "integration_id_reply": "3EB0AFBEEA29FFE7ED8A83",
     "type": "TEXT"
   }
 ]
@@ -757,6 +778,137 @@ O conteúdo fica em `contents[0]` com `type: "INTERACTIVE_ACTION"`. Cada botão 
 
 ---
 
+### FORM_RESPONSE — Resposta de formulário (Flow)
+
+Quando o cliente envia um [Flow](/flows/introduction) preenchido, o webhook de mensagem recebida traz a resposta em `contents[0]`, com `type: "FORM_RESPONSE"`. Só a Meta Cloud API tem Flows.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `message` | string | Texto legível, com uma linha `Rótulo: valor` por resposta. Valores de mais de uma escolha vêm separados por `, `. Quando as respostas não puderam ser lidas, ou não há resposta além do `flow_token`, traz o texto que a Meta manda no lugar delas, como `Sent` |
+| `token` | string | O `flow_token` que a Meta devolve com a resposta. Não vem quando as respostas não puderam ser lidas (`answers_parsed: false`) nem quando o `flow_token` chega vazio. Para ligar a resposta ao envio, use `reference_id` (veja abaixo) |
+| `answers` | array | Uma resposta por campo, na ordem em que a Meta enviou |
+| `answers[].field_id` | string | Chave da resposta, como veio do formulário |
+| `answers[].label` | string | Rótulo gerado a partir da chave: `_` vira espaço e a primeira letra fica maiúscula. `nome_completo` vira `Nome completo` |
+| `answers[].values` | array | Valores respondidos, sempre em lista e em texto. Campo de valor único vem com um item, e valor `null` vem como lista vazia |
+| `answers_parsed` | boolean | `false` quando as respostas não puderam ser lidas: a Meta não mandou as respostas, ou elas não vieram como um objeto JSON válido. Nesse caso, `answers` vem vazio |
+| `raw_answers` | string | As respostas como a Meta mandou, em texto, com o `flow_token`. Vem quando a Meta envia as respostas |
+
+```json
+"reference_id": "019E8A2B7C3D7E1F8A2B3C4D5E6F7A8B",
+"contents": [
+  {
+    "@class": ".FormResponseContent",
+    "identifier": "019E8A2C4B1F7D3E9A6B5C4D3E2F1A0B",
+    "message": "Nome completo: Maria Silva\nServicos: Corte, Barba",
+    "token": "unused",
+    "answers": [
+      {
+        "@class": ".FormAnswerContent",
+        "identifier": "019E8A2C4B1F7D3E9A6B5C4D3E2F1A0C",
+        "field_id": "nome_completo",
+        "label": "Nome completo",
+        "values": ["Maria Silva"],
+        "type": "FORM_ANSWER"
+      },
+      {
+        "@class": ".FormAnswerContent",
+        "identifier": "019E8A2C4B1F7D3E9A6B5C4D3E2F1A0D",
+        "field_id": "servicos",
+        "label": "Servicos",
+        "values": ["Corte", "Barba"],
+        "type": "FORM_ANSWER"
+      }
+    ],
+    "answers_parsed": true,
+    "raw_answers": "{\"flow_token\":\"unused\",\"nome_completo\":\"Maria Silva\",\"servicos\":[\"Corte\",\"Barba\"]}",
+    "type": "FORM_RESPONSE"
+  }
+]
+```
+
+Para ligar a resposta ao Flow que você enviou, use `message.reference_id`: ele traz o `messageId` que a API devolveu no envio, o mesmo `_id` da mensagem enviada. Se a mensagem enviada não for encontrada, o campo não vem. O `token` não serve para isso: no envio por [Enviar formulário](/messages/send-flow) não há como definir o `flow_token`, e a resposta traz o valor padrão da Meta, `unused`, o mesmo em todos os envios.
+
+No formato `Z_API`, a resposta chega no callback de mensagem recebida com dois blocos:
+
+- `text.message`, com o mesmo texto legível de `message`, para quem só lê texto;
+- `formResponseMessage`, com `token`, `answers` (cada uma com `fieldId`, `label` e `values`) e `answersParsed`. O `token` não vem nos mesmos casos do formato padrão. Quando `answersParsed` é `false` e a Meta enviou as respostas, vem também `rawAnswers`, com as respostas como a Meta mandou.
+
+O `referenceMessageId` traz o mesmo valor de `message.reference_id`, o `messageId` do envio do Flow. Se a mensagem enviada não for encontrada, ele vem `null`.
+
+```json
+{
+  "type": "ReceivedCallback",
+  "referenceMessageId": "019E8A2B7C3D7E1F8A2B3C4D5E6F7A8B",
+  "text": {
+    "message": "Nome completo: Maria Silva\nServicos: Corte, Barba",
+    "type": "text"
+  },
+  "formResponseMessage": {
+    "token": "unused",
+    "answers": [
+      { "fieldId": "nome_completo", "label": "Nome completo", "values": ["Maria Silva"] },
+      { "fieldId": "servicos", "label": "Servicos", "values": ["Corte", "Barba"] }
+    ],
+    "answersParsed": true
+  }
+}
+```
+
+### UNSUPPORTED: Mensagem que a Meta não entrega (Meta Cloud API)
+
+Mensagens interativas (botões, listas, botões de ação e botão de copiar código) enviadas por outro WhatsApp para um canal Meta Cloud API chegam no webhook de mensagem recebida (`MESSAGE_RECEIVED`) com `type: "UNSUPPORTED"`. Quem não entrega esses tipos é a Meta: ela avisa com o erro `131051` ("Message type is currently not supported"), e a API repassa o aviso no lugar do conteúdo.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `type` | string | Sempre `UNSUPPORTED` |
+| `is_unsupported` | boolean | Sempre `true` |
+| `message` | string | Texto do erro que a Meta informou |
+| `unsupported_body` | string | Tipo que a Meta informou como não suportado. Já apareceu `interactive`, `list` e `document` |
+| `identifier` | string | Identificador do conteúdo |
+| `internal_information.integration_id` | string | Id da mensagem na Meta (`wamid`) |
+| `external_information.error_code` | string | Código do erro da Meta, como `131051` |
+| `external_information.error_title` | string | Título do erro da Meta |
+| `external_information.error_details` | string | Detalhe do erro da Meta, quando houver |
+
+```json
+"contents": [
+  {
+    "type": "UNSUPPORTED",
+    "is_unsupported": true,
+    "message": "Message type unknown",
+    "unsupported_body": "interactive",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF741",
+    "internal_information": {
+      "integration_id": "wamid.HBgNNTUxMTk5OTk5OTk5ORUCABIYFjNFQjA"
+    },
+    "external_information": {
+      "error_code": "131051",
+      "error_title": "Message type unknown",
+      "error_details": "Message type is currently not supported."
+    }
+  }
+]
+```
+
+Quando a Meta não consegue baixar a mídia recebida, o canal oficial manda um `MESSAGE_DELIVERY` com o erro `131052` ("Media download error") em `contents[0].external_information.errors`.
+
+```json
+"external_information": {
+  "errors": [
+    {
+      "code": "131052",
+      "title": "Media download error",
+      "message": "Media download error",
+      "error_data": {
+        "details": "Incoming media file validation failed or the received media is in incorrect format, please ask the sender to resend the media message."
+      }
+    }
+  ]
+}
+```
+
+---
+
 ## Callbacks de status
 
 Os eventos de status de uma mensagem trazem o tipo em `contents[0].type` (por exemplo, `DeliveryCallback`, `MessageStatusCallback` ou `ErrorCallback`) e o `_id` da mensagem a que se referem. Use o `_id` para ligar o status à mensagem. Quando a mensagem é encontrada, os campos abaixo dizem de qual mensagem é o status e como ler o destinatário:
@@ -801,6 +953,36 @@ Exemplo de status `RECEIVED` (mensagem entregue ao contato) num canal WhatsApp W
 }
 ```
 
+### Entregue na Meta Cloud API
+
+No canal Meta (`META_WHATSAPP`), a Meta avisa que a mensagem foi entregue (`delivered`), e a API repassa esse aviso aos **dois** grupos de eventos de status do webhook:
+
+| Grupo de eventos | O que chega |
+|---|---|
+| Ao alterar status (`MESSAGE_STATUS`, `RECEIVED_STATUS`) | `MessageStatusCallback` com o estado `RECEIVED`, como no WhatsApp Web. No formato `DEFAULT`, `contents[0].type` vem `MessageStatusCallback` e `contents[0].state.name` vem `RECEIVED`, na mesma estrutura do exemplo acima. No formato `Z_API`, o campo `status` vem `RECEIVED` |
+| Ao enviar (`MESSAGE_DELIVERY`, `RECEIVED_AND_DELIVERY`) | `DeliveryCallback`, como antes |
+
+<Warning>
+  Quem assina os dois grupos recebe o mesmo "entregue" duas vezes, uma em cada formato. Ligue o evento à mensagem pelo identificador dela (`_id` no formato `DEFAULT`, `messageId` no `Z_API`) e pelo estado, para não contar a entrega duas vezes.
+</Warning>
+
+O `RECEIVED` da Meta pode chegar depois do `READ`: a API repassa na ordem em que a Meta manda. Para status, só avance (veja [A ordem de chegada não é garantida](/webhooks/delivery#a-ordem-de-chegada-não-é-garantida)).
+
+### Falha de envio no formato `Z_API` (WhatsApp Web)
+
+Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a API já aceitou (respondeu `200` com `messageId`) chega como `DeliveryCallback` com o campo `error` preenchido. O `DeliveryCallback` de sucesso não traz `error`. Use o `messageId` para ligar a falha ao envio. O webhook pode trazer outros campos além dos do exemplo, como `userId` e `parentUserId`.
+
+```json
+{
+  "type": "DeliveryCallback",
+  "phone": "5511999990000",
+  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "error": "<descrição da falha>"
+}
+```
+
 ---
 
 ## Resumo dos tipos
@@ -815,3 +997,5 @@ Exemplo de status `RECEIVED` (mensagem entregue ao contato) num canal WhatsApp W
 | `CONTACT_ARRAY` | `contents[0]` | `contacts[]` com `name`, `phones` |
 | `INTERACTIVE_BUTTON` | `contents[0]` | `message`, `buttons[]`, `thumbnail` (se `mediaButtonType: "IMAGE"`) |
 | `INTERACTIVE_ACTION` | `contents[0]` | `message`, `buttons[]` com `type: "URL"\|"CALL"`, `header`, `footer` |
+| `FORM_RESPONSE` | `contents[0]` | `message`, `answers[]` com `field_id`, `label` e `values` |
+| `UNSUPPORTED` | `contents[0]` | `message`, `is_unsupported`, `external_information.error_code` |

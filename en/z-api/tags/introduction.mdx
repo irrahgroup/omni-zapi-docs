@@ -1,0 +1,59 @@
+---
+title: "Introduction to labels"
+description: "The 7 Z-API label routes, on WhatsApp Web only"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Overview
+
+This section documents the 7 labels routes of Z-API that {projectName} serves in Z-API Compatibility: get, create, edit and delete labels and add them to chats. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters, the body and the response format are Z-API's. The only change in your application is still the base URL and the authentication header.
+
+The labels routes work only on **WhatsApp Web** channels. On the other channels, including **WhatsApp Official** (Meta's official API), they answer `422`.
+
+The response is the one Z-API gave, with the same status and the same body. The statuses and examples on each page follow the Z-API documentation.
+
+## Availability by channel
+
+<ZapiChannelMatrix family="tags" lang="en" />
+
+On channels that are not WhatsApp Web, the routes answer:
+
+```json
+{ "error": "tag route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TYPE>` is the channel type, such as `META_WHATSAPP`. A channel without a type gets `tag route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## WhatsApp Business feature
+
+Labels and notes are WhatsApp Business features. On a number that is not Business, Z-API is the one that answers, and its response comes through as it came.
+
+## IDs and colors
+
+- The label ID comes from [Get labels](/en/z-api/tags/get-tags) or from the response of [Create label](/en/z-api/tags/create-tag).
+- `color` is the index of a color. See the indexes in [Label colors](/en/z-api/tags/tags-colors). According to Z-API, colors may look different on Android and iPhone.
+- To add or remove a label on a chat, send the `phone` (phone or chat ID) and the `tag` (label ID) in the path. These two routes have no body.
+
+## API key permission
+
+A Secret Key with restricted access needs `channels:read` for the routes that only query ([Get labels](/en/z-api/tags/get-tags), [Label colors](/en/z-api/tags/tags-colors)) and `channels:write` for the others. Without the permission, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
+## Common errors
+
+All {projectName} errors have the format `{"error": "<message>"}`. The ones that apply to the routes in this section:
+
+| Status | `error` | When |
+|---|---|---|
+| `404` | `instance not found` | Wrong channel id or token. Authentication is in [Authentication](/en/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | The key has restricted access and lacks the route permission. |
+| `422` | `instance subscription is not active` | The channel subscription is not active. |
+| `422` | `tag route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances` | Channel that is not WhatsApp Web. |
+| `400` | `invalid path parameter` | Empty path parameter, longer than 128 characters or with an invalid character (`/`, `\`, `?`, `#` or `%`). |
+| `400` | `request body is too large` | The body exceeds the route limit: 1 MiB. |
+| `400` | `invalid request body` | The request body could not be read. |
+| `502` | `failed to reach the Z-API instance` | The WhatsApp Web channel did not answer. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | The response is too large for the relay. Where the route has `page` and `pageSize`, use both. |
+
+When Z-API refuses the operation, its status and body come through as they came, in the Z-API format.

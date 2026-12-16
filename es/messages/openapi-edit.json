@@ -1,0 +1,348 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Editar mensaje",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/messages/{messageId}": {
+      "put": {
+        "summary": "Editar mensaje",
+        "description": "Cambia el texto de un mensaje de texto que tu canal ya envió, en los canales que permiten edición (WhatsApp Web y Telegram). El destinatario ve el texto nuevo en lugar del anterior, con la marca de editado de la aplicación. No se envía ningún mensaje nuevo. Consulta [Editar mensaje](/es/messages/edit-message). No disponible por ahora en WhatsApp Web: la llamada queda sin respuesta y se termina después de 120 segundos.",
+        "operationId": "editMessage",
+        "tags": [
+          "Mensajes"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "El canal que envió el mensaje",
+            "schema": {
+              "type": "string",
+              "example": "TU_CHANNEL_ID"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "description": "El `messageId` que devolvió el envío. También se acepta el `contents[].identifier` recibido en el webhook",
+            "schema": {
+              "type": "string",
+              "example": "01A0C92D0C957FE98B73C8BA0CACF741"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditMessageRequest"
+              },
+              "example": {
+                "content": {
+                  "type": "TEXT",
+                  "body": {
+                    "message": "Texto corregido"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Edición aceptada y enviada al canal. No garantiza que la aplicación del contacto ya muestre el texto nuevo: si el canal la rechaza después, el texto del contacto no cambia y la API no envía aviso de ese rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                },
+                "example": {
+                  "messageId": "01A0C92D0C957FE98B73C8BA0CACF741"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo ausente o vacío, `content.type` distinto de `TEXT` o `content.body.message` vacío.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "El `messageId` no existe o no es de este canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Edición rechazada. Trátala por el `subCode`: `EDIT_NOT_SUPPORTED` (el canal no permite edición), `CHANNEL_DISCONNECTED` (el canal está desconectado), `MESSAGE_NOT_EDITABLE` (el mensaje no es texto, incluido el pie de foto de un medio, no fue enviado por tu canal, el canal aún no lo aceptó o falló en el envío) y `EDIT_WINDOW_EXPIRED` (pasó el plazo en que el canal acepta edición).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendError"
+                },
+                "examples": {
+                  "notSupported": {
+                    "summary": "Canal sin edición",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "EDIT_NOT_SUPPORTED"
+                    }
+                  },
+                  "channelDisconnected": {
+                    "summary": "Canal desconectado",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "CHANNEL_DISCONNECTED"
+                    }
+                  },
+                  "notEditable": {
+                    "summary": "Mensaje no editable",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "MESSAGE_NOT_EDITABLE"
+                    }
+                  },
+                  "windowExpired": {
+                    "summary": "Plazo de edición vencido",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "EDIT_WINDOW_EXPIRED"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Se alcanzó el límite diario de envío de la conexión OAuth. Vale solo para el token OAuth de una app conectada: la Secret Key no tiene ese límite. Cuenta todo intento autorizado en las rutas de envío de mensajes, aunque el envío falle después. El contador vuelve a cero a las 00:00 UTC.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta las 00:00 UTC, cuando el límite vuelve a cero.",
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 3600
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "send_limit_exceeded"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Unauthorized": {
+        "description": "Credencial rechazada. Con un token OAuth no válido, vencido o revocado, el cuerpo es `{\"error\": \"invalid_token\"}` y el encabezado es `WWW-Authenticate: Bearer error=\"invalid_token\"`. Con la Secret Key, el cuerpo es `{\"error\": \"Authorization invalid\", \"message\": <motivo>}` y el encabezado es `WWW-Authenticate: Bearer`. Consulta los motivos en Autenticación.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Con token OAuth: `Bearer error=\"invalid_token\"`, a veces seguido de `resource_metadata=\"<url>\"`, la dirección de los metadatos del recurso. Con la Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AuthError"
+            },
+            "examples": {
+              "oauthToken": {
+                "summary": "Token OAuth no válido, vencido o revocado",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rechazada",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "IP fuera de la lista del workspace (ver [Restricción de IP](/es/security/ip-restriction)), o token OAuth sin el alcance `messages:send`. En el segundo caso, el cuerpo trae solo `error` y el encabezado es `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"messages:send\"`.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "`Bearer error=\"insufficient_scope\", scope=\"<alcance>\"`, con el alcance que falta.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ipNotAllowed": {
+                "summary": "IP fuera de la lista del workspace",
+                "value": {
+                  "error": "ip_not_allowed",
+                  "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                }
+              },
+              "insufficientScope": {
+                "summary": "Token OAuth sin el alcance de la ruta",
+                "value": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "SendError": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora del rechazo, en UTC"
+          },
+          "code": {
+            "type": "string",
+            "description": "Categoría del error",
+            "example": "BUSINESS_RULE_VIOLATION"
+          },
+          "subCode": {
+            "type": "string",
+            "description": "Código del caso. Solo viene cuando el caso tiene un código propio",
+            "example": "CHANNEL_DISCONNECTED"
+          },
+          "message": {
+            "type": "string",
+            "description": "Descripción del error. El texto puede cambiar: trata el error por `code` y `subCode`",
+            "example": "Channel is disconnected"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "`messageId` del mensaje editado"
+          }
+        }
+      },
+      "EditMessageRequest": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "object",
+            "required": [
+              "type",
+              "body"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tipo del contenido. Solo se puede editar texto",
+                "enum": [
+                  "TEXT"
+                ]
+              },
+              "body": {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "description": "Texto nuevo del mensaje"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key generada en el panel de Seguridad de Omni Z-API"
+      }
+    }
+  }
+}

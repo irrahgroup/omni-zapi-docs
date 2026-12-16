@@ -1,29 +1,39 @@
 ---
-title: "Introducción"
-description: "Conceptos básicos sobre el envío de mensajes en la API de Omni Z-API"
+title: "Introducción a los mensajes"
+description: "Rutas de envío y de acción sobre mensajes de Z-API: ventana de conversación, formato de la respuesta y disponibilidad por canal"
 ---
 
 import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
 
 ## Conceptos
 
-Los endpoints de mensajes de esta sección permiten enviar mensajes **solo cuando la ventana de conversación de WhatsApp está abierta** (dentro del periodo de 24 horas). Es una regla de la API oficial de WhatsApp Business.
+Los endpoints de mensajes de esta sección envían por los canales **WhatsApp Oficial** y **WhatsApp Web**, y la regla de envío cambia según el canal:
+
+- **WhatsApp Oficial**: solo es posible enviar mensajes **cuando la ventana de conversación de WhatsApp está abierta** (dentro del periodo de 24 horas). Es una regla de la API oficial de WhatsApp Business.
+- **WhatsApp Web**: no existe ventana de conversación. Puedes enviar en cualquier momento.
+
+No todas las rutas funcionan en los dos canales. Consulta la página [Compatibilidad por canal](/es/z-api/limitations).
 
 <Warning>
-  La ventana de conversación de 24 horas se abre cuando el **cliente te envía un mensaje**. Fuera de esa ventana solo es posible enviar mensajes mediante **plantillas aprobadas por Meta**. Los mensajes de esta sección **no funcionan** fuera de la ventana de conversación.
+  En el canal WhatsApp Oficial, la ventana de conversación de 24 horas se abre cuando el **cliente te envía un mensaje**. Fuera de esa ventana solo es posible enviar mensajes mediante **plantillas aprobadas por Meta**. Los mensajes de esta sección **no funcionan** fuera de la ventana de conversación.
 </Warning>
 
 ### Dentro de la ventana (24 h)
 
-¿El cliente te ha enviado un mensaje? Perfecto: la ventana está abierta. Puedes usar cualquier endpoint de esta sección para responder con texto, imagen, audio, vídeo, documento, etc.
+En WhatsApp Oficial, ¿el cliente te ha enviado un mensaje? Perfecto: la ventana está abierta. Puedes usar cualquier endpoint de esta sección para responder con texto, imagen, audio, vídeo, documento, etc.
 
 ### Fuera de la ventana (después de 24 h)
 
-Si el cliente **no** te ha escrito en las últimas 24 horas, la única forma de iniciar una conversación es enviar una **plantilla de mensaje** aprobada previamente por Meta. Las plantillas son mensajes predefinidos que creas y envías a aprobación en el panel de Meta.
+En WhatsApp Oficial, si el cliente **no** te ha escrito en las últimas 24 horas, la única forma de iniciar una conversación es enviar una **plantilla de mensaje** aprobada previamente por Meta. Las plantillas son mensajes predefinidos que creas y envías a aprobación en el panel de Meta.
 
 <Info>
   En Z-API (conexión no oficial) esta limitación no existía: podías enviar mensajes en cualquier momento. En la API oficial esta regla es obligatoria y no se puede eludir.
 </Info>
+
+## Disponibilidad por canal
+
+<ZapiChannelMatrix family="messages" lang="es" />
 
 ---
 
@@ -32,6 +42,14 @@ Para enviar un mensaje necesitas el **número de teléfono** del contacto destin
 | Formato | Ejemplo |
 |---|---|
 | Código de país + prefijo + número | `5511999999999` |
+
+## Cuerpo de la solicitud
+
+Envía el cuerpo en JSON, con el header `Content-Type: application/json`, o como formulario, con `Content-Type: application/x-www-form-urlencoded` o `multipart/form-data`. En el formulario, solo se leen los campos simples, como `phone`, `message`, `image` y `caption`. Las listas y los objetos, como `buttonActions`, `optionList` y `contacts`, solo van en JSON.
+
+Con otro `Content-Type`, como `text/plain`, o sin el header, el cuerpo no se lee y el envío se rechaza con `400`. En general, el error indica un campo obligatorio como ausente, aunque esté en el cuerpo: por ejemplo, `{"error": "phone is required"}` o, en `send-text`, `{"error": "message is required"}`.
+
+Con `Content-Type: application/json` y un cuerpo que no es JSON válido, la respuesta también es `400`, con el error de lectura del JSON. Por ejemplo: `{"error": "invalid character 'h' looking for beginning of value"}`.
 
 ## Respuesta de la API
 
@@ -52,11 +70,43 @@ Ejemplo de respuesta al enviar un mensaje:
 
 ### Guarda el messageId
 
-Es muy importante que **guardes el `messageId`** que se devuelve, porque lo necesitas para operaciones posteriores como marcar como leído.
+Es muy importante que **guardes el `messageId`** que se devuelve, porque lo necesitas para operaciones posteriores, como reaccionar al mensaje. Para [marcar como leído](/es/z-api/messages/read-message) un mensaje recibido, usa el `messageId` que llegó en el webhook.
 
 <Warning>
   Sin el `messageId` no podrás referenciar el mensaje más adelante para reaccionar.
 </Warning>
+
+## Errores al enviar
+
+Después de las validaciones de cada ruta, el envío todavía puede fallar al preparar la media o en la salida hacia el canal. En ese caso el mensaje no se envía, y la respuesta es una de estas:
+
+| Status | `error` | Cuándo |
+|---|---|---|
+| `422` | `failed to send message: Channel is disconnected: ...` | El canal está desconectado. El texto dice cómo reconectar cada tipo de canal |
+| `422` | `this channel does not support sending messages yet` | El canal todavía no envía por esta ruta |
+| `400` | `failed to send message: ...`, con el problema de la media | La media fue rechazada. Los textos están abajo |
+| `400` | `failed to decode base64: ...` | La media en base64 no se decodifica, como un `data:image/png;base64,` seguido de un contenido que no es base64 |
+| `503` | `<falla>: a configuration problem on our side ...` o `<falla>: a temporary failure on our side ...` | Una falla de nuestro lado, de configuración o temporal. No la causó la solicitud, y no se envió nada. Los textos están abajo y dicen cuándo intentar de nuevo |
+| `502` | `failed to upload media` | Falla al guardar la media enviada en base64 |
+| `502` | `failed to send message` | Otras fallas en el envío, entre ellas la [cita](/es/z-api/messages/reply-message) rechazada |
+
+Los textos del `400` de media:
+
+- `failed to send message: media too large for this channel: send a smaller file`
+- `failed to send message: caption too long: use at most 1024 characters`
+- `failed to send message: media URL is required: send the media URL or base64 in the media field of this route`
+- `failed to send message: invalid base64 media: send data:<mime type>;base64,<content> or a media URL`
+- `failed to send message: media type not supported by this route`
+- `failed to send message: media refused: check the media URL and its type`
+
+Los textos del `503`, donde `<falla>` dice qué falló, como `failed to send message`:
+
+- `<falla>: a configuration problem on our side stopped this request. It was not caused by your request, and nothing was done. Try again later; if it persists, contact support`
+- `<falla>: a temporary failure on our side stopped this request. It was not caused by your request, and nothing was done. Try again in a few seconds; if it persists, contact support`
+
+<Note>
+  El `200` confirma que el envío fue aceptado, no la entrega. Si WhatsApp rechaza el mensaje después, por ejemplo en WhatsApp Oficial fuera de la ventana de 24 horas, el mensaje no llega, y la falla viene en el webhook de estado del mensaje (`MESSAGE_STATUS`). Consulta [webhooks de canal](/es/webhooks/channel-webhooks).
+</Note>
 
 ## Formato del texto
 

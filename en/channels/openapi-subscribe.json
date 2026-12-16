@@ -4,22 +4,35 @@
     "title": "Omni Z-API - Subscribe Channel",
     "version": "1.0.0"
   },
-  "servers": [{ "url": "https://api.omni.z-api.io" }],
-  "security": [{ "bearerAuth": [] }],
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
   "paths": {
     "/v1/channels/{channelId}/subscribe": {
       "get": {
         "summary": "Subscribe channel (ENTERPRISE)",
         "description": "Links the channel to the account's active Stripe subscription. The channel is automatically added to the existing subscription and a prorated charge for the remaining period is included in the next invoice. Payment must have been completed previously by the user in the Omni Z-API dashboard. Requires **ENTERPRISE** role.",
         "operationId": "subscribeChannel",
-        "tags": ["Channels"],
+        "tags": [
+          "Channels"
+        ],
         "parameters": [
           {
             "name": "channelId",
             "in": "path",
             "required": true,
             "description": "Channel ID (obtained via Create channel)",
-            "schema": { "type": "string", "example": "019E4C54B1B375A28970B605CA9B03C3" }
+            "schema": {
+              "type": "string",
+              "example": "019E4C54B1B375A28970B605CA9B03C3"
+            }
           }
         ],
         "responses": {
@@ -27,7 +40,9 @@
             "description": "Channel linked to subscription successfully",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SubscribeResponse" },
+                "schema": {
+                  "$ref": "#/components/schemas/SubscribeResponse"
+                },
                 "example": {
                   "type": "SUBSCRIPTION_UPDATED",
                   "message": "Channel active. Prorated charge will be included in the next invoice."
@@ -35,33 +50,61 @@
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
-            "description": "Channel not found",
+            "description": "Channel does not exist or belongs to another workspace",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" },
-                "example": { "error": 404, "message": "Channel not found" }
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Instance not found"
+                }
               }
             }
           },
           "422": {
-            "description": "Business rule violation. Possible causes:\n\n- `ENTERPRISE role required` — account does not have ENTERPRISE role\n- `CREDIT_LIMIT_EXCEEDED` — account credit limit reached\n- `SUBSCRIPTION_TERMINATED` — subscription terminated, cannot add channels",
+            "description": "Business rule violation. Possible causes:\n\n- `CREDIT_LIMIT_EXCEEDED` — account credit limit reached\n- `SUBSCRIPTION_TERMINATED` — subscription terminated, cannot add channels",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" },
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
                 "examples": {
-                  "enterpriseRequired": {
-                    "summary": "Account without ENTERPRISE role",
-                    "value": { "error": 422, "message": "This action requires ENTERPRISE role" }
-                  },
                   "creditLimit": {
                     "summary": "Credit limit reached",
-                    "value": { "error": 422, "message": "CREDIT_LIMIT_EXCEEDED" }
+                    "value": {
+                      "error": 422,
+                      "message": "CREDIT_LIMIT_EXCEEDED"
+                    }
                   },
                   "terminated": {
                     "summary": "Subscription terminated",
-                    "value": { "error": 422, "message": "SUBSCRIPTION_TERMINATED" }
+                    "value": {
+                      "error": 422,
+                      "message": "SUBSCRIPTION_TERMINATED"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account without the ENTERPRISE role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "planRequired": {
+                    "value": {
+                      "error": "plan_required",
+                      "message": "Channel subscription requires ENTERPRISE role: managing channel subscriptions through the API is limited to partner accounts with the ENTERPRISE role. Ask support to enable the role, or manage the subscription in the panel at https://app.omni.z-api.io. See https://developer.omni.z-api.io/en/channels/introduction"
+                    }
                   }
                 }
               }
@@ -74,11 +117,24 @@
   "components": {
     "responses": {
       "Unauthorized": {
-        "description": "Invalid or missing token.",
+        "description": "Secret Key rejected. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        },
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/Error" },
-            "example": { "error": 401, "message": "Unauthorized" }
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
           }
         }
       }
@@ -89,7 +145,9 @@
         "properties": {
           "type": {
             "type": "string",
-            "enum": ["SUBSCRIPTION_UPDATED"],
+            "enum": [
+              "SUBSCRIPTION_UPDATED"
+            ],
             "description": "Indicates the channel was successfully added to the subscription",
             "example": "SUBSCRIPTION_UPDATED"
           },
@@ -102,9 +160,16 @@
       },
       "Error": {
         "type": "object",
+        "required": [
+          "error"
+        ],
         "properties": {
-          "error": { "type": "integer" },
-          "message": { "type": "string" }
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
         }
       }
     },

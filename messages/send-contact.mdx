@@ -1,17 +1,24 @@
 ---
 title: "Enviar contato"
 description: "Envie contatos via WhatsApp"
+sidebarTitle: "Enviar contato"
+keywords: ["POST /v1/channels/{channelId}/messages", "CONTACT", "contacts message", "cartão de contato", "telefone"]
 openapi: "/pt/messages/openapi-contact.json POST /v1/channels/{channelId}/messages"
 ---
 
-import { ChannelSupport } from '/snippets/channel-support.mdx';
+import { ChannelBadges, ChannelSupport } from '/snippets/channel-support.mdx';
+
+<ChannelBadges type="CONTACT" lang="pt" />
 
 <Warning>
-  **Em implementação.** Hoje só **um contato por mensagem** funciona: o `attachments` aceita uma lista, mas do segundo item em diante nada é enviado.
+  **Em implementação.** Todos os contatos do `attachments` são enviados, e cada canal entrega de um jeito:
 
-  Também só levamos `name` e `phones`. A [Meta aceita](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/contacts-messages) até **257 contatos** no mesmo envio, e em cada um também e-mail, endereço, organização, aniversário e site.
+  - **WhatsApp Oficial e WhatsApp Web:** todos os contatos chegam numa mensagem só.
+  - **Telegram:** cada telefone de cada contato vira uma mensagem.
+  - **Instagram:** a API recusa o envio na hora, com `422`.
+  - **Messenger:** o canal não tem cartão de contato. A API responde `200`, mas a mensagem não chega.
 
-  Estamos ampliando o endpoint. Até lá, mande um contato por requisição.
+  De cada contato, só levamos `name` e `phones`. A [Meta aceita](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/contacts-messages) também e-mail, endereço, organização, aniversário e site. Para mandar vários contatos, veja também [Enviar vários contatos](/messages/send-contacts).
 </Warning>
 
 ## Conceituação
@@ -26,4 +33,8 @@ Envia um contato para um destinatário. O campo `content.type` deve ser `CONTACT
 
 <Note>
   Com o canal desconectado, a API recusa o envio com `422` e `subCode` `CHANNEL_DISCONNECTED`, e a mensagem não é enviada. Veja [Erros no envio](/messages/introduction#erros-no-envio).
+</Note>
+
+<Note>
+  A rota `POST /v1/channels/{channelId}/send-contact` aceita o mesmo corpo desta página e dá a mesma resposta. Nela, `content.type` é opcional e, se vier, tem de ser `CONTACT`. Com outro valor, a API responde `400` `{"error": "invalid_request", "field": "content.type", "message": "content.type must be CONTACT on /send-contact; leave it out, or send other types with POST /v1/channels/{id}/messages"}`, e a mensagem não é enviada. Veja [Rotas por tipo](/messages/introduction#rotas-por-tipo).
 </Note>
