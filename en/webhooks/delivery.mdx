@@ -144,8 +144,23 @@ When a webhook fails repeatedly, the workspace Owner, Administrators and Manager
 |---|---|
 | 1st | After at least 3 consecutive failures, spanning at least 1 hour |
 | 2nd | At least 1 hour after the 1st, if the webhook keeps failing, with 3 new failures |
-| 3rd | At least 6 hours after the 2nd, if the webhook keeps failing, with 3 new failures |
+| 3rd | At least 6 hours after the 2nd, if the webhook keeps failing, with 3 new failures, and only after the no-success period described below. **This notice suspends the webhook** |
 
 - The email includes the webhook description, the URL with parts hidden, the number of failures and the last error. It never includes the secret, the credential or the delivery bodies.
 - A successful delivery ends the sequence. If the webhook fails again, a new 1st notice is only sent 6 hours after the previous one.
-- **The notice does not disable the webhook.** Deliveries continue, with the attempts described above.
+- The 1st and 2nd notices do not disable the webhook. Deliveries continue, with the attempts described above.
+
+### Webhook suspension
+
+The 3rd notice suspends the webhook. It is only sent when, besides the conditions in the table, both of these hold:
+
+- the webhook has gone at least **72 hours without any success**, or at least **24 hours** when every failure in the sequence was `401`, `403`, `404` or `410`;
+- the webhook had a failure in the last 24 hours.
+
+While the webhook is suspended:
+
+- New events are not sent. They are recorded in the [delivery center](/en/webhooks/deliveries), with the status `NOT_SENT`, for the number of days of your plan.
+- Sending does not resume on its own. Fix your endpoint and use [Reactivate webhook](/en/webhooks/reactivate-webhook) or the **Reactivate** button in the dashboard.
+- Reactivation does not resend what was left behind. For that, use [Resend failed deliveries](/en/webhooks/resend-deliveries) after reactivating.
+
+The overview is in [How webhook delivery works](/en/webhooks/how-delivery-works#suspension-and-reactivation).
