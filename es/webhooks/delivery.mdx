@@ -94,10 +94,41 @@ No dedupliques solo por el `x-webhook-event-id`: pierdes entregas.
 
 ## El orden de llegada no está garantizado
 
-Los eventos salen en el orden en que ocurren. Pero un evento que falló se envía de nuevo minutos u horas después, mientras los eventos siguientes se siguen entregando. Así, el status "leído" de un mensaje puede llegar antes del "entregado" que falló en el primer intento.
+Los eventos salen en el orden en que ocurren. Para los status de un mensaje, valen estas reglas:
 
-- Ordena por la hora del evento, que viene en el cuerpo (en el formato por defecto, el campo `moment`), y no por la hora de llegada.
+- **Los status de un mismo mensaje salen en orden.** Por ejemplo, el "entregado" sale antes del "leído".
+- **El status no sale antes del propio mensaje mientras el mensaje todavía se está entregando.** Esto vale cuando el mensaje y sus status van al mismo webhook. El mensaje incluye el aviso de envío (`DeliveryCallback`).
+- **Los status de mensajes diferentes pueden llegar intercalados.** El status de un mensaje no espera los status de otro.
+
+Aun así, el orden de llegada no está garantizado:
+
+- Una entrega que falló se envía de nuevo minutos u horas después, mientras los eventos siguientes se siguen entregando. Así, el status "leído" de un mensaje puede llegar antes del "entregado" que falló en el primer intento.
+- Si el propio mensaje pasó a un nuevo intento, sus status no lo esperan: pueden llegar antes del mensaje.
+- En situaciones raras, como durante una actualización de la plataforma, un status puede llegar antes del mensaje.
+
+Por eso:
+
+- Ordena por la hora del evento, que viene en el cuerpo, y no por la hora de llegada. Consulta el campo de cada formato abajo.
 - Para los status, solo avanza: ignora un status más antiguo que el que ya guardaste.
+- Sigue descartando las entregas repetidas por el `x-webhook-delivery-id` (consulta [Deduplica por `x-webhook-delivery-id`](#deduplica-por-x-webhook-delivery-id)).
+
+### El campo de la hora en cada formato
+
+En el formato por defecto, la hora del evento es el campo `moment`: en el mensaje, en `metadata.moment`; en el status, en `contents[0].moment`.
+
+En el formato `Z_API`, el campo depende del `type`. El nombre del campo es `momment`, con dos "m", y el valor está en milisegundos (epoch).
+
+| `type` | Campo de la hora del evento |
+|---|---|
+| `ReceivedCallback` | `momment` |
+| `MessageStatusCallback` | `momment`, cuando el canal informa la hora del status. Puede no venir |
+| `ConnectedCallback` y `DisconnectedCallback` | `momment` |
+| `DeliveryCallback` | Todavía no lo trae |
+| `ErrorCallback` | Todavía no lo trae |
+| `modelEventStatus` y `modelCategoryUpdate` | Todavía no lo trae |
+| `messagingTierEvent` | Todavía no lo trae |
+
+Cuando el evento no trae la hora, usa el orden de llegada y, para los status, la regla de solo avanzar.
 
 ## Cuando tu endpoint está caído
 
@@ -107,14 +138,29 @@ Para recuperar lo que no llegó dentro de ese plazo, usa [Reenviar las entregas 
 
 ## Aviso por correo cuando el webhook falla
 
-Cuando un webhook falla de forma seguida, el Propietario, los Administradores y los Gerentes del workspace reciben un correo:
+Cuando un webhook falla de forma seguida, los miembros del workspace con el permiso de gestionar webhooks (`webhooks:write`) reciben un correo. El Propietario siempre lo recibe.
 
 | Aviso | Cuándo se envía |
 |---|---|
 | 1º | Después de al menos 3 fallos seguidos, que abarquen al menos 1 hora |
 | 2º | Al menos 1 hora después del 1º, si el webhook sigue fallando, con 3 fallos nuevos |
-| 3º | Al menos 6 horas después del 2º, si el webhook sigue fallando, con 3 fallos nuevos |
+| 3º | Al menos 6 horas después del 2º, si el webhook sigue fallando, con 3 fallos nuevos, y solo después del plazo sin éxito descrito abajo. **Este aviso suspende el webhook** |
 
 - El correo trae la descripción del webhook, la URL con partes ocultas, la cantidad de fallos y el último error. Nunca trae el secreto, la credencial ni el cuerpo de las entregas.
 - Una entrega con éxito cierra la secuencia. Si el webhook vuelve a fallar, un nuevo 1º aviso solo se envía 6 horas después del anterior.
-- **El aviso no desactiva el webhook.** Los envíos continúan, con los intentos descritos arriba.
+- El 1º y el 2º avisos no desactivan el webhook. Los envíos continúan, con los intentos descritos arriba.
+
+### Suspensión del webhook
+
+El 3º aviso suspende el webhook. Solo se envía cuando, además de las condiciones de la tabla, se cumplen las dos de abajo:
+
+- el webhook lleva al menos **72 horas sin ningún éxito**, o al menos **24 horas** cuando todos los fallos de la secuencia fueron `401`, `403`, `404` o `410`;
+- el webhook tuvo un fallo en las últimas 24 horas.
+
+Con el webhook suspendido:
+
+- Los eventos nuevos no se envían. Quedan registrados en la [central de entregas](/es/webhooks/deliveries), con el status `NOT_SENT`, durante la cantidad de días de tu plan.
+- Los envíos no vuelven solos. Corrige tu endpoint y usa [Reactivar webhook](/es/webhooks/reactivate-webhook) o el botón **Reactivar** del panel.
+- La reactivación no reenvía lo que quedó atrás. Para eso, usa [Reenviar las entregas que fallaron](/es/webhooks/resend-deliveries) después de reactivar.
+
+La visión general está en [Cómo funciona la entrega de webhooks](/es/webhooks/how-delivery-works#suspensión-y-reactivación).
