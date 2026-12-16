@@ -11,6 +11,81 @@ Esta página registra los cambios de {projectName} que alteran lo que recibe su 
   Trate su integración por `status`, `error`, `code` y `subCode`. El texto de `message` es para lectura humana y puede cambiar sin aviso.
 </Info>
 
+<Update label="16/12/2026" description="Niveles de entrega de webhooks y status en el formato por defecto en la cola de su propio mensaje">
+
+Los cambios de abajo entraron en producción el 16/12/2026.
+
+## Niveles de entrega de webhooks: un endpoint lento no atrasa a los demás
+
+Cada webhook pasó a estar en un nivel de entrega. Un webhook cuyo endpoint tarda en responder va a una cola propia y deja de atrasar las entregas de los otros webhooks.
+
+| | Antes | Después |
+|---|---|---|
+| Endpoint con tiempo promedio de respuesta por encima de 1 segundo en un minuto | Sus entregas compartían la cola con las de los otros webhooks y podían atrasarlas | El webhook pasa al nivel **medio**, con cola propia. Sus entregas pueden llegar con más retraso, y las de los otros webhooks no lo esperan |
+| Vuelta | — | El webhook vuelve al normal después de 10 minutos saludable, con la cola del nivel vacía |
+| `GET /v1/webhooks/health` | Sin el nivel | Campo nuevo `deliveryTier` en cada webhook: `null` en el normal, o `tier`, `since` y `avgLatencyMs` en el medio. La respuesta de [Reactivar webhook](/es/webhooks/reactivate-webhook) también trae el campo, siempre `null` |
+| Panel | Sin el nivel | Etiqueta "Entrega en nivel medio" en la lista de webhooks |
+
+Por ahora, solo el nivel medio está activo. El webhook que cumple la regla del nivel lento queda en el medio, y el correo del nivel lento no se envía.
+
+En la cola del nivel, el plazo de 23 horas desde el evento sigue valiendo. Una entrega que espera más que eso no se envía y aparece en la central con el status `EXPIRED`, aun sin ningún intento antes.
+
+El cuerpo, los headers, la firma, los nuevos intentos y la suspensión no cambian.
+
+### Qué hacer
+
+- Responde `2xx` en cuanto recibas el evento, en bastante menos de 1 segundo, y procesa después.
+- Si lees `GET /v1/webhooks/health` con un parser estricto, acepta el campo nuevo `deliveryTier`.
+- Si tratas el `EXPIRED` de la central, no cuentes con un intento anterior.
+
+Consulta [Cómo funciona la entrega de webhooks](/es/webhooks/how-delivery-works#niveles-de-entrega) y [Ver la salud de los webhooks](/es/webhooks/webhooks-health).
+
+## Status en el formato por defecto: entregados en la cola de su propio mensaje
+
+El cambio del 15/12 para el formato `Z_API` pasó a valer también para los status en el formato por defecto.
+
+| | Antes | Después |
+|---|---|---|
+| Status de mensajes diferentes del mismo contacto, al mismo webhook | Entregados uno tras otro, en la cola del contacto | Entregados en paralelo, cada uno en la cola de su propio mensaje |
+| Status del mismo mensaje | En orden | En orden |
+| Status de un mensaje que todavía se está entregando al mismo webhook | En la cola del contacto, después del mensaje | Espera a su propio mensaje |
+
+El orden de llegada entre mensajes diferentes no está garantizado, como antes.
+
+### Qué hacer
+
+- Ordena por la hora del evento, que viene en el cuerpo, y no por la hora de llegada.
+- Para los status, solo avanza: ignora un status más antiguo que el que ya guardaste.
+
+Consulta [El orden de llegada no está garantizado](/es/webhooks/delivery#el-orden-de-llegada-no-está-garantizado).
+
+</Update>
+
+<Update label="15/12/2026" description="Status en el formato Z_API en la cola de su propio mensaje">
+
+El cambio de abajo entró en producción el 15/12/2026.
+
+## Status en el formato `Z_API`: entregados en la cola de su propio mensaje
+
+Vale para el `MessageStatusCallback` con un id en `data.ids`.
+
+| | Antes | Después |
+|---|---|---|
+| Status de mensajes diferentes del mismo contacto, al mismo webhook | Entregados uno tras otro, en la cola del contacto | Entregados en paralelo, cada uno en la cola de su propio mensaje |
+| Status del mismo mensaje | En orden | En orden |
+| Status de un mensaje que todavía se está entregando al mismo webhook | En la cola del contacto, después del mensaje | Espera a su propio mensaje |
+
+Así, en una ráfaga de status de un mismo contacto, el status de un mensaje ya no espera los status de los otros. El orden de llegada entre mensajes diferentes no está garantizado, como antes.
+
+### Qué hacer
+
+- Ordena por la hora del evento, que viene en el cuerpo, y no por la hora de llegada.
+- Para los status, solo avanza: ignora un status más antiguo que el que ya guardaste.
+
+Consulta [El orden de llegada no está garantizado](/es/webhooks/delivery#el-orden-de-llegada-no-está-garantizado).
+
+</Update>
+
 <Update label="08/12/2026" description="Errores de multimedia por URL en la Meta Cloud API">
 
 El cambio de abajo entró en producción el 08/12/2026.
