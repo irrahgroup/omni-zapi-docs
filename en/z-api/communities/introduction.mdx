@@ -1,0 +1,67 @@
+---
+title: "Introduction to communities"
+description: "The 8 Z-API community routes, on WhatsApp Web only"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Overview
+
+This section documents the 8 community routes of Z-API that {projectName} serves in Z-API Compatibility: list, create and configure communities, link and unlink groups, and deactivate the community. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters, the body and the response format are Z-API's. The only change in your application is still the base URL and the authentication header.
+
+<Note>
+  Create community (`POST /communities`) can be refused by WhatsApp for no stated reason: the route answers `200` with `{"success": false}`. Space out the creations and check [List communities](/en/z-api/communities/list-communities) before you repeat. See [Create community](/en/z-api/communities/create-community).
+</Note>
+
+The community routes work only on **WhatsApp Web** channels. On the other channels, including **WhatsApp Official** (Meta's official API), they answer `422`.
+
+The response is the one Z-API gave, with the same status and the same body. The statuses and examples on each page follow the Z-API documentation.
+
+## Availability by channel
+
+<ZapiChannelMatrix family="communities" lang="en" />
+
+On channels that are not WhatsApp Web, the routes answer:
+
+```json
+{ "error": "community route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TYPE>` is the channel type, such as `META_WHATSAPP`. A channel without a type gets `community route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## How a community works
+
+A community gathers groups around a subject. When you create a community, WhatsApp also creates the announcement group, with the same name, which gathers the participants of all the linked groups. When a group is linked, its participants join the announcement group. When it is unlinked, they leave. The announcement group appears in `subGroups` with `isGroupAnnouncement` set to `true`.
+
+Groups use the Z-API group ID, such as `120363019502650977-group`. See [Group ID](/en/z-api/groups/introduction#group-id). According to Z-API, only admins change the community settings.
+
+## Linking groups in bulk
+
+<Warning>
+  [Link groups](/en/z-api/communities/link-groups) has no limit on calls or on groups per call. Linking many groups at once can get the number banned by WhatsApp. Link them gradually.
+</Warning>
+
+A group cannot be in more than one community. According to Z-API, if you send 3 groups and 1 already belongs to another community, 2 are linked and the other comes back with an error.
+
+## API key permission
+
+A Secret Key with restricted access needs `channels:read` for the routes that only query ([List communities](/en/z-api/communities/list-communities), [Community metadata](/en/z-api/communities/community-metadata)) and `channels:write` for the others. Without the permission, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
+## Common errors
+
+All {projectName} errors have the format `{"error": "<message>"}`. The ones that apply to the routes in this section:
+
+| Status | `error` | When |
+|---|---|---|
+| `404` | `instance not found` | Wrong channel id or token. Authentication is in [Authentication](/en/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | The key has restricted access and lacks the route permission. |
+| `422` | `instance subscription is not active` | The channel subscription is not active. |
+| `422` | `community route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances` | Channel that is not WhatsApp Web. |
+| `400` | `invalid path parameter` | Empty path parameter, longer than 128 characters or with an invalid character (`/`, `\`, `?`, `#` or `%`). |
+| `400` | `request body is too large` | The body exceeds the route limit: 1 MiB. |
+| `400` | `invalid request body` | The request body could not be read. |
+| `502` | `failed to reach the Z-API instance` | The WhatsApp Web channel did not answer. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | The response is too large for the relay. Where the route has `page` and `pageSize`, use both. |
+
+When Z-API refuses the operation, its status and body come through as they came, in the Z-API format.

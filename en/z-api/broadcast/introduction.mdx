@@ -1,0 +1,63 @@
+---
+title: "Introduction to broadcast lists"
+description: "The 4 Z-API broadcast list routes, on WhatsApp Web only"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Overview
+
+This section documents the 4 broadcast lists routes of Z-API that {projectName} serves in Z-API Compatibility: list, create, edit and delete broadcast lists. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters, the body and the response format are Z-API's. The only change in your application is still the base URL and the authentication header.
+
+<Note>
+  Creating and editing a list require 2 or more numbers in `phones`. With 1 number, the response is HTTP `200` with `{"statusCode": 500, "message": "Internal server error"}` in the body. On these routes the error can come inside a `200`: read the `statusCode` in the body.
+</Note>
+
+The broadcast lists routes work only on **WhatsApp Web** channels. On the other channels, including **WhatsApp Official** (Meta's official API), they answer `422`.
+
+The response is the one Z-API gave, with the same status and the same body. The statuses and examples on each page follow the Z-API documentation.
+
+## Availability by channel
+
+<ZapiChannelMatrix family="broadcast" lang="en" />
+
+On channels that are not WhatsApp Web, the routes answer:
+
+```json
+{ "error": "broadcast list route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TYPE>` is the channel type, such as `META_WHATSAPP`. A channel without a type gets `broadcast list route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Broadcast list
+
+A broadcast list gathers recipients for a message sent to each of them individually. The ID ends with `@broadcast`, such as `1779474934@broadcast`. Get the ID from [List broadcast lists](/en/z-api/broadcast/list-broadcast) or from the response of [Create broadcast list](/en/z-api/broadcast/create-broadcast).
+
+## What this section covers
+
+The 4 routes manage the list: list, create, edit and delete. Sending a message to a broadcast list is not part of this section.
+
+The `phones` field takes the numbers in E.164 format without the `+`, such as `5511999999999`.
+
+## API key permission
+
+A Secret Key with restricted access needs `channels:read` for the routes that only query ([List broadcast lists](/en/z-api/broadcast/list-broadcast)) and `channels:write` for the others. Without the permission, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
+## Common errors
+
+All {projectName} errors have the format `{"error": "<message>"}`. The ones that apply to the routes in this section:
+
+| Status | `error` | When |
+|---|---|---|
+| `404` | `instance not found` | Wrong channel id or token. Authentication is in [Authentication](/en/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | The key has restricted access and lacks the route permission. |
+| `422` | `instance subscription is not active` | The channel subscription is not active. |
+| `422` | `broadcast list route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances` | Channel that is not WhatsApp Web. |
+| `400` | `invalid path parameter` | Empty path parameter, longer than 128 characters or with an invalid character (`/`, `\`, `?`, `#` or `%`). |
+| `400` | `request body is too large` | The body exceeds the route limit: 1 MiB. |
+| `400` | `invalid request body` | The request body could not be read. |
+| `502` | `failed to reach the Z-API instance` | The WhatsApp Web channel did not answer. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | The response is too large for the relay. Where the route has `page` and `pageSize`, use both. |
+
+When Z-API refuses the operation, its status and body come through as they came, in the Z-API format.

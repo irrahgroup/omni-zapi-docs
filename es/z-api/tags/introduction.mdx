@@ -1,0 +1,59 @@
+---
+title: "Introducción a las etiquetas"
+description: "Las 7 rutas de etiqueta de Z-API, solo en WhatsApp Web"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Conceptos
+
+Esta sección documenta las 7 rutas de etiquetas de Z-API que {projectName} atiende en la Compatibilidad con Z-API: obtener, crear, editar y eliminar etiquetas y asignarlas a los chats. La ruta (`/instances/` o `/channels/`, seguida de `/{id}/token/{token}/` y de la ruta), los parámetros, el cuerpo y el formato de la respuesta son los de Z-API. El único cambio en tu aplicación sigue siendo la base URL y el header de autenticación.
+
+Las rutas de etiquetas funcionan solo en canales **WhatsApp Web**. En los demás canales, incluido **WhatsApp Oficial** (API oficial de Meta), responden `422`.
+
+La respuesta es la que dio Z-API, con el mismo estado y el mismo cuerpo. Los estados y los ejemplos de cada página siguen la documentación de Z-API.
+
+## Disponibilidad por canal
+
+<ZapiChannelMatrix family="tags" lang="es" />
+
+En los canales que no son WhatsApp Web, las rutas responden:
+
+```json
+{ "error": "tag route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TIPO>` es el tipo del canal, como `META_WHATSAPP`. Un canal sin tipo recibe `tag route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Recurso de WhatsApp Business
+
+Las etiquetas y las notas son recursos de WhatsApp Business. En un número que no es Business, responde Z-API, y su respuesta llega tal como vino.
+
+## IDs y colores
+
+- El ID de la etiqueta viene de [Obtener etiquetas](/es/z-api/tags/get-tags) o de la respuesta de [Crear etiqueta](/es/z-api/tags/create-tag).
+- `color` es el índice de un color. Consulta los índices en [Colores de etiquetas](/es/z-api/tags/tags-colors). Según Z-API, los colores pueden verse distintos en Android y en iPhone.
+- Para asignar o quitar una etiqueta de un chat, informa el `phone` (teléfono o ID del chat) y la `tag` (ID de la etiqueta) en la ruta. Estas dos rutas no tienen cuerpo.
+
+## Permiso de la clave de API
+
+Una Secret Key con acceso restringido necesita `channels:read` para las rutas que solo consultan ([Obtener etiquetas](/es/z-api/tags/get-tags), [Colores de etiquetas](/es/z-api/tags/tags-colors)) y `channels:write` para las demás. Sin el permiso, la API responde `403` con `credential.scope.denied`. Consulta [Autenticación](/es/authentication#permisos).
+
+## Errores comunes
+
+Todos los errores de {projectName} tienen el formato `{"error": "<mensaje>"}`. Los que valen para las rutas de esta sección:
+
+| Estado | `error` | Cuándo |
+|---|---|---|
+| `404` | `instance not found` | Id o token del canal incorrectos. La autenticación está en [Autenticación](/es/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | La clave tiene acceso restringido y no tiene el permiso de la ruta. |
+| `422` | `instance subscription is not active` | La suscripción del canal no está activa. |
+| `422` | `tag route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances` | Canal que no es WhatsApp Web. |
+| `400` | `invalid path parameter` | Parámetro de ruta vacío, de más de 128 caracteres o con un carácter inválido (`/`, `\`, `?`, `#` o `%`). |
+| `400` | `request body is too large` | El cuerpo supera el límite de la ruta: 1 MiB. |
+| `400` | `invalid request body` | No fue posible leer el cuerpo de la solicitud. |
+| `502` | `failed to reach the Z-API instance` | El canal WhatsApp Web no respondió. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | La respuesta es demasiado grande para el reenvío. Donde la ruta tiene `page` y `pageSize`, usa ambos. |
+
+Cuando Z-API rechaza la operación, su estado y su cuerpo llegan tal como vinieron, en el formato de Z-API.

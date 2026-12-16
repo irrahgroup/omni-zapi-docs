@@ -1,0 +1,66 @@
+---
+title: "Introduction to privacy"
+description: "The 8 Z-API privacy routes, on WhatsApp Web only"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+
+## Overview
+
+This section documents the 8 privacy routes of Z-API that {projectName} serves in Z-API Compatibility: read the exception list of a setting and change who sees last seen, online, the photo and the about, read receipts, who adds the number to groups and disappearing messages. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters, the body and the response format are Z-API's. The only change in your application is still the base URL and the authentication header.
+
+<Note>
+  The [Profile photo](/en/z-api/privacy/set-photo-visualization) route (`POST /privacy/photo-visualization`) is unavailable for now: it answers `200` with `{"error": "NOT_FOUND"}` in the body. The route in the new API, [Change profile photo](/en/privacy/set-profile-photo), is also unavailable.
+</Note>
+
+The privacy routes work only on **WhatsApp Web** channels. On the other channels, including **WhatsApp Official** (Meta's official API), they answer `422`.
+
+The response is the one Z-API gave, with the same status and the same body. The statuses and examples on each page follow the Z-API documentation.
+
+## Availability by channel
+
+<ZapiChannelMatrix family="privacy" lang="en" />
+
+On channels that are not WhatsApp Web, the routes answer:
+
+```json
+{ "error": "privacy route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TYPE>` is the channel type, such as `META_WHATSAPP`. A channel without a type gets `privacy route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## Settings and exception list
+
+Each route changes a privacy setting of the number on WhatsApp. On the settings that accept `CONTACT_BLACKLIST` (last seen, photo, about and group add), the `contactsBlacklist` field changes the list of contacts left out, and the list is different for each setting. To read the list, use [List disallowed contacts](/en/z-api/privacy/get-disallowed-contacts) with the `type` parameter.
+
+## Effects on {projectName}
+
+<Warning>
+  [Read receipts](/en/z-api/privacy/set-read-receipts) with `disable` makes the message status webhook stop carrying `READ` for the messages the channel sends in individual chats. Whoever turns receipts off also stops seeing whether their own messages were read.
+</Warning>
+
+<Warning>
+  [Disappearing messages](/en/z-api/privacy/set-messages-duration) applies only to new chats, and expiration deletes messages only on the device. {projectName} keeps the messages for its own retention period.
+</Warning>
+
+## API key permission
+
+A Secret Key with restricted access needs `channels:read` for the routes that only query ([List disallowed contacts](/en/z-api/privacy/get-disallowed-contacts)) and `channels:write` for the others. Without the permission, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
+## Common errors
+
+All {projectName} errors have the format `{"error": "<message>"}`. The ones that apply to the routes in this section:
+
+| Status | `error` | When |
+|---|---|---|
+| `404` | `instance not found` | Wrong channel id or token. Authentication is in [Authentication](/en/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | The key has restricted access and lacks the route permission. |
+| `422` | `instance subscription is not active` | The channel subscription is not active. |
+| `422` | `privacy route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances` | Channel that is not WhatsApp Web. |
+| `400` | `request body is too large` | The body exceeds the route limit: 1 MiB. |
+| `400` | `invalid request body` | The request body could not be read. |
+| `502` | `failed to reach the Z-API instance` | The WhatsApp Web channel did not answer. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | The response is too large for the relay. Where the route has `page` and `pageSize`, use both. |
+
+When Z-API refuses the operation, its status and body come through as they came, in the Z-API format.

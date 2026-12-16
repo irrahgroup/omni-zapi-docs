@@ -152,7 +152,7 @@ O `messageId` é uma string hexadecimal de 32 caracteres maiúsculos. Guarde ess
 
 ## Responder citando uma mensagem
 
-No canal Meta Cloud API, a mensagem pode sair como resposta a outra mensagem da conversa. No WhatsApp do cliente, ela aparece com o trecho da mensagem original em cima. Mande a referência da mensagem citada em `content.messageIdReply`:
+Nos canais Meta Cloud API e WhatsApp Web, a mensagem pode sair como resposta a outra mensagem da conversa. No WhatsApp do cliente, ela aparece com o trecho da mensagem original em cima. Mande a referência da mensagem citada em `content.messageIdReply`:
 
 ```json
 {
@@ -175,13 +175,28 @@ A referência pode ser:
 - o `message._id` do webhook, de mensagem recebida ou enviada;
 - o `identifier` de um item de `contents` ou `attachments` do webhook.
 
-A mensagem citada precisa ser do mesmo canal e da conversa com o mesmo contato do `recipient`. Em número do Brasil, o contato com e sem o nono dígito conta como o mesmo.
+A mensagem citada precisa ser do mesmo canal e da mesma conversa do `recipient`:
 
-Saem citados os tipos `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` e `INTERACTIVE_FLOW`. Os outros tipos, como `TEMPLATE`, `REACTION` e `CONTACT`, não saem citados.
+- **Meta Cloud API:** a conversa com o mesmo contato. Em número do Brasil, o contato com e sem o nono dígito conta como o mesmo.
+- **WhatsApp Web, em grupo:** mensagem de grupo só é citada no mesmo grupo, com o id do grupo no `recipient`.
+- **WhatsApp Web, em conversa individual:** o contato aparece pelo telefone ou pelo LID (terminado em `@lid`). Entre telefones vale a regra do nono dígito; entre LIDs, eles precisam ser iguais.
 
-A API busca sozinha o id da mensagem citada na Meta. Não mande `content.integrationIdReply`: junto com `messageIdReply`, ele é ignorado; sozinho, faz a API recusar o envio.
+<Warning>
+  No WhatsApp Web, quando o `recipient` é um telefone e a mensagem citada só tem o LID do contato, ou o contrário, a API não tem como saber se é o mesmo contato e aceita a citação. Nesse caso, confira você que a mensagem citada é da conversa com o `recipient`.
+</Warning>
 
-Nos outros canais, a resposta citada não é suportada: a API não confere `content.messageIdReply` nem garante a citação.
+Os tipos que saem citados dependem do canal:
+
+| Canal | Tipos |
+|---|---|
+| Meta Cloud API | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` e `INTERACTIVE_FLOW` |
+| WhatsApp Web | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION` e `INTERACTIVE_LIST` |
+
+Os outros tipos, como `TEMPLATE`, `REACTION` e `CONTACT`, não saem citados.
+
+A API busca sozinha o id da mensagem citada no WhatsApp. Não mande `content.integrationIdReply`: junto com `messageIdReply`, ele é ignorado; sozinho, faz a API recusar o envio.
+
+No Instagram, no Messenger e no Telegram, a resposta citada não é suportada: a API não confere `content.messageIdReply` nem garante a citação.
 
 ### Quando a API recusa a citação
 
@@ -192,8 +207,8 @@ A recusa acontece antes do envio: a mensagem não é enviada, não recebe `messa
 | `400` | — | `content.messageIdReply` vazio ou só com espaços, ou `content.integrationIdReply` sem `content.messageIdReply`. O `code` é `VALIDATION_ERROR`, e o campo vem em `message`: `"Field 'content.messageIdReply': ..."` |
 | `422` | `REPLY_NOT_SUPPORTED` | O tipo da mensagem não sai citado |
 | `422` | `QUOTED_MESSAGE_NOT_FOUND` | Nenhuma mensagem deste canal tem essa referência |
-| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | A mensagem citada é de uma conversa com outro contato |
-| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | A Meta recusou o envio da mensagem citada, então não há mensagem para citar no WhatsApp |
+| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | A mensagem citada é de outra conversa |
+| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | O envio da mensagem citada falhou, então não há mensagem para citar no WhatsApp |
 
 Nas recusas `422`, o `code` é `BUSINESS_RULE_VIOLATION`.
 
@@ -237,22 +252,66 @@ Alguns tipos são recusados na hora em certos canais. A mensagem não é criada 
 
 | Canal | Tipos | Resposta |
 |---|---|---|
-| Instagram | `CONTACT`, `CONTACT_ARRAY` e `LOCATION` | `422`, com `[UNSUPPORTED_CHANNEL_TYPE]` no `message` |
-| Telegram | `INTERACTIVE_LIST` | `422`, com `[UNSUPPORTED_CHANNEL_TYPE]` no `message` |
-| Todos, menos Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, com `[UNSUPPORTED_CHANNEL_TYPE]` no `message` |
+| Meta Cloud API | `INTERACTIVE_OTP` | `422`, com `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Instagram | `CONTACT`, `CONTACT_ARRAY` e `LOCATION` | `422`, com `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Telegram | `INTERACTIVE_LIST` | `422`, com `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Todos, menos Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, com `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
 | Todos, menos Meta Cloud API e Messenger | `TEMPLATE` | `422`, com `subCode` `TEMPLATE_NOT_SUPPORTED` |
 
-O `code` é sempre `BUSINESS_RULE_VIOLATION`. Com `[UNSUPPORTED_CHANNEL_TYPE]`, a resposta não traz `subCode`: o código vem no começo do `message`.
+O `code` é sempre `BUSINESS_RULE_VIOLATION`. Trate a recusa pelo `subCode`. Com `UNSUPPORTED_CHANNEL_TYPE`, o `message` também começa com `[UNSUPPORTED_CHANNEL_TYPE]`, mas o texto pode mudar.
 
 ```json
 {
   "timestamp": "2026-10-22T14:00:00.123Z",
   "code": "BUSINESS_RULE_VIOLATION",
+  "subCode": "UNSUPPORTED_CHANNEL_TYPE",
   "message": "[UNSUPPORTED_CHANNEL_TYPE] O canal META_INSTAGRAM nao suporta mensagens do tipo LOCATION"
 }
 ```
 
+Na Meta Cloud API, código de acesso (OTP) com botão só existe dentro de um template de autenticação. Para mandar um código por esse canal, use um [template de código de acesso](/templates/models/authentication).
+
 Veja [o que cada canal aceita](/channels/message-support).
+
+### Mídia por URL
+
+Quando o anexo vai por URL (`attachments[].url`), a `url` precisa ser:
+
+- `https`, na porta 443;
+- pública: endereço de rede interna é recusado;
+- o endereço final do arquivo: a API não segue redirecionamento.
+
+O que acontece com uma URL que não serve depende do canal.
+
+#### Meta Cloud API
+
+A API baixa a mídia durante a requisição e recusa na hora, inclusive em canais em coexistência. A mensagem não é enviada, e a resposta nunca traz a URL enviada.
+
+| Status | `code` | `subCode` | Quando | O que fazer |
+|---|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | `MEDIA_URL_UNREACHABLE` | A origem respondeu com erro 4xx. O `message` termina com o status da origem, como `Media URL returned HTTP 403` | Corrija a URL ou libere o acesso ao arquivo. Repetir a chamada não resolve |
+| `400` | `VALIDATION_ERROR` | `MEDIA_INVALID_URL` | URL não permitida: endereço de rede interna, redirecionamento, sem `https` ou em porta diferente da 443 | Envie o endereço final do arquivo, em `https` na porta 443 |
+| `400` | `VALIDATION_ERROR` | `MEDIA_TOO_LARGE` | Arquivo acima do limite de entrada. O `message` traz o limite em bytes e, quando o tamanho é conhecido antes do download, também o tamanho do arquivo | Envie um arquivo menor |
+| `502` | `INTEGRATION_ERROR` | `MEDIA_DOWNLOAD_FAILED` | Falha passageira ao baixar: origem com erro 5xx, tempo esgotado, falha de DNS ou de rede. O `message` é o fixo `"Message sending failed"` | Tente de novo |
+
+```json
+{
+  "timestamp": "2026-12-08T14:00:00.123Z",
+  "code": "VALIDATION_ERROR",
+  "subCode": "MEDIA_URL_UNREACHABLE",
+  "message": "Media URL returned HTTP 403"
+}
+```
+
+Os limites de entrada são de 16 MB para vídeo e de 100 MB para os demais tipos. O arquivo que a API entrega à Meta, depois da conversão, segue os limites da Meta: imagem 5 MB, áudio 16 MB, documento 100 MB e sticker 100 KB (estático) ou 500 KB (animado).
+
+As mensagens misturam inglês e português e podem mudar. Trate o erro por `code` e `subCode`, nunca pelo texto de `message`.
+
+#### WhatsApp Web e demais canais
+
+O WhatsApp Web aceita o envio com `200` e `messageId` mesmo com a URL inacessível. A falha chega depois, pelo status da mensagem. Numa URL que respondeu 403, a falha foi tratada como formato não suportado, e não como erro de download: a causa informada pode não apontar para a URL.
+
+O Instagram, o Messenger e o Telegram também aceitam o envio e avisam a falha depois, pelo webhook. Veja [webhooks de canal](/webhooks/channel-webhooks) e [o que cada canal aceita](/channels/message-support#mídia-por-url-inacessível).
 
 ### Outros erros
 
@@ -260,7 +319,7 @@ Veja [o que cada canal aceita](/channels/message-support).
 |---|---|---|
 | `400` | `VALIDATION_ERROR` | O corpo não serve para o tipo da mensagem: um `content.type` que não existe ou um campo obrigatório ausente. O campo vem em `message`, como `"Field 'content.type': invalid value"` |
 | `422` | `BUSINESS_RULE_VIOLATION` | Outra regra de envio recusou a mensagem. Sem `subCode`, o motivo está só em `message` |
-| `502` | — | Falha do nosso lado ao processar o envio. O corpo traz `"error": "integration_unavailable"`, ou `code` com a `message` fixa `"Message sending failed"` |
+| `502` | `INTEGRATION_ERROR` | Falha do nosso lado ao processar o envio. O corpo traz `code` `INTEGRATION_ERROR` com a `message` fixa `"Message sending failed"`, ou `"error": "integration_unavailable"`. Com `subCode` `MEDIA_DOWNLOAD_FAILED`, a mídia por URL não pôde ser baixada por uma falha passageira: tente de novo. Veja [Mídia por URL](#mídia-por-url) |
 
 <Note>
   Recusas feitas antes de a mensagem seguir para o envio, como Secret Key inválida ou assinatura inativa, vêm em outro formato, só com o campo `error`.
