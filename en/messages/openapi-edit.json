@@ -142,6 +142,28 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Daily send limit of the OAuth connection reached. It applies only to the OAuth token of a connected app: the Secret Key has no such limit. Every authorized attempt on the message sending routes counts, even if the send fails later. The counter resets at 00:00 UTC.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until 00:00 UTC, when the limit resets.",
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 3600
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "send_limit_exceeded"
+                }
+              }
+            }
           }
         }
       }
@@ -150,29 +172,69 @@
   "components": {
     "responses": {
       "Unauthorized": {
-        "description": "Invalid or missing token.",
+        "description": "Credential rejected. With an invalid, expired or revoked OAuth token, the body is `{\"error\": \"invalid_token\"}` and the header is `WWW-Authenticate: Bearer error=\"invalid_token\"`. With the Secret Key, the body is `{\"error\": \"Authorization invalid\", \"message\": <reason>}` and the header is `WWW-Authenticate: Bearer`. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "With an OAuth token: `Bearer error=\"invalid_token\"`, sometimes followed by `resource_metadata=\"<url>\"`, the address of the resource metadata. With the Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/AuthError"
             },
-            "example": {
-              "error": 401,
-              "message": "Unauthorized"
+            "examples": {
+              "oauthToken": {
+                "summary": "Invalid, expired or revoked OAuth token",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rejected",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
             }
           }
         }
       },
       "Forbidden": {
-        "description": "IP not on the workspace allow list (see [IP restriction](/en/security/ip-restriction))",
+        "description": "IP not on the workspace allow list (see [IP restriction](/en/security/ip-restriction)), or OAuth token without the `messages:send` scope. In the second case, the body has only `error` and the header is `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"messages:send\"`.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "`Bearer error=\"insufficient_scope\", scope=\"<scope>\"`, with the missing scope.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
-            "example": {
-              "error": "ip_not_allowed",
-              "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+            "examples": {
+              "ipNotAllowed": {
+                "summary": "IP not on the workspace allow list",
+                "value": {
+                  "error": "ip_not_allowed",
+                  "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                }
+              },
+              "insufficientScope": {
+                "summary": "OAuth token without the route scope",
+                "value": {
+                  "error": "insufficient_scope"
+                }
+              }
             }
           }
         }
@@ -257,6 +319,20 @@
                 }
               }
             }
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         }
       }

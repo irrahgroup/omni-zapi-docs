@@ -175,15 +175,57 @@
             }
           },
           "401": {
-            "description": "Token no válido o ausente.",
+            "description": "Credencial rechazada. Con un token OAuth no válido, vencido o revocado, el cuerpo es `{\"error\": \"invalid_token\"}` y el encabezado es `WWW-Authenticate: Bearer error=\"invalid_token\"`. Con la Secret Key, el cuerpo es `{\"error\": \"Authorization invalid\", \"message\": <motivo>}` y el encabezado es `WWW-Authenticate: Bearer`. Consulta los motivos en Autenticación.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Con token OAuth: `Bearer error=\"invalid_token\"`, a veces seguido de `resource_metadata=\"<url>\"`, la dirección de los metadatos del recurso. Con la Secret Key: `Bearer`.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"invalid_token\""
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "examples": {
+                  "oauthToken": {
+                    "summary": "Token OAuth no válido, vencido o revocado",
+                    "value": {
+                      "error": "invalid_token"
+                    }
+                  },
+                  "secretKey": {
+                    "summary": "Secret Key rechazada",
+                    "value": {
+                      "error": "Authorization invalid",
+                      "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token OAuth sin el alcance que exige la ruta. El cuerpo trae solo `error`; el alcance que falta viene en el encabezado `WWW-Authenticate`. Con una Secret Key de acceso restringido, el rechazo es `credential_scope_denied` (consulta Autenticación).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer error=\"insufficient_scope\", scope=\"<alcance>\"`, con el alcance que falta.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
                 },
                 "example": {
-                  "error": 401,
-                  "message": "Unauthorized"
+                  "error": "insufficient_scope"
                 }
               }
             }
@@ -221,6 +263,28 @@
                       "message": "Template 'atualizacao_pedido_v1' expects 3 body parameter(s) but 1 was provided"
                     }
                   }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Se alcanzó el límite diario de envío de la conexión OAuth. Vale solo para el token OAuth de una app conectada: la Secret Key no tiene ese límite. Cuenta todo intento autorizado en las rutas de envío de mensajes, aunque el envío falle después. El contador vuelve a cero a las 00:00 UTC.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta las 00:00 UTC, cuando el límite vuelve a cero.",
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 3600
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "send_limit_exceeded"
                 }
               }
             }
@@ -383,6 +447,20 @@
             "type": "string",
             "description": "Descripción del error. El texto puede cambiar: trata el error por `code` y `subCode`",
             "example": "Channel is disconnected"
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         }
       }

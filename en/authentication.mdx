@@ -141,6 +141,43 @@ To grant the permission, the Owner or an Administrator generates a new key under
 
 A connected app's OAuth token follows the app's scopes, not the Secret Key permissions.
 
+## Connected app OAuth token
+
+A [connected app](/en/security/mcp) calls the Omni API with an OAuth token in the `Authorization: Bearer <token>` header, instead of the Secret Key. Token refusals follow the OAuth standard: the body has only `error`, and the header repeats the reason.
+
+| Status | When | Body | Header |
+|---|---|---|---|
+| `401` | Invalid, expired or revoked token | `{"error": "invalid_token"}` | `WWW-Authenticate: Bearer error="invalid_token"` |
+| `403` | The token lacks the scope the route requires | `{"error": "insufficient_scope"}` | `WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>"` |
+| `429` | The connection reached its daily send limit | `{"error": "send_limit_exceeded"}` | `Retry-After: <seconds>` |
+
+Handle the error by `error`.
+
+- **`401`:** when the API host is configured as a protected resource, the header also has `resource_metadata="<url>"`, the address of the resource metadata.
+- **`403`:** the header `scope` is the missing scope. [Create channel](/en/channels/create-channel) (`POST /v1/channels`) does not accept an OAuth token: it responds `403` with `scope="channels:write"`. Create the channel with the Secret Key.
+
+### Daily send limit
+
+Each OAuth connection has a daily send limit on the message sending routes. The day is counted in UTC.
+
+- Every authorized attempt counts, even if the send fails later.
+- Above the limit, the response is `429` with `{"error": "send_limit_exceeded"}`. `Retry-After` has the seconds until 00:00 UTC, when the counter resets.
+- The Secret Key has no such limit.
+
+### Revocation
+
+The app revokes its own token at `POST /oauth2/revoke`, with an `application/x-www-form-urlencoded` body and the access token or the refresh token in the `token` parameter.
+
+- **Confidential app:** sends the `client_id` and `client_secret` in Basic authentication. The response is `200`.
+- **Public app** (no `client_secret`): sends the `client_id` in the body, along with the `token`, without the `Authorization` header. The response is `200`. The authorization server metadata lists `none` in `revocation_endpoint_auth_methods_supported`.
+- **Unknown token or another app's token:** the response is also `200`, and nothing is revoked.
+- **Reach:** revoking a token revokes the whole connection, not just that token. The refresh token starts responding `400` with `{"error": "invalid_grant"}`.
+- **Token already issued:** the access token stops working within a few seconds. Every Omni API route checks the connection status, which is cached for at most 5 seconds; after that, the response is `401` with `{"error": "invalid_token"}`. The scope is checked before the connection status: without the route's scope, the revoked token gets `403` with `insufficient_scope`.
+- **`401`:** the `client_id` does not exist, or it belongs to a confidential app and came without the `client_secret`. The body is `{"error": "invalid_client"}`. A public app also gets `401` when it sends the parameters in the query string or any credential, such as an `Authorization` header.
+- **`429`:** more than 30 revocations per minute from the same IP, without Basic authentication. The body is `{"error": "temporarily_unavailable"}`, and `Retry-After` is `60`.
+
+Whoever authorized the app can also revoke the access in the panel, under **Administration →** [Connected apps](https://app.omni.z-api.io/app/connected-apps).
+
 ## Summary
 
 | Key | Usage | Where to use | Can expose in frontend? |

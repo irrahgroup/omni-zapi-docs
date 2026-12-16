@@ -44,7 +44,7 @@
         },
         "responses": {
           "201": {
-            "description": "Canal criado com sucesso. Com a Secret Key, a resposta traz `id` e `token`. Com o token OAuth de um app autorizado, ou com uma Secret Key de acesso restrito sem a permissão `channel_tokens:read`, só `id`.",
+            "description": "Canal criado com sucesso. Com a Secret Key, a resposta traz `id` e `token`. Com uma Secret Key de acesso restrito sem a permissão `channel_tokens:read`, só `id`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -58,8 +58,8 @@
                       "token": "F1B29C3D4E5A6B7C8D9E0F1A2B3C4D5E"
                     }
                   },
-                  "oauthApp": {
-                    "summary": "Autenticado pelo token OAuth de um app",
+                  "restrictedKey": {
+                    "summary": "Secret Key de acesso restrito sem `channel_tokens:read`",
                     "value": {
                       "id": "019E4C54B1B375A28970B605CA9B03C3"
                     }
@@ -100,7 +100,15 @@
             }
           },
           "403": {
-            "description": "Conta sem o papel ENTERPRISE",
+            "description": "Conta sem o papel ENTERPRISE. Esta rota não aceita token OAuth de app: com ele, a resposta é `403` com corpo só `error` e o cabeçalho `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"channels:write\"`. Crie o canal com a Secret Key. Com uma Secret Key de acesso restrito sem `channels:write`, a recusa é `credential_scope_denied` (veja Autenticação).",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"channels:write\""
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -111,6 +119,11 @@
                     "value": {
                       "error": "plan_required",
                       "message": "Channel creation requires ENTERPRISE role: creating channels through the API is limited to partner accounts with the ENTERPRISE role. Ask support to enable the role, or create the channel in the panel at https://app.omni.z-api.io. See https://developer.omni.z-api.io/en/channels/introduction"
+                    }
+                  },
+                  "oauthToken": {
+                    "value": {
+                      "error": "insufficient_scope"
                     }
                   }
                 }
@@ -183,7 +196,7 @@
           },
           "token": {
             "type": "string",
-            "description": "Token do canal, o mesmo devolvido por `GET /v1/channels/{channelId}`. Use nas rotas de QR Code e de status do canal. Presente só quando a criação é autenticada pela Secret Key do workspace; com o token OAuth de um app, a chave não aparece na resposta. Com uma Secret Key de acesso restrito, aparece só se a chave tiver a permissão `channel_tokens:read`.",
+            "description": "Token do canal, o mesmo devolvido por `GET /v1/channels/{channelId}`. Use nas rotas de QR Code e de status do canal. Com uma Secret Key de acesso restrito, aparece só se a chave tiver a permissão `channel_tokens:read`.",
             "example": "F1B29C3D4E5A6B7C8D9E0F1A2B3C4D5E"
           }
         }
