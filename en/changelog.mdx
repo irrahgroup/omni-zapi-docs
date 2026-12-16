@@ -11,6 +11,81 @@ This page records the {projectName} changes that alter what your integration rec
   Handle your integration by `status`, `error`, `code` and `subCode`. The `message` text is meant for humans and may change without notice.
 </Info>
 
+<Update label="December 16, 2026" description="Webhook delivery tiers and default-format statuses in their own message's queue">
+
+The changes below went to production on December 16, 2026.
+
+## Webhook delivery tiers: a slow endpoint does not delay the others
+
+Each webhook is now in a delivery tier. A webhook whose endpoint is slow to respond goes to its own queue and no longer delays the deliveries of other webhooks.
+
+| | Before | After |
+|---|---|---|
+| Endpoint with an average response time above 1 second in a minute | Its deliveries shared the queue with those of other webhooks and could delay them | The webhook goes to the **medium** tier, with its own queue. Its deliveries may arrive later, and other webhooks' deliveries do not wait for it |
+| Coming back | — | The webhook goes back to normal after 10 healthy minutes, with the tier queue empty |
+| `GET /v1/webhooks/health` | No tier | New `deliveryTier` field on each webhook: `null` in normal, or `tier`, `since` and `avgLatencyMs` in medium. The [Reactivate webhook](/en/webhooks/reactivate-webhook) response also has the field, always `null` |
+| Dashboard | No tier | "Medium delivery tier" badge in the webhook list |
+
+For now, only the medium tier is on. A webhook that meets the slow tier rule stays in medium, and the slow tier email is not sent.
+
+In the tier queue, the 23-hour deadline from the event still applies. A delivery that waits longer than that is not sent and shows in the delivery center with the status `EXPIRED`, even with no attempt before.
+
+The body, headers, signature, retries and suspension do not change.
+
+### What to do
+
+- Respond `2xx` as soon as you receive the event, well under 1 second, and process it afterwards.
+- If you read `GET /v1/webhooks/health` with a strict parser, accept the new `deliveryTier` field.
+- If you handle `EXPIRED` from the delivery center, do not count on a previous attempt.
+
+See [How webhook delivery works](/en/webhooks/how-delivery-works#delivery-tiers) and [Get webhook health](/en/webhooks/webhooks-health).
+
+## Default-format statuses: delivered in their own message's queue
+
+The December 15 change for the `Z_API` format now also applies to statuses in the default format.
+
+| | Before | After |
+|---|---|---|
+| Statuses of different messages from the same contact, to the same webhook | Delivered one after another, in the contact's queue | Delivered in parallel, each in its own message's queue |
+| Statuses of the same message | In order | In order |
+| Status of a message still being delivered to the same webhook | In the contact's queue, after the message | Waits for its own message |
+
+Arrival order between different messages is not guaranteed, as before.
+
+### What to do
+
+- Order by the event time in the body, not by arrival time.
+- For statuses, only move forward: ignore a status older than the one you already stored.
+
+See [Arrival order is not guaranteed](/en/webhooks/delivery#arrival-order-is-not-guaranteed).
+
+</Update>
+
+<Update label="December 15, 2026" description="Z_API-format statuses in their own message's queue">
+
+The change below went to production on December 15, 2026.
+
+## `Z_API`-format statuses: delivered in their own message's queue
+
+It applies to `MessageStatusCallback` with one id in `data.ids`.
+
+| | Before | After |
+|---|---|---|
+| Statuses of different messages from the same contact, to the same webhook | Delivered one after another, in the contact's queue | Delivered in parallel, each in its own message's queue |
+| Statuses of the same message | In order | In order |
+| Status of a message still being delivered to the same webhook | In the contact's queue, after the message | Waits for its own message |
+
+So, in a burst of statuses from the same contact, the status of one message no longer waits for the statuses of the others. Arrival order between different messages is not guaranteed, as before.
+
+### What to do
+
+- Order by the event time in the body, not by arrival time.
+- For statuses, only move forward: ignore a status older than the one you already stored.
+
+See [Arrival order is not guaranteed](/en/webhooks/delivery#arrival-order-is-not-guaranteed).
+
+</Update>
+
 <Update label="December 8, 2026" description="Media by URL errors on Meta Cloud API">
 
 The change below went to production on December 8, 2026.
