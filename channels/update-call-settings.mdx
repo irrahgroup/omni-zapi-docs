@@ -1,0 +1,99 @@
+---
+title: "Alterar configuração de chamadas"
+description: "Ligue ou desligue a recusa automática de chamadas do canal WhatsApp Web e defina a mensagem enviada depois da recusa"
+sidebarTitle: "Alterar"
+keywords: ["PATCH /v1/channels/{channelId}/call-settings", "callRejectAuto", "callRejectMessage", "recusar chamadas", "Z_API_WHATSAPP", "WhatsApp Web"]
+openapi: "/pt/channels/openapi-call-settings.json PATCH /v1/channels/{channelId}/call-settings"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="pt" />
+
+## Conceituação
+
+Liga ou desliga a recusa automática das chamadas que o número recebe e define a mensagem que ele manda ao contato depois de cada recusa. A configuração é aplicada no WhatsApp do canal antes de ser gravada, e a resposta traz a configuração depois da alteração.
+
+Permissão da Secret Key com acesso restrito e escopo do token OAuth: `channels:write`. Veja [Credenciais e permissões](/channels/call-settings#credenciais-e-permissões).
+
+## Corpo
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `callRejectAuto` | boolean | `true` liga a recusa automática; `false` desliga |
+| `callRejectMessage` | string ou `null` | Mensagem enviada ao contato depois de cada recusa, com até 512 unidades UTF-16 (um emoji costuma contar 2). `null`, texto vazio ou só com espaços apagam a mensagem. A mensagem só é enviada com a recusa ligada |
+
+- Mande pelo menos um dos dois campos. O campo ausente fica como está.
+- Outros campos são ignorados.
+- Um pedido que não muda nada responde `200` com a configuração atual, sem passar pelo WhatsApp.
+
+<Warning>
+  A mensagem depois da recusa é enviada pelo próprio número, como as outras mensagens do canal. Ela entra no histórico da conversa e gera o webhook de mensagem enviada (`MESSAGE_DELIVERY`, e também `RECEIVED_AND_DELIVERY`).
+</Warning>
+
+## Exemplos
+
+Ligar a recusa com mensagem:
+
+```bash
+curl -X PATCH https://api.omni.z-api.io/v1/channels/ID_DO_CANAL/call-settings \
+  -H "Authorization: Bearer SUA_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"callRejectAuto": true, "callRejectMessage": "No momento não atendemos ligações. Mande uma mensagem por aqui."}'
+```
+
+Apagar a mensagem, sem mexer na recusa:
+
+```json
+{
+  "callRejectMessage": null
+}
+```
+
+Desligar a recusa:
+
+```json
+{
+  "callRejectAuto": false
+}
+```
+
+## Resposta
+
+Resposta `200`, com a configuração depois da alteração:
+
+```json
+{
+  "callRejectAuto": true,
+  "callRejectMessage": "No momento não atendemos ligações. Mande uma mensagem por aqui."
+}
+```
+
+Os campos são os mesmos de [Consultar configuração de chamadas](/channels/get-call-settings).
+
+## Erros do corpo
+
+O corpo inválido responde `400`, sem alterar nada. O `field` diz o que corrigir:
+
+| `field` | `message` | Quando acontece |
+|---|---|---|
+| `body` | `Send a JSON object with callRejectAuto, callRejectMessage or both.` | O corpo não é um objeto JSON ou não tem nenhum dos dois campos |
+| `callRejectAuto` | `callRejectAuto must be true or false.` | `callRejectAuto` não é booleano |
+| `callRejectMessage` | `callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message.` | `callRejectMessage` não é texto nem `null`, ou passa de 512 unidades UTF-16 |
+
+Exemplo:
+
+```json
+{
+  "error": "invalid_request",
+  "field": "callRejectMessage",
+  "message": "callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message."
+}
+```
+
+## Falha ao aplicar e tempo esgotado
+
+- **`502` `call_settings_not_applied`:** o WhatsApp do canal não aceitou a configuração, e nada mudou. Tente de novo.
+- **`504` `outcome_unknown`:** a alteração passou de 50 segundos e pode ter sido aplicada. Confira com [Consultar configuração de chamadas](/channels/get-call-settings) antes de repetir.
+
+Os demais erros (`401`, `403`, `404`, `413`, `422` e `502` `integration_unavailable`) estão em [Erros](/channels/call-settings#erros).

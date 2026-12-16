@@ -1,0 +1,99 @@
+---
+title: "Cambiar configuración de llamadas"
+description: "Activa o desactiva el rechazo automático de llamadas del canal WhatsApp Web y define el mensaje enviado después del rechazo"
+sidebarTitle: "Cambiar"
+keywords: ["PATCH /v1/channels/{channelId}/call-settings", "callRejectAuto", "callRejectMessage", "rechazar llamadas", "Z_API_WHATSAPP", "WhatsApp Web"]
+openapi: "/es/channels/openapi-call-settings.json PATCH /v1/channels/{channelId}/call-settings"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="es" />
+
+## Conceptualización
+
+Activa o desactiva el rechazo automático de las llamadas que recibe el número y define el mensaje que envía al contacto después de cada rechazo. La configuración se aplica en el WhatsApp del canal antes de guardarse, y la respuesta trae la configuración después del cambio.
+
+Permiso de la Secret Key con acceso restringido y alcance del token OAuth: `channels:write`. Consulta [Credenciales y permisos](/es/channels/call-settings#credenciales-y-permisos).
+
+## Cuerpo
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `callRejectAuto` | boolean | `true` activa el rechazo automático; `false` lo desactiva |
+| `callRejectMessage` | string o `null` | Mensaje enviado al contacto después de cada rechazo, con hasta 512 unidades UTF-16 (un emoji suele contar 2). `null`, un texto vacío o solo con espacios borran el mensaje. El mensaje solo se envía con el rechazo activado |
+
+- Envía al menos uno de los dos campos. El campo ausente queda como está.
+- Los demás campos se ignoran.
+- Un pedido que no cambia nada responde `200` con la configuración actual, sin pasar por WhatsApp.
+
+<Warning>
+  El mensaje después del rechazo lo envía el propio número, como los demás mensajes del canal. Entra en el historial de la conversación y genera el webhook de mensaje enviado (`MESSAGE_DELIVERY`, y también `RECEIVED_AND_DELIVERY`).
+</Warning>
+
+## Ejemplos
+
+Activar el rechazo con mensaje:
+
+```bash
+curl -X PATCH https://api.omni.z-api.io/v1/channels/ID_DEL_CANAL/call-settings \
+  -H "Authorization: Bearer SU_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"callRejectAuto": true, "callRejectMessage": "En este momento no atendemos llamadas. Envíanos un mensaje por aquí."}'
+```
+
+Borrar el mensaje, sin tocar el rechazo:
+
+```json
+{
+  "callRejectMessage": null
+}
+```
+
+Desactivar el rechazo:
+
+```json
+{
+  "callRejectAuto": false
+}
+```
+
+## Respuesta
+
+Respuesta `200`, con la configuración después del cambio:
+
+```json
+{
+  "callRejectAuto": true,
+  "callRejectMessage": "En este momento no atendemos llamadas. Envíanos un mensaje por aquí."
+}
+```
+
+Los campos son los mismos de [Consultar configuración de llamadas](/es/channels/get-call-settings).
+
+## Errores del cuerpo
+
+Un cuerpo inválido responde `400` y no cambia nada. El `field` dice qué corregir:
+
+| `field` | `message` | Cuándo ocurre |
+|---|---|---|
+| `body` | `Send a JSON object with callRejectAuto, callRejectMessage or both.` | El cuerpo no es un objeto JSON o no tiene ninguno de los dos campos |
+| `callRejectAuto` | `callRejectAuto must be true or false.` | `callRejectAuto` no es booleano |
+| `callRejectMessage` | `callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message.` | `callRejectMessage` no es texto ni `null`, o supera 512 unidades UTF-16 |
+
+Ejemplo:
+
+```json
+{
+  "error": "invalid_request",
+  "field": "callRejectMessage",
+  "message": "callRejectMessage must be a text with at most 512 UTF-16 code units, or null to remove the message."
+}
+```
+
+## Fallo al aplicar y plazo agotado
+
+- **`502` `call_settings_not_applied`:** el WhatsApp del canal no aceptó la configuración y nada cambió. Inténtalo de nuevo.
+- **`504` `outcome_unknown`:** el cambio tardó más de 50 segundos y puede haberse aplicado. Confirma con [Consultar configuración de llamadas](/es/channels/get-call-settings) antes de repetir.
+
+Los demás errores (`401`, `403`, `404`, `413`, `422` y `502` `integration_unavailable`) están en [Errores](/es/channels/call-settings#errores).
