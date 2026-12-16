@@ -1,0 +1,32 @@
+---
+title: "List join requests"
+description: "A group's pending join requests"
+openapi: "/en/groups/openapi.json GET /v1/channels/{channelId}/groups/{groupId}/join-requests"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="en" />
+
+## Overview
+
+A group's pending join requests: who asked to join and is still waiting for an admin's approval. The query does not change the group or the requests.
+
+Permission for a restricted-access Secret Key: `channels:read`. Without it, the response is `403` `credential_scope_denied`. OAuth apps and MCP do not call this route and get `403` `insufficient_scope`.
+
+Each request always carries the four keys, with `null` for what the channel does not provide:
+
+- `id`: phone of the person who asked to join, or the LID when the channel does not provide the phone. For Brazilian numbers, the phone can come in the WhatsApp format, without the ninth digit (12 digits instead of 13), and that is the value the approve and reject routes of the Z-API compatibility expect.
+- `lid`: LID of the person who asked to join.
+- `requestMethod`: how the request was made, with the value WhatsApp provides, such as `invite_link` or `non_admin_add`.
+- `requestedAt`: when the request was made, in ISO-8601 UTC.
+
+The route does not paginate: `nextCursor` is always `null`, and `pageSize` and `cursor` are ignored. A group with no pending requests responds `{"content":[],"nextCursor":null}`.
+
+<Note>
+  WhatsApp Web only: the `LIST_JOIN_REQUESTS` [capability](/en/groups/capabilities) shows up on that channel, and on the others the route responds `422` `operation not supported for this instance`. Approving and rejecting requests do not exist in this API yet. In the Z-API compatibility, [List pending participants](/en/z-api/groups/group-pending-participants) returns the `phone` that [Approve participants](/en/z-api/groups/approve-participant) and [Reject participants](/en/z-api/groups/reject-participant) take.
+</Note>
+
+<Note>
+  When the channel refuses the query, the response is `400` `{"error":"provider_error","message":"<channel text>"}`, such as `You need to be a group admin to list pending participants` (the number is not an admin) or `Group not found, or instance is not a participant or not a group admin`. When WhatsApp limits the queries, the response is `429`, with the `Retry-After` header. A join request list too large for the channel to return at once responds `502` `provider_response_too_large`. An id out of format responds `400` `invalid_request` with `field` `groupId`. The other errors are in [Channel errors](/en/groups/introduction#channel-errors).
+</Note>

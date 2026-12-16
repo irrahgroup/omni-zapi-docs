@@ -1,0 +1,54 @@
+---
+title: "Listar participantes pendientes"
+description: "Lista las solicitudes de entrada pendientes del grupo"
+sidebarTitle: "Listar participantes pendientes"
+keywords: ["group-pending-participants", "pending-participants"]
+openapi: "/es/z-api/openapi.json GET /group-pending-participants/{phone}"
+---
+
+import { ZapiResponseText } from '/snippets/notes.mdx';
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+
+<ZapiChannels route="group-pending-participants" lang="es" />
+
+## Conceptos
+
+Método que lista las solicitudes de entrada pendientes del grupo, de quien pidió entrar y todavía espera la aprobación de un admin. La consulta no cambia el grupo ni las solicitudes.
+
+El `phone` de cada solicitud es el valor que envías en `phones` en [Aprobar participantes](/es/z-api/groups/approve-participant) y en [Rechazar participantes](/es/z-api/groups/reject-participant).
+
+Permiso de la Secret Key con acceso restringido: `channels:read`. Sin él, la API responde `403` con `credential.scope.denied`. Consulta [Autenticación](/es/authentication#permisos).
+
+## Respuesta
+
+La respuesta es una lista con un elemento por solicitud, reenviada tal como la devuelve Z-API. Un grupo sin solicitudes pendientes responde `[]`.
+
+| Atributo | Tipo | Descripción |
+|---|---|---|
+| `phone` | string | Teléfono de quien pidió entrar. Siempre presente. Cuando WhatsApp no informa el teléfono, viene igual al `lid`. En números de Brasil, puede venir en el formato de WhatsApp, sin el noveno dígito (12 dígitos en vez de 13), y ese es el valor que esperan las rutas de aprobar y rechazar. |
+| `lid` | string | LID de quien pidió entrar. Solo viene cuando se informa. |
+| `requestMethod` | string | Cómo se hizo la solicitud, con el valor que informa WhatsApp, como `invite_link` o `non_admin_add`. Solo viene cuando se informa. |
+| `requestedAt` | integer | Cuándo se hizo la solicitud, en milisegundos. Solo viene cuando se informa. |
+
+<Warning>
+  Esta ruta funciona solo en canales **WhatsApp Web**. En los demás canales, incluso en WhatsApp Oficial, responde `422` con `group route is not available for <TIPO> channels; available only on Z-API (WhatsApp Web) instances`.
+</Warning>
+
+## Errores de Z-API
+
+Cuando Z-API rechaza la consulta, la respuesta es `400` con el texto de Z-API en `error`, sin cambios:
+
+| `error` | Cuándo |
+|---|---|
+| `You need to be a group admin to list pending participants` | El número está en el grupo, pero no es admin. |
+| `Group not found, or instance is not a participant or not a group admin` | El grupo no existe, o el número no participa en él o no es admin. |
+| `You need to be connected with whatsapp` | El canal no está conectado a WhatsApp. |
+| `WhatsApp rate limit reached, please try again later` | WhatsApp limitó las consultas. Puede venir con el header `Retry-After`: espera ese tiempo antes de repetir. |
+| `Phone is wrong` | El ID del grupo no es válido. |
+| `Unable to get group pending participants` | Z-API no pudo consultar las solicitudes. |
+
+Los demás errores, como un ID de grupo fuera de formato (`400` `invalid path parameter`) y un canal sin suscripción activa, están en [Errores comunes](/es/z-api/groups/introduction#errores-comunes).
+
+<Note>
+  <ZapiResponseText lang="es" />
+</Note>

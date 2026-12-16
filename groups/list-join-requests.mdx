@@ -1,0 +1,32 @@
+---
+title: "Listar pedidos de entrada"
+description: "Pedidos de entrada pendentes de um grupo"
+openapi: "/pt/groups/openapi.json GET /v1/channels/{channelId}/groups/{groupId}/join-requests"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="pt" />
+
+## Conceituação
+
+Pedidos de entrada pendentes de um grupo: quem pediu para entrar e ainda aguarda a aprovação de um admin. A consulta não altera o grupo nem os pedidos.
+
+Permissão da Secret Key com acesso restrito: `channels:read`. Sem ela, a resposta é `403` `credential_scope_denied`. Apps OAuth e o MCP não chamam esta rota e recebem `403` `insufficient_scope`.
+
+Cada pedido traz sempre as quatro chaves, com `null` no que o canal não informa:
+
+- `id`: telefone de quem pediu para entrar, ou o LID quando o canal não informa o telefone. Em números do Brasil, o telefone pode vir no formato do WhatsApp, sem o nono dígito (12 dígitos em vez de 13), e é esse valor que as rotas de aprovar e rejeitar da compatibilidade Z-API esperam.
+- `lid`: LID de quem pediu para entrar.
+- `requestMethod`: como o pedido foi feito, com o valor que o WhatsApp informa, como `invite_link` ou `non_admin_add`.
+- `requestedAt`: quando o pedido foi feito, em ISO-8601 UTC.
+
+A rota não pagina: `nextCursor` vem sempre `null`, e `pageSize` e `cursor` são ignorados. Um grupo sem pedidos pendentes responde `{"content":[],"nextCursor":null}`.
+
+<Note>
+  Só no WhatsApp Web: a [capacidade](/groups/capabilities) `LIST_JOIN_REQUESTS` aparece nesse canal, e nos demais a rota responde `422` `operation not supported for this instance`. Aprovar e recusar pedidos ainda não existem nesta API. Na compatibilidade Z-API, [Listar participantes pendentes](/z-api/groups/group-pending-participants) devolve o `phone` que [Aprovar participantes](/z-api/groups/approve-participant) e [Rejeitar participantes](/z-api/groups/reject-participant) recebem.
+</Note>
+
+<Note>
+  Quando o canal recusa a consulta, a resposta é `400` `{"error":"provider_error","message":"<texto do canal>"}`, como `You need to be a group admin to list pending participants` (o número não é admin) ou `Group not found, or instance is not a participant or not a group admin`. Quando o WhatsApp limita as consultas, a resposta é `429`, com o header `Retry-After`. Uma lista de pedidos grande demais para o canal devolver de uma vez responde `502` `provider_response_too_large`. Um id fora do formato responde `400` `invalid_request` com `field` `groupId`. Os demais erros estão em [Erros do canal](/groups/introduction#erros-do-canal).
+</Note>
