@@ -154,7 +154,7 @@ Una [app conectada](/es/security/mcp) llama a la API Omni con un token OAuth en 
 Trata el error por `error`.
 
 - **`401`:** cuando el host de la API está configurado como recurso protegido, el encabezado trae también `resource_metadata="<url>"`, la dirección de los metadatos del recurso.
-- **`403`:** el `scope` del encabezado es el alcance que falta. [Crear canal](/es/channels/create-channel) (`POST /v1/channels`) no acepta token OAuth: responde `403` con `scope="channels:write"`. Crea el canal con la Secret Key.
+- **`403`:** el `scope` del encabezado es el alcance que falta. [Crear canal](/es/channels/create-channel) (`POST /v1/channels`) no acepta token OAuth: responde `403` con `scope="channels:write"`. Crea el canal con la Secret Key. El alcance se comprueba antes del estado de la conexión: un token revocado sin el alcance `messages:send` que llama a `POST /v1/channels/{id}/messages` recibe `403` con `insufficient_scope`, y no `401`.
 
 ### Límite diario de envío
 
@@ -175,6 +175,15 @@ La app revoca su propio token en `POST /oauth2/revoke`, con el cuerpo en `applic
 - **Token ya emitido:** el access token deja de valer en pocos segundos. Toda ruta de la API Omni comprueba el estado de la conexión, que queda en caché como máximo 5 segundos; después, la respuesta es `401` con `{"error": "invalid_token"}`. El alcance de la ruta se comprueba antes del estado de la conexión: sin él, el token revocado recibe `403` con `insufficient_scope`.
 - **`401`:** el `client_id` no existe, o es de una app confidencial y llegó sin el `client_secret`. El cuerpo es `{"error": "invalid_client"}`. La app pública también recibe `401` cuando envía los parámetros en la query string o cualquier credencial, como un encabezado `Authorization`.
 - **`429`:** más de 30 revocaciones por minuto desde la misma IP, sin autenticación Basic. El cuerpo es `{"error": "temporarily_unavailable"}`, y el `Retry-After` viene con `60`.
+
+Ejemplo de revocación por app pública:
+
+```bash
+curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "client_id=TU_CLIENT_ID" \
+  --data-urlencode "token=TU_TOKEN"
+```
 
 Quien autorizó la app también revoca el acceso en el panel, en **Administración →** [Apps conectadas](https://app.omni.z-api.io/app/connected-apps).
 
