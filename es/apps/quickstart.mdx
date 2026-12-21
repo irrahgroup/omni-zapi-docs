@@ -1,0 +1,214 @@
+---
+title: "Guía rápida"
+description: "Del registro de la app al primer mensaje enviado con el token OAuth de Omni Z-API"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+<Steps>
+  <Step title="Crea la app">
+    En [Mis apps](https://app.omni.z-api.io/app/developer-apps), crea la app y guarda el `client_id` y el `client_secret`. Consulta [Crear la app](/es/apps/introduction#crear-la-app).
+  </Step>
+  <Step title="Envía a la persona a autorizar">
+    Redirige el navegador a `https://auth.omni.z-api.io/oauth2/authorize`, con PKCE, `state` y `resource`.
+  </Step>
+  <Step title="Cambia el código por el token">
+    En tu servidor, llama a `POST https://auth.omni.z-api.io/oauth2/token`. La respuesta trae el canal que eligió la persona en `instance_ids`.
+  </Step>
+  <Step title="Envía el mensaje">
+    Llama a `POST https://api.omni.z-api.io/v1/channels/{channelId}/messages` con el token.
+  </Step>
+</Steps>
+
+| | Valor |
+|---|---|
+| Autorización | `https://auth.omni.z-api.io/oauth2/authorize` |
+| Token | `https://auth.omni.z-api.io/oauth2/token` |
+| API | `https://api.omni.z-api.io/v1` |
+| `resource` | `https://api.omni.z-api.io` |
+
+<Warning>
+  El envío del paso 4 depende de las **Reglas de apps** del workspace. Por defecto, solo dejan que las apps lean canales, plantillas y flows, y el token viene sin `messages:send`. Revisa el campo `scope` de la respuesta del token. Consulta [Scopes y rutas](/es/apps/reference#scopes-y-rutas).
+</Warning>
+
+## Servidor de ejemplo
+
+El ejemplo de abajo es un servidor completo: la página de conectar, la página de retorno, el cambio del código y la consulta del canal. Ajusta las variables de entorno y ejecútalo.
+
+<CodeGroup>
+
+```javascript Node.js (Express)
+// npm i express express-session  ·  Node 18+
+import crypto from 'node:crypto';
+import express from 'express';
+import session from 'express-session';
+
+const AUTH = 'https://auth.omni.z-api.io';
+const API = 'https://api.omni.z-api.io';
+const RESOURCE = 'https://api.omni.z-api.io';
+const { CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, SESSION_SECRET } = process.env;
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(session({
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
+}));
+
+const random = () => crypto.randomBytes(32).toString('base64url');
+
+app.get('/omni/conectar', (req, res) => {
+  const state = random();
+  const verifier = random();
+  req.session.omni = { state, verifier };
+  const url = new URL('/oauth2/authorize', AUTH);
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: 'channels:read messages:send',
+    state,
+    code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    resource: RESOURCE,
+  });
+  res.redirect(url.toString());
+});
+
+app.get('/omni/retorno', async (req, res) => {
+  const saved = req.session.omni;
+  delete req.session.omni;
+  if (!saved || req.query.state !== saved.state) return res.status(400).send('state no válido');
+  if (req.query.error) return res.status(400).send(`autorización no completada: ${req.query.error_description || req.query.error}`);
+  if (req.query.iss !== AUTH) return res.status(400).send('emisor inesperado');
+
+  const basic = Buffer.from(`${encodeURIComponent(CLIENT_ID)}:${encodeURIComponent(CLIENT_SECRET)}`).toString('base64');
+  const r = await fetch(`${AUTH}/oauth2/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: String(req.query.code),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: saved.verifier,
+    }),
+  });
+  const token = await r.json();
+  if (!r.ok) return res.status(502).send(`el cambio falló: ${token.error}`);
+  await saveTokens(token); // tu función: guarda el refresh_token cifrado, en el servidor
+
+  const channelId = token.instance_ids[0];
+  const channel = await (await fetch(`${API}/v1/channels/${channelId}`, {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+  })).json();
+  res.json({ escopos: token.scope, canal: channel });
+});
+
+app.listen(3000);
+```
+
+```python Python (Flask)
+# pip install flask requests
+import base64, hashlib, os, secrets
+from urllib.parse import urlencode
+
+import requests
+from flask import Flask, abort, jsonify, redirect, request, session
+
+AUTH = "https://auth.omni.z-api.io"
+API = "https://api.omni.z-api.io"
+RESOURCE = "https://api.omni.z-api.io"
+CLIENT_ID = os.environ["CLIENT_ID"]
+CLIENT_SECRET = os.environ["CLIENT_SECRET"]
+REDIRECT_URI = os.environ["REDIRECT_URI"]
+
+app = Flask(__name__)
+app.secret_key = os.environ["SESSION_SECRET"]
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+@app.get("/omni/conectar")
+def conectar():
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    session["omni"] = {"state": state, "verifier": verifier}
+    return redirect(f"{AUTH}/oauth2/authorize?" + urlencode({
+        "response_type": "code",
+        "client_id": CLIENT_ID,
+        "redirect_uri": REDIRECT_URI,
+        "scope": "channels:read messages:send",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "resource": RESOURCE,
+    }))
+
+
+@app.get("/omni/retorno")
+def retorno():
+    saved = session.pop("omni", None)
+    if not saved or not secrets.compare_digest(request.args.get("state", ""), saved["state"]):
+        abort(400)
+    if request.args.get("iss") != AUTH or "error" in request.args:
+        abort(400)
+    r = requests.post(f"{AUTH}/oauth2/token", auth=(CLIENT_ID, CLIENT_SECRET), timeout=10, data={
+        "grant_type": "authorization_code",
+        "code": request.args["code"],
+        "redirect_uri": REDIRECT_URI,
+        "code_verifier": saved["verifier"],
+    })
+    if r.status_code != 200:
+        abort(502)
+    token = r.json()
+    save_tokens(token)  # tu función: guarda el refresh_token cifrado, en el servidor
+    channel_id = token["instance_ids"][0]
+    canal = requests.get(f"{API}/v1/channels/{channel_id}", timeout=10,
+                         headers={"Authorization": f"Bearer {token['access_token']}"}).json()
+    return jsonify(escopos=token["scope"], canal=canal)
+```
+
+</CodeGroup>
+
+## Enviar el mensaje
+
+Con el `access_token` y el canal de la conexión, envía el mensaje:
+
+<CodeGroup>
+
+```bash curl
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},
+       "content":{"type":"TEXT","body":{"message":"¡Hola! Tu pedido salió para entrega."}}}'
+```
+
+```javascript Node.js
+const r = await fetch(`https://api.omni.z-api.io/v1/channels/${channelId}/messages`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    recipient: { identifier: '5511999999999' },
+    content: { type: 'TEXT', body: { message: '¡Hola! Tu pedido salió para entrega.' } },
+  }),
+});
+if (r.status === 401) { /* renueva el token y repite una vez */ }
+const { messageId } = await r.json();
+```
+
+```python Python
+r = requests.post(
+    f"https://api.omni.z-api.io/v1/channels/{channel_id}/messages",
+    headers={"Authorization": f"Bearer {access_token}"},
+    json={"recipient": {"identifier": "5511999999999"},
+          "content": {"type": "TEXT", "body": {"message": "¡Hola! Tu pedido salió para entrega."}}},
+    timeout=10,
+)
+message_id = r.json()["messageId"]
+```
+
+</CodeGroup>
+
+El cuerpo del envío es el mismo de la [API de mensajes](/es/messages/introduction). El token vence en 10 minutos: consulta [Renovar el token](/es/apps/authorization#renovar-el-token).

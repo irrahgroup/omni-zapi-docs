@@ -1,0 +1,82 @@
+---
+title: "Apps OAuth"
+description: "Integra tu sistema con Omni Z-API mediante una app OAuth: tipos de integración, registro en Mis apps y versiones de la app"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Con una app OAuth, el cliente autoriza tu sistema en {projectName}, elige el workspace y el canal y aprueba los permisos. Tu sistema recibe un token con esos permisos y pasa a leer el canal, enviar mensajes y recibir eventos en nombre del cliente, sin ver su contraseña ni su Secret Key.
+
+- **OAuth 2.0 con PKCE:** flujo de código de autorización, con `S256` obligatorio.
+- **Token de 10 minutos:** JWT ES256, con renovación rotativa.
+- **Un canal por conexión:** el cliente elige el canal en la propia pantalla de autorización.
+- **Scopes por ruta:** el cliente ve y aprueba cada permiso.
+- **Eventos firmados:** una URL de eventos en la app recibe los eventos de todos los clientes, con firma HMAC-SHA256.
+
+## Qué tipo de integración usar
+
+| Tipo | Para qué | Quién autoriza | Alcanza |
+|---|---|---|---|
+| **App publicada** | Tu producto ofrecido a cualquier cliente de {projectName}, por ejemplo un CRM | Cada cliente, en la pantalla de autorización de {projectName} | Cada workspace que autorizó, en el canal elegido |
+| **App en prueba** | La app antes de la publicación, o una integración solo de tu workspace | Alguien de tu workspace | Solo tu workspace |
+| **Secret Key** | Uso directo de la API por el propio cliente (no es una app) | El Propietario o un Administrador crea la clave | El workspace de la clave, con sus permisos |
+
+Toda app nace **en prueba**. Solo sale de tu workspace después de la [revisión del equipo](/es/apps/publish), publicada en la Tienda de apps o solo por enlace. La Secret Key está en [Autenticación](/es/authentication).
+
+<Note>
+  Para que un asistente de IA (Claude, ChatGPT, Cursor y otros) use el workspace, usa el [servidor MCP](/es/security/mcp), y no una app. El token de la app no vale en el MCP, y el token del MCP no vale en la API.
+</Note>
+
+## Crear la app
+
+Para crear apps, el workspace necesita participar en el programa de desarrolladores. Pide la habilitación al soporte. Sin ella, la creación responde `403` con `{"error": "developer_program_required"}`.
+
+<Steps>
+  <Step title="Abre Mis apps">
+    En el panel, abre [Mis apps](https://app.omni.z-api.io/app/developer-apps) y haz clic en **Crear app**. Solo quien gestiona las apps del workspace crea y modifica apps.
+  </Step>
+  <Step title="Completa el registro">
+    Indica el nombre, las direcciones de retorno, los scopes y el tipo de la app (consulta la tabla de abajo). La app con secreto pide el código de verificación en dos pasos.
+  </Step>
+  <Step title="Guarda las credenciales">
+    Anota el `client_id` y el `client_secret`. El secreto aparece una sola vez.
+  </Step>
+</Steps>
+
+| Campo | Regla |
+|---|---|
+| Nombre | Hasta 60 caracteres. Aparece en la pantalla de autorización |
+| Direcciones de retorno | `https`, comparación exacta, sin fragmento. No se aceptan direcciones locales (`localhost`, `127.0.0.1`) ni esquemas propios: para probar en tu máquina, usa un túnel `https` |
+| Scopes | Los que la app puede pedir, de la [lista de scopes](/es/apps/reference#scopes-y-rutas) |
+| Tipo | **Confidencial:** tiene servidor y guarda el secreto; se autentica con HTTP Basic. **Pública:** corre en el navegador, sin secreto; usa solo PKCE y envía el `client_id` |
+
+Cada workspace tiene hasta 20 apps, de las cuales hasta 5 publicadas.
+
+### Cambiar el secreto
+
+En **Mis apps**, cambia el secreto de la app con el código de verificación en dos pasos. Elige entre mantener el secreto anterior válido 24 horas más, para actualizar tus servidores sin tumbar la integración, o cortarlo en el momento, en caso de filtración.
+
+## Versiones de la app
+
+Todo cambio de la app (nombre, direcciones de retorno, scopes, datos del editor y eventos) va a un **borrador**. El borrador solo sale al aire cuando haces clic en **Liberar versión**, con el código de verificación en dos pasos. Cada liberación se convierte en una versión en el historial de la app.
+
+- Un scope nuevo solo llega a una conexión cuando el cliente autoriza de nuevo.
+- Un scope eliminado sale de las conexiones en la liberación.
+- En la app publicada, algunos cambios pasan por una nueva revisión antes de salir al aire. Consulta [Qué reabre la revisión](/es/apps/publish#qué-reabre-la-revisión).
+
+## Próximos pasos
+
+<CardGroup cols={2}>
+  <Card title="Guía rápida" icon="rocket" href="/es/apps/quickstart">
+    De la autorización a la primera llamada, con ejemplos en Node.js, Python y curl.
+  </Card>
+  <Card title="Autorización y token" icon="key" href="/es/apps/authorization">
+    PKCE, `resource`, `state`, `iss`, renovación y revocación.
+  </Card>
+  <Card title="Eventos de la app" icon="bell" href="/es/apps/events">
+    Una URL de eventos para todos los clientes que conectaron la app.
+  </Card>
+  <Card title="Publicar la app" icon="store" href="/es/apps/publish">
+    Lo que la app necesita para la revisión y cómo llega a la Tienda de apps.
+  </Card>
+</CardGroup>

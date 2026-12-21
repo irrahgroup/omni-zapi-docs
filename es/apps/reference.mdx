@@ -1,0 +1,134 @@
+---
+title: "Referencia"
+description: "Endpoints OAuth, scopes y rutas, errores, límites y seguridad de las apps OAuth de Omni Z-API"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+## Endpoints OAuth
+
+El servidor de autorización es `https://auth.omni.z-api.io`.
+
+| Método | Ruta | Uso | Autenticación de la app |
+|---|---|---|---|
+| `GET` | `/oauth2/authorize` | Inicio de la autorización, en el navegador | — |
+| `POST` | `/oauth2/token` | Cambiar el código y renovar | HTTP Basic, o `client_id` en el cuerpo (app pública) |
+| `POST` | `/oauth2/revoke` | Revocar el token | HTTP Basic, o `client_id` en el cuerpo (app pública) |
+| `POST` | `/oauth2/setup` | Avisar [configuración pendiente](/es/apps/setup-status) o completada | HTTP Basic |
+| `GET` | `/oauth2/jwks` | Claves públicas del token | — |
+| `GET` | `/.well-known/oauth-authorization-server` | Metadatos del servidor (RFC 8414) | — |
+
+La API es `https://api.omni.z-api.io`, y los metadatos del recurso están en `https://api.omni.z-api.io/.well-known/oauth-protected-resource`.
+
+{projectName} no tiene introspección, PAR, autorización de dispositivo ni OpenID Connect: `/oauth2/introspect`, `/oauth2/par` y `/oauth2/device_authorization` responden `404`. El token es un JWT firmado: verifica la firma con las claves de `/oauth2/jwks` y lee las claims. Quien garantiza que un token revocado o con scope reducido deje de funcionar es la API, en hasta 5 segundos, en toda ruta.
+
+## Scopes y rutas
+
+La app solo recibe lo que pidió y el cliente aprobó. Las rutas son de `https://api.omni.z-api.io/v1`.
+
+| Scope | Rutas | Quien autoriza necesita tener |
+|---|---|---|
+| `channels:read` | `GET /channels`, `GET /channels/{id}`, status y dispositivo de WhatsApp Web, capacidades de grupos, contactos y mensajes, `GET /channels/{id}/call-settings` y la lectura de los webhooks del canal | Permiso de ver canales |
+| `channels:write` | `PATCH /channels/{id}/call-settings` | Permiso de gestionar el workspace y el código de verificación en dos pasos |
+| `messages:send` | `POST /channels/{id}/messages`, las rutas `send-*` y `POST /channels/{id}/messages/{messageId}/choice` | Permiso de gestionar el workspace |
+| `messages:write` | Editar mensaje: `PUT /channels/{id}/messages/{messageId}`, o el envío con `content.body.editMessageId` | Permiso de gestionar el workspace |
+| `messages:delete` | `DELETE /channels/{id}/messages/{messageId}` | Permiso de gestionar el workspace y el código de verificación en dos pasos |
+| `message_forwards:write` | `POST /channels/{id}/messages/{messageId}/forward` | Permiso de gestionar el workspace |
+| `message_pins:write` | `POST` y `DELETE /channels/{id}/messages/{messageId}/pin` | Permiso de gestionar el workspace |
+| `templates:read` | Listar y consultar plantillas; `GET /whatsapp/businesses` | Permiso de ver plantillas |
+| `templates:write` | Sincronizar, crear y editar plantillas y enviar multimedia de plantilla | Permiso de gestionar el workspace y el código de verificación en dos pasos |
+| `flows:read` | Listar y consultar flows; `GET /whatsapp/businesses` | Permiso de ver plantillas |
+| `flows:write` | Sincronizar, crear y editar flows | Permiso de gestionar el workspace y el código de verificación en dos pasos |
+| `messages:read` | No habilita ninguna ruta: habilita los [eventos de mensaje](/es/apps/events) del canal de la conexión | Permiso de gestionar el workspace y el código de verificación en dos pasos |
+
+Por defecto, las **Reglas de apps** del workspace solo habilitan `channels:read`, `templates:read` y `flows:read`. Los otros scopes solo valen después de que un administrador sube ese techo, en **Apps** → **Reglas de apps**.
+
+### Fuera del alcance de las apps
+
+Estas rutas responden `403` al token de app, con cualquier scope. Usa la Secret Key del propio cliente:
+
+- crear, conectar, activar, desconectar, desactivar, cancelar y eliminar canales, y generar el código QR;
+- guardar webhooks del canal, el global y el predeterminado de la cuenta; la central de entregas y la salud de los webhooks;
+- grupos y contactos, salvo las capacidades; las operaciones de WhatsApp Web, salvo las capacidades;
+- suscripción y cobro.
+
+Validar una plantilla o un flow, eliminar una plantilla y publicar, discontinuar o eliminar un flow son exclusivos del [MCP](/es/security/mcp).
+
+## Errores
+
+Los rechazos de la API al token siguen el estándar OAuth: el cuerpo trae `error`, y el encabezado `WWW-Authenticate` repite el motivo.
+
+| Status | Cuerpo | Cuándo | Qué hacer |
+|---|---|---|---|
+| `401` | `{"error": "invalid_token"}` | Token vencido, revocado o no válido | Renuévalo; si falla, pide una nueva autorización |
+| `403` | `{"error": "insufficient_scope"}` | La ruta exige un scope que el token no tiene, o no está abierta a apps | Lee el `scope` del `WWW-Authenticate` y pide una nueva autorización con él |
+| `403` | `{"error": "forbidden"}` | Workspace inactivo o bloqueado, o ruta del workspace entero en una conexión por canal | Avisa al cliente |
+| `403` | `{"error": "ip_not_allowed"}` | El workspace [limita las IP](/es/security/ip-restriction) y la tuya no está en la lista | Pide al cliente que habilite la IP de tu servidor |
+| `404` | `{"error": "Resource not found"}` | Recurso de otro workspace, de otro canal o inexistente | Verifica el id y el canal de la conexión |
+| `409` | `idempotency_in_progress` | Pedido con la misma `Idempotency-Key` todavía en curso | Espera el `Retry-After: 1` |
+| `422` | `idempotency_key_reused` | Misma `Idempotency-Key` con cuerpo distinto | Usa una clave nueva |
+| `400` | `idempotency_key_invalid` | `Idempotency-Key` en formato no válido | Corrige la clave |
+| `429` | `{"error": "send_limit_exceeded"}` | Límite diario de envío de la conexión | Espera el `Retry-After` |
+| `503` | `{"error": "temporarily_unavailable"}` | Indisponibilidad momentánea | Intenta de nuevo después del `Retry-After` |
+
+```http Ejemplo: 403 por scope
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_scope", scope="messages:send"
+
+{ "error": "insufficient_scope" }
+```
+
+En el servidor de autorización:
+
+| Error | Cuándo | Qué hacer |
+|---|---|---|
+| `invalid_target` | Autorización sin `resource`, con más de uno, o con otro valor | Envía `resource=https://api.omni.z-api.io` |
+| `invalid_grant` | Código vencido o ya usado | Reinicia la autorización |
+| `invalid_grant` con `grant_revoked` o `grant_unavailable` | Renovación rechazada: conexión revocada (incluso por reuso del refresh) o no disponible | Pide una nueva autorización |
+| `invalid_client` | `client_id` o secreto incorrecto | Verifica las credenciales y el HTTP Basic |
+| `access_denied` con `approval_pending` | La conexión espera la aprobación de un administrador | Espera; la persona conecta de nuevo cuando se apruebe |
+| `temporarily_unavailable` | Límite por minuto alcanzado o indisponibilidad momentánea | Espera el `Retry-After` |
+
+## Límites
+
+Las ventanas son de 1 minuto. Por encima del límite, la respuesta es `429` con `Retry-After`. Espera ese tiempo antes de intentar de nuevo.
+
+| Qué | Límite |
+|---|---|
+| Renovaciones por conexión | 30 por minuto |
+| Cambios de token por app | 3.000 por minuto |
+| Cambios de token de app pública, por IP | 30 por minuto |
+| Autorizaciones por IP | 30 por minuto |
+| Revocaciones por app | 60 por minuto |
+| Revocaciones de app pública, por IP | 30 por minuto |
+| Avisos de configuración pendiente por app | 60 por minuto |
+| Canales por conexión | 1 |
+
+```http 429 en el servidor de autorización
+HTTP/1.1 429 Too Many Requests
+Retry-After: 60
+Cache-Control: no-store
+
+{ "error": "temporarily_unavailable" }
+```
+
+### Límite diario de envío
+
+Cada conexión tiene un límite diario de envío, definido en las Reglas de apps del workspace: 1.000 por defecto, de 1 a 100.000 por día UTC.
+
+- Cuentan el envío, el reenvío y la respuesta a una opción, incluido el envío que falla después.
+- Por encima del límite, la respuesta es `429` con `{"error": "send_limit_exceeded"}` y `Retry-After` hasta las 00:00 UTC.
+- La API `/v1` no tiene límite por minuto para el token de app.
+
+## Seguridad
+
+- Guarda el secreto de la app y los refresh tokens solo en el servidor, cifrados. Nunca en el navegador, en la app móvil ni en el repositorio.
+- Genera `state` y `code_verifier` nuevos en cada autorización.
+- Verifica el `iss` en el retorno y la firma de los eventos con comparación en tiempo constante.
+- Pide el mínimo de scopes. Pedir de más traba la revisión y asusta al cliente.
+- **Cambio planificado del secreto:** mantén el anterior por 24 horas y actualiza tus servidores en ese plazo.
+- **Sospecha de filtración:** cambia el secreto sin mantener el anterior y usa [Revocar todas las conexiones](/es/apps/publish#revocar-todas-las-conexiones).
+
+## Versiones de la API
+
+La API está versionada en la ruta (`/v1`). Los cambios que rompen la integración salen en una versión nueva. Pueden aparecer campos nuevos en cualquier momento: ignora los que no conoces. Cada cambio entra en el [changelog](/es/changelog), con la fecha de producción, el antes, el después y qué hacer.

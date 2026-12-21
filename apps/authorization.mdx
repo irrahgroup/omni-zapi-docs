@@ -1,0 +1,174 @@
+---
+title: "Autorização e token"
+description: "Fluxo de código de autorização com PKCE no Omni Z-API: resource, state, iss, token, renovação rotativa e revogação"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+O app usa o fluxo de **código de autorização com PKCE** (RFC 6749 e RFC 7636). O servidor de autorização é `https://auth.omni.z-api.io`, e os metadados estão em `https://auth.omni.z-api.io/.well-known/oauth-authorization-server` (RFC 8414).
+
+## Pedir a autorização
+
+Redirecione o navegador para `/oauth2/authorize`. A pessoa entra no {projectName}, escolhe o workspace, [escolhe o canal](/apps/channel-choice), confere as permissões e autoriza.
+
+```text GET /oauth2/authorize
+https://auth.omni.z-api.io/oauth2/authorize
+  ?response_type=code
+  &client_id=app_crm_exemplo
+  &redirect_uri=https%3A%2F%2Fcrm.exemplo.com.br%2Foauth%2Fomni%2Fretorno
+  &scope=channels%3Aread%20messages%3Asend
+  &state=Zx81kq0vYw2b9Ls4
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256
+  &resource=https%3A%2F%2Fapi.omni.z-api.io
+```
+
+- `code_challenge_method=S256` é obrigatório. Não há `plain`.
+- `resource` é obrigatório e único: `https://api.omni.z-api.io`. Sem ele, ou com outro valor, a resposta é `invalid_target`.
+- `state` é novo a cada pedido e conferido no retorno.
+- `redirect_uri` é igual, caractere por caractere, a um endereço de retorno do app.
+- `scope` é a lista, separada por espaço, dos escopos que o app pede, entre os cadastrados no app.
+
+### O retorno
+
+```text Retorno ao redirect_uri
+https://crm.exemplo.com.br/oauth/omni/retorno
+  ?code=Sp1Xw9...
+  &state=Zx81kq0vYw2b9Ls4
+  &iss=https%3A%2F%2Fauth.omni.z-api.io
+```
+
+- Confira o `state` e confira que o `iss` é `https://auth.omni.z-api.io`.
+- O `code` vale 5 minutos e serve uma vez.
+- Se a pessoa negar, o retorno traz `error=access_denied` e o mesmo `state`.
+
+### Conexão aguardando aprovação
+
+O retorno pode chegar com `error=access_denied`, `error_description=approval_pending`, o `state` e o `iss`. Isso acontece quando as **Regras de apps** do workspace exigem aprovação para novas conexões, ou quando quem conecta não tem a permissão **Gerenciar apps conectados** no workspace e usa **Pedir acesso**. O pedido vai para quem gerencia os apps do workspace e vence em 7 dias.
+
+Mostre à pessoa que a conexão aguarda aprovação. Ela recebe um e-mail quando o pedido for decidido e, aprovado, conecta de novo pelo seu app.
+
+### Menos escopos do que o pedido
+
+O cliente pode conceder menos escopos do que o app pediu, pelas permissões de quem autoriza ou pelo teto das Regras de apps do workspace. Use sempre o campo `scope` da resposta do token.
+
+## Trocar o código pelo token
+
+No servidor, chame `POST /oauth2/token` com o corpo em `application/x-www-form-urlencoded`.
+
+- **App confidencial:** envie o `client_id` e o `client_secret` em HTTP Basic.
+- **App público** (sem segredo): envie o `client_id` no corpo, sem o cabeçalho `Authorization`. O PKCE protege a troca.
+
+<CodeGroup>
+
+```bash curl
+curl -X POST https://auth.omni.z-api.io/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=authorization_code \
+  -d code="$CODE" \
+  -d redirect_uri=https://crm.exemplo.com.br/oauth/omni/retorno \
+  -d code_verifier="$CODE_VERIFIER"
+```
+
+```http Resposta
+HTTP/1.1 200 OK
+Cache-Control: no-store
+
+{
+  "access_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9...",
+  "token_type": "Bearer",
+  "expires_in": 600,
+  "scope": "channels:read messages:send",
+  "refresh_token": "Q2x1cC1yZWZyZXNoLWV4ZW1wbG8...",
+  "grant_id": "01A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6",
+  "workspace_id": "01A1F06CE3297E63B095FFA7820F2A8C",
+  "instance_ids": ["01A1F06D2E9D733C9EF279ED2191F0BB"]
+}
+```
+
+</CodeGroup>
+
+| Campo | O que é |
+|---|---|
+| `access_token` | JWT ES256 com `typ` `at+jwt`, válido por 600 segundos |
+| `scope` | Os escopos concedidos. Pode ser menos do que o pedido |
+| `refresh_token` | Rotativo. Guarde no servidor, cifrado |
+| `grant_id` | O id da conexão |
+| `workspace_id` | O workspace que autorizou |
+| `instance_ids` | O canal escolhido na autorização. Guarde `instance_ids[0]` como o canal da conexão |
+
+### O access token
+
+O access token é um JWT assinado. As chaves públicas estão em `https://auth.omni.z-api.io/oauth2/jwks`. As claims úteis:
+
+| Claim | O que é |
+|---|---|
+| `sub` | O id da pessoa que autorizou |
+| `aud` | `https://api.omni.z-api.io` |
+| `ws` | Lista com o workspace autorizado |
+| `tenant_owner` | O dono do workspace |
+| `client_id` | O `client_id` do app |
+| `grant_id` | O id da conexão |
+| `scope` | Os escopos concedidos |
+| `instance_ids` | O canal da conexão |
+
+## Chamar a API
+
+Envie `Authorization: Bearer <access_token>` em `https://api.omni.z-api.io/v1`.
+
+- Cada rota exige um escopo. Veja [Escopos e rotas](/apps/reference#escopos-e-rotas).
+- O token só alcança o workspace e o canal da conexão: recurso de outro workspace ou de outro canal responde `404`.
+- O cabeçalho `X-Workspace` é opcional.
+- Rotas de escrita aceitam `Idempotency-Key` (opcional): repetir o pedido com a mesma chave devolve a resposta guardada.
+- Trate o erro pelo `error`, `code` e `subCode`. O texto de `message` pode mudar sem aviso.
+
+As recusas do token seguem o padrão OAuth. Veja [Erros](/apps/reference#erros).
+
+<Note>
+  **Token recusado antes de vencer.** Um `401` com `error="invalid_token"` para um access token ainda dentro da validade quer dizer que a conexão não vale mais: foi revogada, ou o app foi suspenso. Não repita o mesmo token. Renove pelo `refresh_token`; se a renovação também falhar, peça nova autorização.
+</Note>
+
+## Renovar o token
+
+Renove pouco antes de `expires_in` ou ao receber `401`:
+
+```bash
+curl -X POST https://auth.omni.z-api.io/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=refresh_token \
+  -d refresh_token="$REFRESH_TOKEN"
+```
+
+- Cada renovação devolve um `refresh_token` novo e invalida o anterior. Guarde sempre o novo.
+- **Reusar um refresh já trocado revoga a conexão inteira.** A exceção é o mesmo pedido repetido do mesmo IP em até 30 segundos, que devolve o mesmo par novo. O app recebe o evento `APP_CONNECTION_REVOKED` com `reason` `TOKEN_REUSE`.
+- Se duas partes do seu sistema renovam ao mesmo tempo, serialize a renovação por conexão.
+- O refresh vence depois de 30 dias sem uso.
+- Quando a renovação é recusada pelo estado da conexão, a resposta é `400` com `error` `invalid_grant` e `error_description` `grant_revoked` ou `grant_unavailable`. Peça nova autorização.
+
+## Revogar
+
+Quando o cliente desconectar a integração no seu sistema, revogue o token em `POST /oauth2/revoke` (RFC 7009), com o access token ou o refresh token no parâmetro `token`.
+
+<CodeGroup>
+
+```bash App confidencial
+curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d token="$REFRESH_TOKEN"
+```
+
+```bash App público
+curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "client_id=SEU_CLIENT_ID" \
+  --data-urlencode "token=SEU_TOKEN"
+```
+
+</CodeGroup>
+
+- A resposta é `200`, inclusive para token já revogado, inexistente ou de outro app. Nesses casos, nada muda.
+- Revogar um token revoga a conexão inteira.
+- A revogação vale em até 5 segundos em toda rota da API. O mesmo vale quando o cliente tira um escopo: a rota que dependia dele passa a responder `403`.
+- O app público manda os parâmetros no corpo, sem o cabeçalho `Authorization`.
+
+O cliente também pode desconectar o app no painel, em **Apps** → **Apps conectados**. Aí a renovação falha, e você pede nova autorização. Os detalhes de cada recusa estão em [Token OAuth de app conectado](/authentication#token-oauth-de-app-conectado).
