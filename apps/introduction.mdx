@@ -1,0 +1,82 @@
+---
+title: "Apps OAuth"
+description: "Integre o seu sistema ao Omni Z-API com um app OAuth: tipos de integração, cadastro em Meus apps e versões do app"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Com um app OAuth, o cliente autoriza o seu sistema no {projectName}, escolhe o workspace e o canal e aprova as permissões. O seu sistema recebe um token com essas permissões e passa a ler o canal, enviar mensagens e receber eventos em nome do cliente, sem ver a senha nem a Secret Key dele.
+
+- **OAuth 2.0 com PKCE:** fluxo de código de autorização, com `S256` obrigatório.
+- **Token de 10 minutos:** JWT ES256, com renovação rotativa.
+- **Um canal por conexão:** o cliente escolhe o canal na própria tela de autorização.
+- **Escopos por rota:** o cliente vê e aprova cada permissão.
+- **Eventos assinados:** uma URL de eventos no app recebe os eventos de todos os clientes, com assinatura HMAC-SHA256.
+
+## Qual tipo de integração usar
+
+| Tipo | Para quê | Quem autoriza | Alcança |
+|---|---|---|---|
+| **App publicado** | O seu produto oferecido a qualquer cliente do {projectName}, por exemplo um CRM | Cada cliente, na tela de autorização do {projectName} | Cada workspace que autorizou, no canal escolhido |
+| **App em teste** | O app antes da publicação, ou uma integração só do seu workspace | Alguém do seu workspace | Só o seu workspace |
+| **Secret Key** | Uso direto da API pelo próprio cliente (não é app) | O Proprietário ou um Administrador cria a chave | O workspace da chave, nas permissões dela |
+
+Todo app nasce **em teste**. Ele só sai do seu workspace depois da [revisão da equipe](/apps/publish), publicado na Loja de apps ou só por link. A Secret Key está em [Autenticação](/authentication).
+
+<Note>
+  Para um assistente de IA (Claude, ChatGPT, Cursor e outros) usar o workspace, use o [servidor MCP](/security/mcp), e não um app. O token do app não vale no MCP, e o token do MCP não vale na API.
+</Note>
+
+## Criar o app
+
+Para criar apps, o workspace precisa participar do programa de desenvolvedores. Peça a liberação ao suporte. Sem ela, a criação responde `403` com `{"error": "developer_program_required"}`.
+
+<Steps>
+  <Step title="Abra Meus apps">
+    No painel, abra [Meus apps](https://app.omni.z-api.io/app/developer-apps) e clique em **Criar app**. Só quem gerencia os apps do workspace cria e altera apps.
+  </Step>
+  <Step title="Preencha o cadastro">
+    Informe o nome, os endereços de retorno, os escopos e o tipo do app (veja a tabela abaixo). O app com segredo pede o código de verificação em duas etapas.
+  </Step>
+  <Step title="Guarde as credenciais">
+    Anote o `client_id` e o `client_secret`. O segredo aparece uma vez só.
+  </Step>
+</Steps>
+
+| Campo | Regra |
+|---|---|
+| Nome | Até 60 caracteres. Aparece na tela de autorização |
+| Endereços de retorno | `https`, comparação exata, sem fragmento. Endereço local (`localhost`, `127.0.0.1`) e esquema próprio não são aceitos: para testar na sua máquina, use um túnel `https` |
+| Escopos | Os que o app pode pedir, da [lista de escopos](/apps/reference#escopos-e-rotas) |
+| Tipo | **Confidencial:** tem servidor e guarda o segredo; autentica com HTTP Basic. **Público:** roda no navegador, sem segredo; usa só PKCE e manda o `client_id` |
+
+Cada workspace tem até 20 apps, dos quais até 5 publicados.
+
+### Trocar o segredo
+
+Em **Meus apps**, troque o segredo do app com o código de verificação em duas etapas. Escolha entre manter o segredo anterior válido por mais 24 horas, para atualizar os seus servidores sem derrubar a integração, ou cortá-lo na hora, em caso de vazamento.
+
+## Versões do app
+
+Toda alteração do app (nome, endereços de retorno, escopos, dados do editor e eventos) vai para um **rascunho**. O rascunho só vai ao ar quando você clica em **Liberar versão**, com o código de verificação em duas etapas. Cada liberação vira uma versão no histórico do app.
+
+- Escopo novo só chega a uma conexão quando o cliente autoriza de novo.
+- Escopo removido sai das conexões na liberação.
+- No app publicado, algumas mudanças passam por nova revisão antes de ir ao ar. Veja [O que reabre a revisão](/apps/publish#o-que-reabre-a-revisão).
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Guia rápido" icon="rocket" href="/apps/quickstart">
+    Da autorização à primeira chamada, com exemplos em Node.js, Python e curl.
+  </Card>
+  <Card title="Autorização e token" icon="key" href="/apps/authorization">
+    PKCE, `resource`, `state`, `iss`, renovação e revogação.
+  </Card>
+  <Card title="Eventos do app" icon="bell" href="/apps/events">
+    Uma URL de eventos para todos os clientes que conectaram o app.
+  </Card>
+  <Card title="Publicar o app" icon="store" href="/apps/publish">
+    O que o app precisa para a revisão e como ele chega à Loja de apps.
+  </Card>
+</CardGroup>
