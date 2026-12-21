@@ -266,6 +266,23 @@ Nas recusas `422`, o `code` é `BUSINESS_RULE_VIOLATION`.
   A Meta entrega a resposta sem o trecho citado quando a mensagem original foi apagada ou é antiga, normalmente com mais de 30 dias. A API não recusa a citação pela idade da mensagem.
 </Note>
 
+## Reenvio sem duplicar
+
+Quando a chamada de envio cai por tempo esgotado ou erro de rede, você não sabe se a mensagem saiu. Repetir a chamada pode enviar a mensagem duas vezes.
+
+- **Com token OAuth** (de [app conectado](/apps/introduction) ou de [conta de serviço](/apps/service-account)): mande o cabeçalho `Idempotency-Key`, com 8 a 128 caracteres entre letras, números, `.`, `_`, `:` e `-`. Repetir o mesmo pedido com a mesma chave, em até 24 horas, devolve a resposta guardada, com o cabeçalho `Idempotent-Replayed: true`, e a mensagem não sai de novo. A repetição não conta no teto diário de envio.
+- **Com a Secret Key:** o `Idempotency-Key` é ignorado, e cada chamada repetida é um envio novo. Não há proteção contra envio duplicado. Se o seu sistema precisa repetir envios automaticamente, use um token OAuth.
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $OAUTH_TOKEN" \
+  -H "Idempotency-Key: pedido-1024-confirmacao" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},"content":{"type":"TEXT","body":{"message":"Pedido confirmado"}}}'
+```
+
+A mesma chave com outro corpo responde `422` `idempotency_key_reused`, e a repetição enquanto o primeiro pedido ainda roda responde `409` `idempotency_in_progress`. Veja todos em [Erros dos apps](/apps/reference#erros) e em [Erros](/errors).
+
 ## Erros no envio
 
 Quando a API recusa o envio, a mensagem não é enviada. A resposta traz o status HTTP do motivo e o código do erro:
@@ -370,3 +387,5 @@ O Instagram, o Messenger e o Telegram também aceitam o envio e avisam a falha d
 <Note>
   Recusas feitas antes de a mensagem seguir para o envio, como Secret Key inválida ou assinatura inativa, vêm em outro formato, só com o campo `error`.
 </Note>
+
+Todos os códigos documentados, com o que fazer em cada um, estão em [Erros](/errors). Os limites estão em [Limites](/limits).

@@ -1,0 +1,77 @@
+---
+title: "Limites"
+description: "Os limites documentados da API Omni: teto diário de envio, limites OAuth, MCP do produto, reenvio de webhooks, mídia e templates"
+keywords: ["rate limit", "limite de taxa", "429", "Retry-After", "send_limit_exceeded", "teto diário"]
+---
+
+Esta página reúne os limites documentados, cada um com a página de origem. Acima de um limite por tempo, a resposta é `429`. Quando vem `Retry-After`, espere esse tempo antes de tentar de novo.
+
+## Secret Key
+
+| O quê | Limite | Fonte |
+|---|---|---|
+| Teto diário de envio | A Secret Key não tem o teto diário de envio das conexões OAuth | [Autenticação](/authentication#teto-diário-de-envio) |
+| Chaves por workspace | Até 10 chaves ativas, contando a **Chave principal** | [Autenticação](/authentication#várias-chaves) |
+
+## Apps OAuth
+
+Cada conexão tem um teto diário de envio, definido nas Regras de apps do workspace: 1.000 por padrão, de 1 a 100.000 por dia UTC.
+
+- Contam o envio, o encaminhamento e a resposta a opção, inclusive o envio que falha depois.
+- Acima do teto, a resposta é `429` com `{"error": "send_limit_exceeded"}` e `Retry-After` até 00:00 UTC.
+- A API `/v1` não tem limite por minuto para o token de app.
+- Uma repetição devolvida pela [`Idempotency-Key`](/messages/introduction#reenvio-sem-duplicar) não conta no teto.
+
+No servidor de autorização, as janelas são de 1 minuto:
+
+| O quê | Limite |
+|---|---|
+| Renovações por conexão | 30 por minuto |
+| Trocas de token por app | 3.000 por minuto |
+| Trocas de token de app público, por IP | 30 por minuto |
+| Autorizações por IP | 30 por minuto |
+| Revogações por app | 60 por minuto |
+| Revogações de app público, por IP | 30 por minuto |
+| Avisos de configuração pendente por app | 60 por minuto |
+| Tokens por conta de serviço | 30 por minuto |
+| Canais escolhidos por conta de serviço | 100, ou todos os canais do workspace |
+| Canais por conexão | 1 |
+
+Fonte: [Referência dos apps](/apps/reference#limites).
+
+## MCP do produto
+
+Cada conexão de IA tem limites por minuto. Acima de um deles, a ferramenta responde que o limite foi atingido, com o tempo de espera, e nada é feito.
+
+| Limite | Consultas e escritas, somadas | Só escritas e envios |
+|---|---|---|
+| Por conexão | 120 por minuto | 20 por minuto |
+| Por conexão e ferramenta | 30 por minuto | 10 por minuto |
+| Por workspace, somando todas as conexões | 600 por minuto | 60 por minuto |
+
+O envio também conta no **Limite de mensagens por dia por conexão** das regras das IAs: de 1 a 100.000, 1.000 por padrão.
+
+Fonte: [Conectar uma IA (MCP)](/security/mcp#limites).
+
+## Webhooks
+
+| O quê | Limite | Fonte |
+|---|---|---|
+| Reenvio da mesma entrega | 1 por minuto | [Central de entregas](/webhooks/deliveries) |
+| Entregas por lote de reenvio | Até 1.000 | [Reenviar as que falharam](/webhooks/resend-deliveries) |
+| Lotes do mesmo webhook | 1 a cada 2 minutos | [Reenviar as que falharam](/webhooks/resend-deliveries) |
+| Reenvios por webhook | 50.000 por dia UTC, somando os individuais e os de lote | [Central de entregas](/webhooks/deliveries) |
+| Webhooks padrão por workspace | 5, contando os desabilitados. Acima disso, `422` | [Webhooks padrão](/webhooks/default-webhooks#limite-por-workspace) |
+
+## Mídia por URL
+
+Os limites de entrada são de 16 MB para vídeo e de 100 MB para os demais tipos. Na Meta Cloud API, o arquivo acima do limite é recusado com `400` e `subCode` `MEDIA_TOO_LARGE`. Fonte: [Mídia por URL](/messages/introduction#mídia-por-url).
+
+## Templates do WhatsApp
+
+| O quê | Limite |
+|---|---|
+| Templates por WABA | 250, ou 6.000 com o portfólio verificado e um número com nome de exibição aprovado |
+| Criação por hora, por WABA | 100 |
+
+Esses limites são da conta na Meta. Fonte: [Validação de templates](/templates/validation#quantos-templates-cabem-na-conta).

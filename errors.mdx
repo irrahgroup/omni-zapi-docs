@@ -1,0 +1,143 @@
+---
+title: "Erros"
+description: "Formato do corpo de erro da API Omni, como tratar cada erro e o que fazer com os códigos documentados"
+keywords: ["code", "subCode", "error", "status", "VALIDATION_ERROR", "BUSINESS_RULE_VIOLATION", "INTEGRATION_ERROR", "error codes"]
+---
+
+## Dois formatos de corpo
+
+O status HTTP diz a classe do erro. O corpo vem num destes dois formatos.
+
+**Envelope com `code`**, nas recusas de envio de mensagem e de ação em mensagem:
+
+```json
+{
+  "timestamp": "2026-10-22T14:00:00.123Z",
+  "code": "BUSINESS_RULE_VIOLATION",
+  "subCode": "CHANNEL_DISCONNECTED",
+  "message": "Channel is disconnected: ..."
+}
+```
+
+| Campo | Descrição |
+|---|---|
+| `timestamp` | Data e hora da recusa, em UTC |
+| `code` | Categoria do erro: `VALIDATION_ERROR`, `BUSINESS_RULE_VIOLATION` ou `INTEGRATION_ERROR` |
+| `subCode` | Código do caso. Só vem quando o caso tem um código próprio |
+| `message` | Descrição para leitura. O texto pode mudar |
+
+O status fica só no HTTP: o envelope não traz um campo `status`.
+
+**Corpo com `error`**, nas recusas de autenticação, de token OAuth e de outras regras da API:
+
+```json
+{
+  "error": "credential_scope_denied",
+  "message": "Secret key scope does not allow this route: ...",
+  "scope": "channels:read"
+}
+```
+
+O `error` é o código. Alguns erros trazem também `message` e campos próprios, como `scope`, `channelId` ou `field`. Os erros de token OAuth trazem só `error`, e o motivo se repete no cabeçalho `WWW-Authenticate`.
+
+## Como tratar
+
+- Trate o erro pelo `code` e pelo `subCode`, ou pelo `error`. Nunca pelo texto de `message`: ele pode mudar sem aviso.
+- Quando a API recusa um envio, a mensagem não foi enviada. Corrija a causa antes de repetir.
+- Os erros `429` e `503` trazem `Retry-After` quando a página da rota diz. Espere esse tempo antes de tentar de novo.
+- Para repetir um envio sem risco de duplicar, veja [Reenvio sem duplicar](/messages/introduction#reenvio-sem-duplicar).
+
+## Envio de mensagem
+
+Fonte: [Erros no envio](/messages/introduction#erros-no-envio) e [Editar mensagem](/messages/edit-message#erros).
+
+| Status | `code` | `subCode` | Quando | O que fazer |
+|---|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | — | O corpo não serve para o tipo: tipo inexistente ou campo obrigatório ausente. O campo vem em `message` | Corrija o corpo |
+| `400` | `VALIDATION_ERROR` | `MEDIA_URL_UNREACHABLE` | Meta Cloud API: a origem da mídia respondeu 4xx | Corrija a URL ou libere o acesso. Repetir não resolve |
+| `400` | `VALIDATION_ERROR` | `MEDIA_INVALID_URL` | Meta Cloud API: URL de rede interna, com redirecionamento, sem `https` ou fora da porta 443 | Envie o endereço final, em `https` na porta 443 |
+| `400` | `VALIDATION_ERROR` | `MEDIA_TOO_LARGE` | Meta Cloud API: arquivo acima do limite de entrada | Envie um arquivo menor |
+| `422` | `BUSINESS_RULE_VIOLATION` | `CHANNEL_DISCONNECTED` | O canal não está conectado. Nada foi enviado nem fica guardado | [Conecte o canal](/connect/introduction) de novo e repita |
+| `422` | `BUSINESS_RULE_VIOLATION` | `UNSUPPORTED_CHANNEL_TYPE` | O canal não aceita o tipo da mensagem | Veja [o que cada canal aceita](/channels/message-support) |
+| `422` | `BUSINESS_RULE_VIOLATION` | `TEMPLATE_NOT_SUPPORTED` | Template fora da Meta Cloud API e do Messenger | Envie template por um desses canais |
+| `422` | `BUSINESS_RULE_VIOLATION` | `REPLY_NOT_SUPPORTED` | O tipo da mensagem não sai citado | Envie sem `messageIdReply` |
+| `422` | `BUSINESS_RULE_VIOLATION` | `QUOTED_MESSAGE_NOT_FOUND` | Nenhuma mensagem do canal tem a referência citada | Se acabou de enviar a citada, espere o webhook `MESSAGE_DELIVERY` dela e repita |
+| `422` | `BUSINESS_RULE_VIOLATION` | `QUOTED_MESSAGE_OTHER_CHAT` | A mensagem citada é de outra conversa | Cite uma mensagem da conversa do `recipient` |
+| `422` | `BUSINESS_RULE_VIOLATION` | `QUOTED_MESSAGE_NOT_ACCEPTED` | O envio da mensagem citada falhou | Envie sem citar |
+| `422` | `BUSINESS_RULE_VIOLATION` | `EDIT_NOT_SUPPORTED` | Edição num canal que não permite | Envie uma nova mensagem |
+| `422` | `BUSINESS_RULE_VIOLATION` | `MESSAGE_NOT_EDITABLE` | A mensagem não é texto, não é do seu canal, ainda não foi aceita ou falhou | Envie uma nova mensagem |
+| `422` | `BUSINESS_RULE_VIOLATION` | `EDIT_WINDOW_EXPIRED` | Passou o prazo de edição do canal | Envie uma nova mensagem |
+| `422` | `BUSINESS_RULE_VIOLATION` | — | Outra regra de envio. O motivo está só em `message` | Leia o `message` e corrija a causa |
+| `502` | `INTEGRATION_ERROR` | `MEDIA_DOWNLOAD_FAILED` | Falha passageira ao baixar a mídia por URL | Tente de novo |
+| `502` | `INTEGRATION_ERROR` | — | Falha do nosso lado ao processar o envio. Também pode vir como `{"error": "integration_unavailable"}` | Tente de novo. Com token OAuth, use [`Idempotency-Key`](/messages/introduction#reenvio-sem-duplicar) |
+
+## Ações em mensagem
+
+Fonte: [Ações em mensagem](/message-actions/introduction).
+
+| Status | `subCode` | Quando | O que fazer |
+|---|---|---|---|
+| `404` | `MESSAGE_NOT_FOUND` | A mensagem não existe ou é de outro canal | Confira o `messageId` e o canal |
+| `422` | `DELETE_NOT_SUPPORTED`, `FORWARD_NOT_SUPPORTED`, `PIN_NOT_SUPPORTED`, `CHOICE_NOT_SUPPORTED` | A ação não existe no canal Meta (`META_WHATSAPP`) | Não use a ação nesse canal |
+| `422` | `INSTANCE_NOT_PROVISIONED` | A instância Z-API do canal não está provisionada | Fale com o suporte |
+| `422` | `MESSAGE_WITHOUT_PROVIDER_ID` | A mensagem ainda não tem id no WhatsApp | Espere a entrega e repita |
+| `422` | `CHAT_NOT_SUPPORTED` | A conversa não é telefone, grupo nem `@lid` | Use uma mensagem de conversa aceita |
+| `422` | `PROVIDER_REJECTED` | O provedor do canal recusou a ação | Confira o pedido antes de repetir |
+| `502` | `PROVIDER_UNAVAILABLE` | O provedor não respondeu ou respondeu algo desconhecido | Tente de novo |
+
+## Rotas por tipo
+
+Fonte: [Rotas por tipo](/messages/introduction#rotas-por-tipo).
+
+| Status | `error` | Quando | O que fazer |
+|---|---|---|---|
+| `400` | `invalid_request` | O corpo não serve para a rota `send-*`. O campo vem em `field` | Corrija o campo |
+| `422` | `send_route_not_supported` | A rota `send-*` não tem tipo equivalente na API Omni | Use `POST /v1/channels/{channelId}/messages` |
+
+## Autenticação com a Secret Key
+
+Fonte: [Autenticação](/authentication#erros-de-autenticação) e [Restrição de IP](/security/ip-restriction).
+
+| Status | `error` | Quando | O que fazer |
+|---|---|---|---|
+| `401` | `Authorization invalid` | Header ausente, Public Key, token do canal, chave revogada ou vencida. O `message` diz qual | Envie a Secret Key atual em `Authorization: Bearer` |
+| `403` | `credential_scope_denied` | Chave de acesso restrito sem a permissão da rota, que vem em `scope` | Dê a permissão à chave em **Segurança → Chaves de API** |
+| `403` | `ip_not_allowed` | O workspace [limita IPs](/security/ip-restriction) e o seu não está na lista | Libere o IP do seu servidor |
+
+## Token OAuth
+
+Fonte: [Referência dos apps](/apps/reference#erros) e [Autenticação](/authentication#token-oauth-de-app-conectado).
+
+| Status | `error` | Quando | O que fazer |
+|---|---|---|---|
+| `401` | `invalid_token` | Token vencido, revogado ou inválido | Renove; se falhar, peça nova autorização |
+| `403` | `insufficient_scope` | A rota exige um escopo que o token não tem, ou não é aberta a apps | Leia o `scope` do `WWW-Authenticate` e peça nova autorização com ele |
+| `403` | `forbidden` | Workspace inativo ou bloqueado, ou rota do workspace inteiro numa conexão por canal | Avise o cliente |
+| `403` | `ip_not_allowed` | O workspace limita IPs e o seu não está na lista | Peça ao cliente para liberar o IP |
+| `404` | `Resource not found` | Recurso de outro workspace, de outro canal ou inexistente | Confira o id e o canal da conexão |
+| `400` | `idempotency_key_invalid` | `Idempotency-Key` fora do formato | Corrija a chave |
+| `409` | `idempotency_in_progress` | Pedido com a mesma chave ainda em andamento | Espere o `Retry-After: 1` |
+| `422` | `idempotency_key_reused` | Mesma chave com pedido diferente | Use uma chave nova |
+| `429` | `send_limit_exceeded` | Teto diário de envio da conexão | Espere o `Retry-After`, até 00:00 UTC |
+| `503` | `temporarily_unavailable` | Indisponibilidade momentânea | Tente de novo depois do `Retry-After` |
+
+## Servidor de autorização OAuth
+
+Fonte: [Referência dos apps](/apps/reference#erros).
+
+| `error` | Quando | O que fazer |
+|---|---|---|
+| `invalid_target` | Autorização sem `resource`, com mais de um ou com outro valor | Envie `resource=https://api.omni.z-api.io` |
+| `invalid_grant` | Código vencido ou já usado | Recomece a autorização |
+| `invalid_grant` com `grant_revoked` ou `grant_unavailable` | Renovação recusada: conexão revogada ou indisponível | Peça nova autorização |
+| `invalid_client` | `client_id` ou segredo errado | Confira as credenciais e o HTTP Basic |
+| `unauthorized_client` | `client_credentials` com um `client_id` que não é de [conta de serviço](/apps/service-account) | Use o `client_id` `svc_` |
+| `invalid_scope` | Na conta de serviço, escopo fora das permissões ligadas | Peça só o que está ligado |
+| `access_denied` com `approval_pending` | A conexão aguarda a aprovação de um administrador | Espere a aprovação |
+| `temporarily_unavailable` | Limite por minuto atingido ou indisponibilidade momentânea | Espere o `Retry-After` |
+
+## Outras páginas com erros próprios
+
+- [Central de entregas de webhook](/webhooks/deliveries#erros): o `error` pode vir como objeto, com `message`.
+- [Validação de templates](/templates/validation): os códigos da Meta em `code` e `subCode`.
+- [Limites](/limits): o que responde `429`.

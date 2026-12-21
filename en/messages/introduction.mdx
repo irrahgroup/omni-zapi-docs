@@ -266,6 +266,23 @@ In the `422` refusals, the `code` is `BUSINESS_RULE_VIOLATION`.
   Meta delivers the reply without the quoted excerpt when the original message was deleted or is old, usually more than 30 days. The API does not refuse the quote because of the message's age.
 </Note>
 
+## Resending without duplicates
+
+When a send call times out or fails with a network error, you do not know whether the message went out. Repeating the call can send the message twice.
+
+- **With an OAuth token** (from a [connected app](/en/apps/introduction) or a [service account](/en/apps/service-account)): send the `Idempotency-Key` header, with 8 to 128 characters among letters, digits, `.`, `_`, `:` and `-`. Repeating the same request with the same key within 24 hours returns the stored response, with the `Idempotent-Replayed: true` header, and the message is not sent again. The repeat does not count toward the daily send limit.
+- **With the Secret Key:** `Idempotency-Key` is ignored, and every repeated call is a new send. There is no protection against duplicate sends. If your system must retry sends automatically, use an OAuth token.
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $OAUTH_TOKEN" \
+  -H "Idempotency-Key: order-1024-confirmation" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},"content":{"type":"TEXT","body":{"message":"Order confirmed"}}}'
+```
+
+The same key with a different body answers `422` `idempotency_key_reused`, and a repeat while the first request is still running answers `409` `idempotency_in_progress`. See them all in [Apps errors](/en/apps/reference#errors) and in [Errors](/en/errors).
+
 ## Send errors
 
 When the API refuses the send, the message is not sent. The response carries the HTTP status for the reason and the error code:
@@ -370,3 +387,5 @@ Instagram, Messenger and Telegram also accept the send and report the failure la
 <Note>
   Refusals made before the message moves on to sending, such as an invalid Secret Key or an inactive subscription, come in another format, with only the `error` field.
 </Note>
+
+All documented codes, with what to do for each, are in [Errors](/en/errors). Limits are in [Limits](/en/limits).
