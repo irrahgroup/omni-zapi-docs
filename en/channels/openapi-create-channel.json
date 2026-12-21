@@ -1,0 +1,247 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Partner: Create Channel",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels": {
+      "post": {
+        "summary": "Create channel (Partner)",
+        "description": "Creates a new channel in the authenticated workspace. Requires the ENTERPRISE role.",
+        "operationId": "partnerCreateChannel",
+        "tags": [
+          "Partners"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChannelRequest"
+              },
+              "examples": {
+                "whatsappMeta": {
+                  "summary": "WhatsApp Official (Meta)",
+                  "value": {
+                    "name": "Sales channel",
+                    "type": "META_WHATSAPP"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Channel created. With the Secret Key, the response has `id` and `token`. With a restricted-access Secret Key without the `channel_tokens:read` permission, only `id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateChannelResponse"
+                },
+                "examples": {
+                  "secretKey": {
+                    "summary": "Authenticated with the Secret Key",
+                    "value": {
+                      "id": "019E4C54B1B375A28970B605CA9B03C3",
+                      "token": "F1B29C3D4E5A6B7C8D9E0F1A2B3C4D5E"
+                    }
+                  },
+                  "restrictedKey": {
+                    "summary": "Restricted-access Secret Key without `channel_tokens:read`",
+                    "value": {
+                      "id": "019E4C54B1B375A28970B605CA9B03C3"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request — missing required field or invalid type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": 400,
+                  "message": "Validation error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Name already used by another active channel in the workspace. The comparison ignores case and leading and trailing spaces; accents and inner spaces count. Recognize it by the `error` field, which is stable; `message` is always in English.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelNameInUseError"
+                },
+                "example": {
+                  "error": "channel_name_in_use",
+                  "message": "A channel with this name already exists in this workspace. Pick another one."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account without the ENTERPRISE role. This route does not accept an app OAuth token: with one, the response is `403` with a body of only `error` and the header `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"channels:write\"`. Create the channel with the Secret Key. With a restricted-access Secret Key without `channels:write`, the refusal is `credential_scope_denied` (see Authentication).",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"channels:write\""
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "planRequired": {
+                    "value": {
+                      "error": "plan_required",
+                      "message": "Channel creation requires ENTERPRISE role: creating channels through the API is limited to partner accounts with the ENTERPRISE role. Ask support to enable the role, or create the channel in the panel at https://app.omni.z-api.io. See https://developer.omni.z-api.io/en/channels/introduction"
+                    }
+                  },
+                  "oauthToken": {
+                    "value": {
+                      "error": "insufficient_scope"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Unauthorized": {
+        "description": "Secret Key refused. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "CreateChannelRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Channel name",
+            "example": "Sales channel"
+          },
+          "type": {
+            "type": "string",
+            "description": "Channel type (platform)",
+            "enum": [
+              "META_WHATSAPP",
+              "Z_API_WHATSAPP",
+              "META_INSTAGRAM",
+              "META_MESSENGER",
+              "BOT_TELEGRAM"
+            ],
+            "example": "META_WHATSAPP"
+          }
+        }
+      },
+      "CreateChannelResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique ID of the created channel. Use it as `channelId` in all other endpoints.",
+            "example": "019E4C54B1B375A28970B605CA9B03C3"
+          },
+          "token": {
+            "type": "string",
+            "description": "Channel token, the same returned by `GET /v1/channels/{channelId}`. Use it on the QR Code and channel status routes. With a restricted-access Secret Key, it appears only if the key has the `channel_tokens:read` permission.",
+            "example": "F1B29C3D4E5A6B7C8D9E0F1A2B3C4D5E"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ChannelNameInUseError": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "channel_name_in_use"
+            ],
+            "description": "Stable refusal code"
+          },
+          "message": {
+            "type": "string",
+            "description": "Fixed text, always in English"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key generated in the Omni Z-API Security panel"
+      }
+    }
+  }
+}
