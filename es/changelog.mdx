@@ -11,6 +11,46 @@ Esta página registra los cambios de {projectName} que alteran lo que recibe su 
   Trate su integración por `status`, `error`, `code` y `subCode`. El texto de `message` es para lectura humana y puede cambiar sin aviso.
 </Info>
 
+<Update label="Fecha por definir" description="Estado de WhatsApp en el número y en grupo, y errorCode en el webhook de entrega">
+
+El cambio de abajo vale desde la fecha en que entre en producción. Esta entrada tendrá fecha antes de publicarse.
+
+## Estado de WhatsApp en el número y en grupo
+
+En un canal WhatsApp Web, puedes publicar texto, imagen y vídeo en el estado del número o de un grupo.
+
+| | Antes | Después |
+|---|---|---|
+| `send-text-status`, `send-image-status` y `send-video-status` en la [compatibilidad Z-API](/es/z-api/messages/send-status) | `422` | `200` con `zaapId`, `messageId` e `id` |
+| `send-*-status` y `content.type` `TEXT_STATUS`, `IMAGE_STATUS` y `VIDEO_STATUS` en la API Omni, consulta [Estado de WhatsApp](/es/messages/introduction#estado-de-whatsapp) | `422` `send_route_not_supported` | `200` con `messageId` |
+| `phone` o `recipient.identifier` con un valor con `-` o `@g.us` que no es ID de grupo | — | `400` `Invalid group id` |
+| Vídeo de estado por encima de 11.457.600 bytes | — | `400`: `Size limit 10mb` en la compatibilidad, `MEDIA_TOO_LARGE` en la API Omni |
+| En otro canal que no sea WhatsApp Web | `422` | `422`, sin cambio |
+
+El `200` solo confirma que el pedido fue aceptado. La falla posterior al aceptar llega por el webhook de entrega.
+
+## Webhook de entrega: `errorCode` en la falla de estado de grupo
+
+| | Antes | Después |
+|---|---|---|
+| `DeliveryCallback` de falla en el formato `Z_API` | Solo `error` | `errorCode` junto a `error`, cuando la falla tiene código: `GROUP_STATUS_NOT_PARTICIPANT`, `GROUP_STATUS_ADMIN_ONLY` o `GROUP_STATUS_REJECTED` |
+| `phone` de estado del número | Con el prefijo `55` | `status@broadcast`, sin prefijo |
+| `phone` de grupo en la falla `GROUP_STATUS_*` | Con el prefijo `55` | El ID del grupo, sin prefijo |
+| Formato estándar | Sin el código | `contents[0].state.errorCode`, cuando la falla tiene código |
+| `DeliveryCallback` solo con `errorCode` en el formato estándar | Éxito | Falla |
+
+El mensaje común de grupo no cambia.
+
+### Qué hacer
+
+- Si tratas la falla de un estado por `error`, pasa a tratarla por `errorCode`.
+- Si comparas el `phone` de un estado, acepta `status@broadcast` y el ID de grupo sin `55`.
+- Acepta el campo nuevo `errorCode` en un parser estricto.
+
+Consulta [Falla de envío en el formato `Z_API`](/es/webhooks/payloads#falla-de-envío-en-el-formato-z_api-whatsapp-web).
+
+</Update>
+
 <Update label="16/12/2026" description="Niveles de entrega de webhooks y status en el formato por defecto en la cola de su propio mensaje">
 
 Los cambios de abajo entraron en producción el 16/12/2026.

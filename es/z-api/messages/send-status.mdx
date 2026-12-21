@@ -1,0 +1,65 @@
+---
+title: "Enviar estado"
+description: "Publica texto, imagen o vídeo en el estado de WhatsApp, en tu número o en un grupo"
+sidebarTitle: "Enviar estado"
+keywords: ["send-text-status", "send-image-status", "send-video-status", "status", "stories"]
+---
+
+## Conceptos
+
+Las rutas `send-text-status`, `send-image-status` y `send-video-status` publican un estado de WhatsApp. Funcionan en un canal **WhatsApp Web**. En otro canal responden `422`, como antes, y no se publica nada.
+
+| Ruta | Campo obligatorio | Otros campos |
+|---|---|---|
+| `POST /send-text-status` | `message` | `phone` |
+| `POST /send-image-status` | `image` (URL o Base64) | `caption`, `phone` |
+| `POST /send-video-status` | `video` (URL o Base64) | `caption`, `phone` |
+
+La respuesta `200` trae `zaapId`, `messageId` e `id`, y `customId` cuando lo envías. El `200` solo confirma que el pedido fue aceptado. Si la publicación falla después, el fallo llega por el [webhook de entrega](/es/webhooks/payloads#falla-de-envío-en-el-formato-z_api-whatsapp-web).
+
+## Número o grupo
+
+El campo `phone` define dónde aparece el estado.
+
+| `phone` | Dónde publica |
+|---|---|
+| Ausente, vacío, solo espacios o solo dígitos, como `5511999999999` | El estado de tu número. El valor no se usa |
+| ID de grupo, como `120363019502650977-group` | El estado del grupo |
+| ID de grupo antiguo, como `5511999999999-1600000000-group` o `5511999999999-1600000000` | El estado del grupo. Sin `-group`, la API lo agrega |
+| Cualquier otro valor con `-` o `@g.us` | `400` `{"error": "Invalid group id"}`, y no se publica nada |
+
+Para publicar en el estado de un grupo, el canal debe participar del grupo. En un grupo donde solo los administradores publican, el canal debe ser administrador. Cuando no se cumple la regla, el fallo llega por el webhook de entrega con un `errorCode`.
+
+```json
+{
+  "phone": "120363019502650977-group",
+  "image": "https://example.com/imagen.jpg",
+  "caption": "Novedades de la semana"
+}
+```
+
+## Límite del vídeo
+
+El vídeo de estado tiene un límite de 11.457.600 bytes. Por encima, la respuesta es `400` `{"error": "Size limit 10mb"}` y no se publica nada.
+
+- En Base64, el tamaño se mide en el momento de la llamada.
+- Por URL, el tamaño viene del header `Content-Length` del archivo. Si el servidor no informa el `Content-Length`, el vídeo no se bloquea.
+
+El vídeo común de `send-video` mantiene el límite de 16 MB.
+
+## Errores de validación
+
+| Status | Respuesta | Cuándo |
+|---|---|---|
+| `400` | `{"error": "message is required"}` | `send-text-status` sin `message` |
+| `400` | `{"error": "image is required"}` | `send-image-status` sin `image` |
+| `400` | `{"error": "video is required"}` | `send-video-status` sin `video` |
+| `400` | `{"error": "invalid image: ..."}` o `{"error": "invalid video: ..."}` | El medio no es una URL ni un Base64 válido |
+| `400` | `{"error": "Invalid group id"}` | `phone` con `-` o `@g.us` que no es un ID de grupo |
+| `400` | `{"error": "Size limit 10mb"}` | Vídeo por encima de 11.457.600 bytes |
+
+Los campos de otros tipos de mensaje en el cuerpo se ignoran.
+
+<Note>
+  Las rutas `reply-status-text`, `reply-status-gif` y `reply-status-sticker` siguen sin soporte. Consulta [Compatibilidad por canal](/es/z-api/limitations#estados).
+</Note>
