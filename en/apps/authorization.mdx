@@ -9,7 +9,16 @@ The app uses the **authorization code flow with PKCE** (RFC 6749 and RFC 7636). 
 
 ## Request the authorization
 
-Redirect the browser to `/oauth2/authorize`. The person signs in to {projectName}, chooses the workspace, [chooses the channel](/en/apps/channel-choice), reviews the permissions and authorizes.
+Redirect the browser to `/oauth2/authorize`. The person signs in to {projectName} and goes through the authorization screen in four steps:
+
+| Step | What the person sees |
+|---|---|
+| **Workspace** | "Where do you want to connect the app?": their workspaces, including the ones that already have the app connected and the ones that require approval |
+| **Channel** | "Which channel will it use?": the [channel choice](/en/apps/channel-choice) |
+| **Permissions** | "What it will be able to do": each requested scope, with the permissions that will not be granted and why |
+| **Review** | "Connect the app?": the workspace, the channel and the permissions, with **Change** on each one, and the **Authorize** button |
+
+The top of the screens shows the app name and logo and the [badges](/en/apps/publish#badges). **Cancel and go back to the app** leads to your `redirect_uri` with `error=access_denied`. The request and callback parameters are the same.
 
 ```text GET /oauth2/authorize
 https://auth.omni.z-api.io/oauth2/authorize
@@ -44,13 +53,24 @@ https://crm.exemplo.com.br/oauth/omni/retorno
 
 ### Connection awaiting approval
 
-The callback may arrive with `error=access_denied`, `error_description=approval_pending`, the `state` and the `iss`. This happens when the workspace **App rules** require approval for new connections, or when the person connecting does not have the **Manage connected apps** permission in the workspace and uses **Request access**. The request goes to the people who manage the workspace's apps and expires in 7 days.
+The callback may arrive with `error=access_denied`, `error_description=approval_pending`, the `state` and the `iss`. This happens when the workspace **App rules** require approval for new connections, or when the person connecting does not have the **Manage connected apps** permission in the workspace and uses **Request approval** in the review. The request goes to the people who manage the workspace's apps and expires in 7 days.
 
 Tell the person that the connection is awaiting approval. They get an email when the request is decided and, if approved, connect again through your app.
 
 ### Fewer scopes than requested
 
 The customer may grant fewer scopes than the app requested, because of the authorizing person's permissions or the cap in the workspace App rules. Always use the `scope` field of the token response.
+
+### Scope blocked by the App rules
+
+A scope the app requested that is above the cap of the workspace **App rules** is not discarded: it is kept on the connection, blocked. The authorization screen warns that the permission takes effect on this connection if the policy allows it.
+
+- The blocked scope does not come in the `scope` of the token response or in the access token. Nothing changes in the format.
+- When the people who manage the workspace's apps raise the cap under **Apps** → **App rules**, the scope takes effect on the connection with no new authorization. It enters the `scope` on the next token refresh: the refresh `scope` follows the policy, within what the app requested.
+- If the cap is lowered again, the scope leaves the connection and is kept again.
+- On refresh, the scope also goes through the current permissions of the person who authorized. If that person can no longer grant the scope, it does not enter.
+- Only a scope cut by the App rules cap is kept. One cut by the authorizing person's permissions is not: for it, request a new authorization.
+- With the [events URL](/en/apps/events) set up, the change in the connection's scopes generates `APP_CONNECTION_UPDATED`.
 
 ## Exchange the code for the token
 
@@ -111,6 +131,9 @@ The access token is a signed JWT. The public keys are at `https://auth.omni.z-ap
 | `grant_id` | The connection id |
 | `scope` | The granted scopes |
 | `instance_ids` | The connection's channel |
+| `app_id` | The app id |
+| `installation_id` | The connection id, equal to `grant_id` |
+| `gty` | `authorization_code`, in the connection token, or `client_credentials`, in the [service account](/en/apps/service-account) one |
 
 ## Call the API
 
@@ -125,7 +148,7 @@ Send `Authorization: Bearer <access_token>` to `https://api.omni.z-api.io/v1`.
 Token refusals follow the OAuth standard. See [Errors](/en/apps/reference#errors).
 
 <Note>
-  **Token refused before it expires.** A `401` with `error="invalid_token"` for an access token still within its validity means the connection is no longer valid: it was revoked, or the app was suspended. Do not retry the same token. Refresh with the `refresh_token`; if the refresh also fails, request a new authorization.
+  **Token refused before it expires.** A `401` with `error="invalid_token"` for an access token still within its validity means the connection is no longer valid: it was revoked, or the app was suspended. An access token issued before a suspension stays refused even after the app is reactivated. Do not retry the same token. Refresh with the `refresh_token`; if the refresh also fails, request a new authorization.
 </Note>
 
 ## Refresh the token

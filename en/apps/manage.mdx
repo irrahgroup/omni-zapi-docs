@@ -1,0 +1,101 @@
+---
+title: "Manage the app"
+description: "App logo, omni-app.json manifest to export, import and create apps, and who is connected to the app"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+In [My apps](https://app.omni.z-api.io/app/developer-apps), besides the setup and the [versions](/en/apps/introduction#app-versions), each app has the logo, the manifest and the summary of who is connected. Only people who manage the workspace's apps make changes; people who only view apps can look.
+
+## App logo
+
+The logo shows in the App store, in **Connected apps**, in approval requests and on the authorization screen. Without a logo, the first letter of the name is shown.
+
+| Rule | Value |
+|---|---|
+| Format | PNG. The type is checked by the file content, not by the extension |
+| Shape | Square |
+| Size | From 128 to 1,024 px |
+| Weight | Up to 256 KB |
+
+- Upload the file in the **App logo** section. To take it off, use **Remove logo**.
+- The logo follows the [app version](/en/apps/introduction#app-versions): in an app that uses a draft, the new logo goes to the draft and shows when you release the version. In a testing app that edits directly, it applies right away.
+- There is only one logo. The store listing has no logo of its own: the store uses the app logo.
+- Outside your workspace, the logo only shows when the app is published and verified.
+- In a published and verified app, changing or removing the logo goes through the team review. See [What reopens the review](/en/apps/publish#what-reopens-the-review).
+
+## `omni-app.json` manifest
+
+The manifest is the app setup in a JSON file. Use it to keep the app in your repository, review changes and create the same app in another workspace.
+
+```json omni-app.json
+{
+  "manifestVersion": 1,
+  "label": "v1.4",
+  "app": {
+    "name": "CRM Exemplo",
+    "confidential": true,
+    "grantTypes": ["authorization_code", "refresh_token"],
+    "redirectUris": ["https://crm.exemplo.com.br/oauth/omni/retorno"],
+    "scopes": ["channels:read", "messages:send", "messages:read"],
+    "publication": {
+      "publisherName": "Exemplo Sistemas",
+      "homepageUrl": "https://crm.exemplo.com.br",
+      "privacyUrl": "https://crm.exemplo.com.br/privacidade",
+      "supportEmail": "suporte@exemplo.com.br"
+    },
+    "events": {
+      "url": "https://crm.exemplo.com.br/omni/eventos",
+      "types": ["MESSAGE_RECEIVED", "MESSAGE_STATUS"]
+    }
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| `manifestVersion` | Required. Today, only `1` |
+| `label` | Optional. Version label, up to 32 characters |
+| `app` | Required. The whole app declaration: a missing field means "none". Without `events`, for example, the events are removed |
+| `app.name` | Required. The same rules as the name in the setup |
+| `app.confidential` | `true` for a confidential app. Without it, the app is public |
+| `app.grantTypes` | Without it, `authorization_code` and `refresh_token` |
+| `app.publication` | `publisherName`, `homepageUrl`, `privacyUrl` and `supportEmail` |
+| `app.events` | `url` and `types`, both required when the block exists |
+
+- The file is UTF-8, up to 64 KB. An unknown field, at any level, is refused.
+- **Never in the manifest:** `client_id`, secrets, logo, store listing, server access, publishing and verification.
+
+### Export
+
+In the **App manifest** section, click **Download manifest** and choose **Live** or **Draft**. People who only view apps download the manifest without the events URL.
+
+### Import into an app
+
+In **Import manifest**, upload the `.json` file or paste the text. **Check** validates without saving. **Import into draft** replaces the whole draft with the manifest and shows what changes. Nothing goes live until you [release the version](/en/apps/introduction#app-versions). In a testing app that edits directly, the import applies right away.
+
+- The app logo does not change.
+- `confidential` and `grantTypes` do not change in an existing app: if they differ from the app, the import is refused.
+- On the first events URL, {projectName} shows the events secret (`whsec_`) only once.
+
+### Create an app from the manifest
+
+In **My apps**, use **Create from manifest**. The app is created with a new `client_id`, **Testing**, with the same rules and limits as [Create the app](/en/apps/introduction#create-the-app), including the two-factor verification code. The `client_secret` (confidential app) and the events secret are shown only once.
+
+### Manifest errors
+
+The panel shows all problems together, each with the field path (`app.redirectUris[0]`, for example):
+
+| Code | When |
+|---|---|
+| `unsupported_version` | `manifestVersion` other than `1` |
+| `unknown_field` | A field the manifest does not have |
+| `too_large` | File over 64 KB |
+| `immutable` | On import, `confidential` or `grantTypes` different from the app |
+| `reserved_name` | Name with a [reserved brand](/en/apps/publish#reserved-names) |
+
+The other errors repeat the setup rules, field by field.
+
+## Who is connected
+
+In the app, the **Who is connected** card shows how many workspaces connected the app. Your workspace shows as "Yours, for testing.". The card does not show customers' people, phone numbers or scopes.

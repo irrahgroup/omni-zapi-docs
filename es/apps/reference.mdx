@@ -12,11 +12,13 @@ El servidor de autorización es `https://auth.omni.z-api.io`.
 | Método | Ruta | Uso | Autenticación de la app |
 |---|---|---|---|
 | `GET` | `/oauth2/authorize` | Inicio de la autorización, en el navegador | — |
-| `POST` | `/oauth2/token` | Cambiar el código y renovar | HTTP Basic, o `client_id` en el cuerpo (app pública) |
+| `POST` | `/oauth2/token` | Cambiar el código, renovar y pedir el token de la [cuenta de servicio](/es/apps/service-account) | HTTP Basic, o `client_id` en el cuerpo (app pública) |
 | `POST` | `/oauth2/revoke` | Revocar el token | HTTP Basic, o `client_id` en el cuerpo (app pública) |
 | `POST` | `/oauth2/setup` | Avisar [configuración pendiente](/es/apps/setup-status) o completada | HTTP Basic |
 | `GET` | `/oauth2/jwks` | Claves públicas del token | — |
 | `GET` | `/.well-known/oauth-authorization-server` | Metadatos del servidor (RFC 8414) | — |
+
+Los metadatos traen `authorization_code`, `refresh_token` y `client_credentials` en `grant_types_supported`.
 
 La API es `https://api.omni.z-api.io`, y los metadatos del recurso están en `https://api.omni.z-api.io/.well-known/oauth-protected-resource`.
 
@@ -41,7 +43,7 @@ La app solo recibe lo que pidió y el cliente aprobó. Las rutas son de `https:/
 | `flows:write` | Sincronizar, crear y editar flows | Permiso de gestionar el workspace y el código de verificación en dos pasos |
 | `messages:read` | No habilita ninguna ruta: habilita los [eventos de mensaje](/es/apps/events) del canal de la conexión | Permiso de gestionar el workspace y el código de verificación en dos pasos |
 
-Por defecto, las **Reglas de apps** del workspace solo habilitan `channels:read`, `templates:read` y `flows:read`. Los otros scopes solo valen después de que un administrador sube ese techo, en **Apps** → **Reglas de apps**.
+Por defecto, las **Reglas de apps** del workspace solo habilitan `channels:read`, `templates:read` y `flows:read`. Los otros scopes solo valen después de que un administrador sube ese techo, en **Apps** → **Reglas de apps**. El scope que la app pidió por encima del techo queda guardado en la conexión y pasa a valer cuando el techo sube. Consulta [Scope bloqueado por las Reglas de apps](/es/apps/authorization#scope-bloqueado-por-las-reglas-de-apps).
 
 ### Fuera del alcance de las apps
 
@@ -86,6 +88,8 @@ En el servidor de autorización:
 | `invalid_grant` | Código vencido o ya usado | Reinicia la autorización |
 | `invalid_grant` con `grant_revoked` o `grant_unavailable` | Renovación rechazada: conexión revocada (incluso por reuso del refresh) o no disponible | Pide una nueva autorización |
 | `invalid_client` | `client_id` o secreto incorrecto | Verifica las credenciales y el HTTP Basic |
+| `unauthorized_client` | `grant_type=client_credentials` con un `client_id` que no es de [cuenta de servicio](/es/apps/service-account) | Usa el `client_id` `svc_` |
+| `invalid_scope` | En la cuenta de servicio, `scope` fuera de los permisos habilitados en el acceso por el servidor | Pide solo lo habilitado |
 | `access_denied` con `approval_pending` | La conexión espera la aprobación de un administrador | Espera; la persona conecta de nuevo cuando se apruebe |
 | `temporarily_unavailable` | Límite por minuto alcanzado o indisponibilidad momentánea | Espera el `Retry-After` |
 
@@ -102,6 +106,8 @@ Las ventanas son de 1 minuto. Por encima del límite, la respuesta es `429` con 
 | Revocaciones por app | 60 por minuto |
 | Revocaciones de app pública, por IP | 30 por minuto |
 | Avisos de configuración pendiente por app | 60 por minuto |
+| Tokens por [cuenta de servicio](/es/apps/service-account) | 30 por minuto |
+| Canales elegidos por cuenta de servicio | 100, o todos los canales del workspace |
 | Canales por conexión | 1 |
 
 ```http 429 en el servidor de autorización
@@ -119,6 +125,18 @@ Cada conexión tiene un límite diario de envío, definido en las Reglas de apps
 - Cuentan el envío, el reenvío y la respuesta a una opción, incluido el envío que falla después.
 - Por encima del límite, la respuesta es `429` con `{"error": "send_limit_exceeded"}` y `Retry-After` hasta las 00:00 UTC.
 - La API `/v1` no tiene límite por minuto para el token de app.
+
+## Avisos por correo
+
+{projectName} avisa por correo a quien gestiona las apps del workspace donde se conectó la app. Las apps de IA y el servidor MCP quedan fuera. Nadie del workspace dueño de la app recibe estos avisos.
+
+| Aviso | Cuándo | Quién lo recibe |
+|---|---|---|
+| **App conectada en el workspace** | Una conexión nueva de app de terceros. Una nueva autorización en la misma conexión no genera aviso | Quien gestiona las apps del workspace, menos quien conectó |
+| **Conexión de app desconectada del workspace** | La conexión fue revocada: por quien conectó, por quien gestiona las apps, por la propia app en `/oauth2/revoke`, por reúso de credencial, por cambio del canal o por una regla de la plataforma. El correo dice el motivo. Varias conexiones revocadas juntas van en un solo correo | Quien gestiona las apps del workspace y quien conectó |
+| **Una conexión de app va a expirar** y **Una conexión de app expiró** | La conexión está por vencer, o venció | Quien gestiona las apps del workspace |
+
+El correo de app conectada trae el nombre de la app, el workspace, el canal, quién conectó, los permisos y los permisos [bloqueados por las Reglas de apps](/es/apps/authorization#scope-bloqueado-por-las-reglas-de-apps). La app no recibe estos correos: para saber de cada conexión, usa los [eventos de ciclo de vida](/es/apps/events#eventos-de-ciclo-de-vida-de-la-conexión).
 
 ## Seguridad
 

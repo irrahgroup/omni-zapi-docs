@@ -9,7 +9,16 @@ O app usa o fluxo de **código de autorização com PKCE** (RFC 6749 e RFC 7636)
 
 ## Pedir a autorização
 
-Redirecione o navegador para `/oauth2/authorize`. A pessoa entra no {projectName}, escolhe o workspace, [escolhe o canal](/apps/channel-choice), confere as permissões e autoriza.
+Redirecione o navegador para `/oauth2/authorize`. A pessoa entra no {projectName} e passa pela tela de autorização em quatro passos:
+
+| Passo | O que a pessoa vê |
+|---|---|
+| **Workspace** | "Onde conectar o app?": os workspaces dela, com os que já têm o app conectado e os que pedem aprovação |
+| **Canal** | "Qual canal ele vai usar?": a [escolha do canal](/apps/channel-choice) |
+| **Permissões** | "O que ele vai poder fazer": cada escopo pedido, com as permissões que não serão liberadas e o motivo |
+| **Revisão** | "Conectar o app?": o workspace, o canal e as permissões, com **Trocar** em cada um, e o botão **Autorizar** |
+
+O topo das telas mostra o nome e a logo do app e os [selos](/apps/publish#selos). **Cancelar e voltar ao app** leva ao seu `redirect_uri` com `error=access_denied`. Os parâmetros do pedido e do retorno são os mesmos.
 
 ```text GET /oauth2/authorize
 https://auth.omni.z-api.io/oauth2/authorize
@@ -44,13 +53,24 @@ https://crm.exemplo.com.br/oauth/omni/retorno
 
 ### Conexão aguardando aprovação
 
-O retorno pode chegar com `error=access_denied`, `error_description=approval_pending`, o `state` e o `iss`. Isso acontece quando as **Regras de apps** do workspace exigem aprovação para novas conexões, ou quando quem conecta não tem a permissão **Gerenciar apps conectados** no workspace e usa **Pedir acesso**. O pedido vai para quem gerencia os apps do workspace e vence em 7 dias.
+O retorno pode chegar com `error=access_denied`, `error_description=approval_pending`, o `state` e o `iss`. Isso acontece quando as **Regras de apps** do workspace exigem aprovação para novas conexões, ou quando quem conecta não tem a permissão **Gerenciar apps conectados** no workspace e usa **Pedir aprovação** na revisão. O pedido vai para quem gerencia os apps do workspace e vence em 7 dias.
 
 Mostre à pessoa que a conexão aguarda aprovação. Ela recebe um e-mail quando o pedido for decidido e, aprovado, conecta de novo pelo seu app.
 
 ### Menos escopos do que o pedido
 
 O cliente pode conceder menos escopos do que o app pediu, pelas permissões de quem autoriza ou pelo teto das Regras de apps do workspace. Use sempre o campo `scope` da resposta do token.
+
+### Escopo bloqueado pelas Regras de apps
+
+Um escopo que o app pediu e que fica acima do teto das **Regras de apps** do workspace não é descartado: ele fica guardado na conexão, bloqueado. A tela de autorização avisa que a permissão passa a valer nesta conexão se a política liberar.
+
+- O escopo bloqueado não vem no `scope` da resposta do token nem no access token. Nada muda no formato.
+- Quando quem gerencia os apps do workspace sobe o teto em **Apps** → **Regras de apps**, o escopo passa a valer na conexão sem nova autorização. Ele entra no `scope` na próxima renovação do token: o `scope` do refresh segue a política, dentro do que o app pediu.
+- Se o teto baixar de novo, o escopo sai da conexão e volta a ficar guardado.
+- Na renovação, o escopo também passa pelas permissões atuais de quem autorizou. Se essa pessoa não pode mais conceder o escopo, ele não entra.
+- Só o escopo cortado pelo teto das Regras de apps fica guardado. O cortado pelas permissões de quem autoriza não fica: para ele, peça nova autorização.
+- Com a [URL de eventos](/apps/events) configurada, a mudança nos escopos da conexão gera `APP_CONNECTION_UPDATED`.
 
 ## Trocar o código pelo token
 
@@ -111,6 +131,9 @@ O access token é um JWT assinado. As chaves públicas estão em `https://auth.o
 | `grant_id` | O id da conexão |
 | `scope` | Os escopos concedidos |
 | `instance_ids` | O canal da conexão |
+| `app_id` | O id do app |
+| `installation_id` | O id da conexão, igual a `grant_id` |
+| `gty` | `authorization_code`, no token de conexão, ou `client_credentials`, no da [conta de serviço](/apps/service-account) |
 
 ## Chamar a API
 
@@ -125,7 +148,7 @@ Envie `Authorization: Bearer <access_token>` em `https://api.omni.z-api.io/v1`.
 As recusas do token seguem o padrão OAuth. Veja [Erros](/apps/reference#erros).
 
 <Note>
-  **Token recusado antes de vencer.** Um `401` com `error="invalid_token"` para um access token ainda dentro da validade quer dizer que a conexão não vale mais: foi revogada, ou o app foi suspenso. Não repita o mesmo token. Renove pelo `refresh_token`; se a renovação também falhar, peça nova autorização.
+  **Token recusado antes de vencer.** Um `401` com `error="invalid_token"` para um access token ainda dentro da validade quer dizer que a conexão não vale mais: foi revogada, ou o app foi suspenso. Um access token emitido antes de uma suspensão continua recusado mesmo depois de o app ser reativado. Não repita o mesmo token. Renove pelo `refresh_token`; se a renovação também falhar, peça nova autorização.
 </Note>
 
 ## Renovar o token
