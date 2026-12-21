@@ -1,0 +1,107 @@
+---
+title: "Eventos do app"
+description: "Uma URL de eventos no app recebe, assinados, os eventos dos canais de todos os clientes que conectaram o app"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+A URL de eventos é configurada **no app, uma vez só**, e não em cada cliente. Todo workspace que conecta o app passa a entregar nessa URL os eventos do canal escolhido na conexão, assinados com o segredo do app. O cliente não configura nada.
+
+## Configurar em Meus apps
+
+Em [Meus apps](https://app.omni.z-api.io/app/developer-apps), abra o app e vá à aba **Eventos**:
+
+1. Informe uma URL `https`, sem usuário e senha na URL e fora de rede interna.
+2. Escolha os eventos e grave.
+3. Na primeira gravação, o {projectName} mostra o segredo dos eventos, que começa com `whsec_`. **Ele aparece uma vez só:** guarde no seu servidor.
+
+A URL e os eventos fazem parte da [versão do app](/apps/introduction#versões-do-app): a mudança vai ao ar quando você libera a versão.
+
+| Evento | Quando | Escopo que a conexão precisa ter |
+|---|---|---|
+| `MESSAGE_RECEIVED` | Mensagem recebida | `messages:read` |
+| `MESSAGE_DELIVERY` | Mensagem enviada pelo canal, com o conteúdo | `messages:read` |
+| `MESSAGE_STATUS` | Status da mensagem (enviada, entregue, lida, falhou) | `messages:read` |
+| `CONNECTED` | Canal conectado | `channels:read` |
+| `DISCONNECTED` | Canal desconectado | `channels:read` |
+
+- Só chegam eventos do canal escolhido em cada conexão, nunca dos outros canais do workspace.
+- Sem `messages:read` na conexão, só chegam `CONNECTED` e `DISCONNECTED`.
+- Quando a conexão é revogada, os eventos dela param.
+
+## Corpo
+
+Os eventos de mensagem e de canal seguem o formato `DEFAULT` dos webhooks do {projectName} ([formatos de payload](/webhooks/introduction#formatos-de-payload) e [payloads](/webhooks/payloads)). Na raiz, o corpo traz também o bloco `connection`, que diz de qual conexão o evento veio:
+
+```json
+{
+  "message": { "...": "..." },
+  "messageEventType": "NEW_MESSAGE",
+  "connection": {
+    "workspace": "01A1F06CE3297E63B095FFA7820F2A8C",
+    "clientId": "app_crm_exemplo"
+  }
+}
+```
+
+Confira se `connection.clientId` é o `client_id` do seu app e use `connection.workspace` para achar os tokens daquela conexão.
+
+## Assinatura e entrega
+
+Toda entrega é assinada com o segredo `whsec_` do app, como os webhooks de canal: cabeçalho `x-webhook-signature` (`t=...,v1=...`) e `x-idempotency-key`, que entra na string assinada. A chave do HMAC é o segredo inteiro, com o prefixo `whsec_`. O cálculo e os exemplos em Node.js e Python estão em [Assinatura HMAC](/webhooks/signature). Recuse a requisição se a assinatura não bater.
+
+- Responda `2xx` em até 5 segundos e processe depois.
+- A mesma entrega pode chegar mais de uma vez. Use o `x-idempotency-key` para ignorar a repetida: compare o valor inteiro.
+- As novas tentativas seguem as regras dos webhooks: só `408`, `429`, `5xx`, tempo esgotado e erro de conexão geram nova tentativa, e outro `4xx` encerra a entrega. Veja [Como funciona a entrega de webhooks](/webhooks/how-delivery-works).
+
+### Trocar o segredo
+
+Na aba **Eventos**, gere um segredo novo com o código de verificação em duas etapas. O valor aparece uma vez. As entregas novas usam o segredo novo; as que já estavam em nova tentativa podem chegar com o anterior até o fim das tentativas. Nesse período, aceite os dois.
+
+### Evento de teste
+
+Na aba **Eventos**, **Enviar evento de teste** manda à sua URL um evento `APP_TEST`, assinado com o segredo do app, sem precisar de nenhum workspace conectado. O limite é de 10 por hora.
+
+```json
+{
+  "event": "APP_TEST",
+  "connection": {
+    "workspace": "01A1F06CE3297E63B095FFA7820F2A8C",
+    "clientId": "app_crm_exemplo"
+  },
+  "sentAt": "2026-12-21T12:00:00Z"
+}
+```
+
+## Eventos de ciclo de vida da conexão
+
+Com a URL de eventos configurada, o app recebe também os eventos da própria conexão. Eles não se escolhem na lista de eventos: chegam sempre. Conexões feitas antes de a URL existir não geram `APP_CONNECTION_CREATED`.
+
+| Evento | Quando |
+|---|---|
+| `APP_CONNECTION_CREATED` | Um cliente conectou o app |
+| `APP_CONNECTION_UPDATED` | A conexão mudou: escopos, canal ou estado |
+| `APP_CONNECTION_REVOKED` | A conexão foi revogada: pare de usar o token dela |
+
+```json APP_CONNECTION_REVOKED
+{
+  "event": "APP_CONNECTION_REVOKED",
+  "connection": {
+    "workspace": "01A1F06CE3297E63B095FFA7820F2A8C",
+    "clientId": "app_crm_exemplo",
+    "grantId": "01A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6"
+  },
+  "status": "REVOKED",
+  "reason": "REVOKED_BY_USER",
+  "replacedByGrantId": null,
+  "scope": "",
+  "instanceIds": ["01A1F06D2E9D733C9EF279ED2191F0BB"],
+  "sequence": 4,
+  "occurredAt": "2026-12-21T12:00:00Z"
+}
+```
+
+- `status`: `ACTIVE`, `SUSPENDED` ou `REVOKED`. Com `ACTIVE`, `reason` vem `null`. Fora de `ACTIVE`, `scope` vem vazio.
+- `reason` vem de uma lista fechada: `REVOKED_BY_USER`, `REVOKED_BY_WORKSPACE`, `REVOKED_BY_APP`, `APP_BLOCKED`, `CONNECTION_REPLACED`, `TOKEN_REUSE`, `EXPIRED`, `AUTHORIZER_LOST_ACCESS`, `WORKSPACE_UNAVAILABLE`, `WORKSPACE_POLICY` ou `OTHER`. Trate um valor que você não conhece como revogação.
+- **Ordem:** dentro de uma conexão, use `sequence`. Ele só cresce, mas pode ter saltos: o maior é o estado mais novo, e o evento com `sequence` menor que o último que você guardou deve ser ignorado. Entre conexões diferentes não há ordem garantida: o `CREATED` de uma conexão nova pode chegar antes do `REVOKED` da conexão que ela substituiu.
+- **Entrega:** pelo menos uma vez, com as mesmas assinatura e novas tentativas dos outros eventos. `occurredAt` é quando a mudança foi percebida, até 60 segundos depois da causa. O evento nunca traz token, segredo, e-mail nem nome de pessoa.

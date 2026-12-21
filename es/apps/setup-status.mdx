@@ -1,0 +1,60 @@
+---
+title: "Configuración pendiente"
+description: "Avisa a Omni Z-API que la conexión todavía necesita un paso en tu app, con el enlace para que el cliente continúe"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Úsalo cuando tu app todavía necesita un paso después de la autorización: elegir una bandeja de entrada, informar una clave, terminar un registro. Sin ese aviso, la conexión ya aparece como activa en **Apps conectadas** mientras el cliente todavía está en tu pantalla de configuración.
+
+<Steps>
+  <Step title="Avisa que está pendiente">
+    Después de cambiar el código por el token, llama a `POST https://auth.omni.z-api.io/oauth2/setup` con `status=pending` y el enlace para que el cliente continúe.
+  </Step>
+  <Step title="El cliente ve el aviso">
+    En {projectName}, la conexión muestra la etiqueta **Configuración pendiente** y el botón **Continuar configuración**, que abre tu enlace en otra pestaña. Solo quien autorizó ve el botón.
+  </Step>
+  <Step title="Avisa que terminó">
+    Cuando el cliente termine, llama a la misma ruta con `status=complete`. La etiqueta desaparece.
+  </Step>
+</Steps>
+
+<CodeGroup>
+
+```bash Avisar pendiente
+curl -X POST https://auth.omni.z-api.io/oauth2/setup \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  --data-urlencode "token=$REFRESH_TOKEN" \
+  --data-urlencode "status=pending" \
+  --data-urlencode "continue_uri=https://crm.exemplo.com.br/omni/configurar?conexao=abc123" \
+  --data-urlencode "expires_in=1800"
+```
+
+```bash Concluir
+curl -X POST https://auth.omni.z-api.io/oauth2/setup \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  --data-urlencode "token=$REFRESH_TOKEN" \
+  --data-urlencode "status=complete"
+```
+
+</CodeGroup>
+
+## Reglas
+
+- Quien llama es tu servidor, con HTTP Basic (`client_id` y `client_secret`). La app pública, sin secreto, no usa esta ruta: recibe `401`.
+- `token`: el access token o el refresh token de la conexión. Tiene que ser de tu app y de una conexión activa.
+- `continue_uri`: obligatorio en `pending`. `https`, hasta 2.048 caracteres, sin fragmento y en el mismo host de una de las direcciones de retorno de la app.
+- `expires_in`: opcional, de 60 a 86.400 segundos. Sin él, 30 minutos.
+- La pendencia es solo un aviso: el token y los eventos siguen funcionando, para que tu paso de configuración pueda usarlos. Pasado el plazo, la etiqueta desaparece y la conexión sigue activa. Si tu app desiste de la configuración, revoca el token.
+- Repetir `pending` cambia el enlace y el plazo. Repetir `complete` responde `204`.
+- Hasta 60 avisos por minuto por app.
+
+## Respuestas
+
+| Status | Cuerpo | Cuándo |
+|---|---|---|
+| `204` | — | Aviso guardado (`pending`) o pendencia cerrada (`complete`) |
+| `400` | `{"error": "invalid_request"}` | Falta `token` o `status`; `continue_uri` o `expires_in` fuera de la regla; host del enlace distinto de las direcciones de retorno de la app |
+| `400` | `{"error": "invalid_token"}` | Token desconocido, de otra app o de una conexión que no está activa |
+| `401` | `{"error": "invalid_client"}` | Sin Basic, secreto incorrecto o app pública |
+| `429` | `{"error": "temporarily_unavailable"}` | Más de 60 avisos en el minuto. Viene con `Retry-After: 60` |

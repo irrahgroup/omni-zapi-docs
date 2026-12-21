@@ -1,0 +1,134 @@
+---
+title: "Reference"
+description: "OAuth endpoints, scopes and routes, errors, limits and security for Omni Z-API OAuth apps"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+## OAuth endpoints
+
+The authorization server is `https://auth.omni.z-api.io`.
+
+| Method | Path | Use | App authentication |
+|---|---|---|---|
+| `GET` | `/oauth2/authorize` | Start the authorization, in the browser | — |
+| `POST` | `/oauth2/token` | Exchange the code and refresh | HTTP Basic, or `client_id` in the body (public app) |
+| `POST` | `/oauth2/revoke` | Revoke the token | HTTP Basic, or `client_id` in the body (public app) |
+| `POST` | `/oauth2/setup` | Report [setup pending](/en/apps/setup-status) or complete | HTTP Basic |
+| `GET` | `/oauth2/jwks` | Token public keys | — |
+| `GET` | `/.well-known/oauth-authorization-server` | Server metadata (RFC 8414) | — |
+
+The API is `https://api.omni.z-api.io`, and the resource metadata is at `https://api.omni.z-api.io/.well-known/oauth-protected-resource`.
+
+{projectName} has no introspection, PAR, device authorization or OpenID Connect: `/oauth2/introspect`, `/oauth2/par` and `/oauth2/device_authorization` respond `404`. The token is a signed JWT: verify the signature with the keys from `/oauth2/jwks` and read the claims. The API is what ensures that a revoked token, or one with a reduced scope, stops working, within 5 seconds, on every route.
+
+## Scopes and routes
+
+The app only gets what it requested and the customer approved. The routes are under `https://api.omni.z-api.io/v1`.
+
+| Scope | Routes | The authorizing person needs |
+|---|---|---|
+| `channels:read` | `GET /channels`, `GET /channels/{id}`, WhatsApp Web status and device, group, contact and message capabilities, `GET /channels/{id}/call-settings` and reading the channel webhooks | Permission to view channels |
+| `channels:write` | `PATCH /channels/{id}/call-settings` | Permission to manage the workspace and the two-factor verification code |
+| `messages:send` | `POST /channels/{id}/messages`, the `send-*` routes and `POST /channels/{id}/messages/{messageId}/choice` | Permission to manage the workspace |
+| `messages:write` | Edit message: `PUT /channels/{id}/messages/{messageId}`, or sending with `content.body.editMessageId` | Permission to manage the workspace |
+| `messages:delete` | `DELETE /channels/{id}/messages/{messageId}` | Permission to manage the workspace and the two-factor verification code |
+| `message_forwards:write` | `POST /channels/{id}/messages/{messageId}/forward` | Permission to manage the workspace |
+| `message_pins:write` | `POST` and `DELETE /channels/{id}/messages/{messageId}/pin` | Permission to manage the workspace |
+| `templates:read` | List and get templates; `GET /whatsapp/businesses` | Permission to view templates |
+| `templates:write` | Sync, create and edit templates and upload template media | Permission to manage the workspace and the two-factor verification code |
+| `flows:read` | List and get flows; `GET /whatsapp/businesses` | Permission to view templates |
+| `flows:write` | Sync, create and edit flows | Permission to manage the workspace and the two-factor verification code |
+| `messages:read` | Does not unlock a route: unlocks the [message events](/en/apps/events) of the connection's channel | Permission to manage the workspace and the two-factor verification code |
+
+By default, the workspace **App rules** only allow `channels:read`, `templates:read` and `flows:read`. The other scopes only apply after an administrator raises this cap, under **Apps** → **App rules**.
+
+### Out of reach for apps
+
+These routes respond `403` to an app token, with any scope. Use the customer's own Secret Key:
+
+- create, connect, activate, disconnect, deactivate, cancel and delete channels, and generate a QR code;
+- write channel webhooks, the global webhook and the account default; the delivery center and webhook health;
+- groups and contacts, except the capabilities; WhatsApp Web operations, except the capabilities;
+- subscription and billing.
+
+Validating a template or flow, deleting a template, and publishing, deprecating or deleting a flow are only available through [MCP](/en/security/mcp).
+
+## Errors
+
+API refusals of the token follow the OAuth standard: the body has `error`, and the `WWW-Authenticate` header repeats the reason.
+
+| Status | Body | When | What to do |
+|---|---|---|---|
+| `401` | `{"error": "invalid_token"}` | Expired, revoked or invalid token | Refresh; if it fails, request a new authorization |
+| `403` | `{"error": "insufficient_scope"}` | The route requires a scope the token does not have, or is not open to apps | Read the `scope` from `WWW-Authenticate` and request a new authorization with it |
+| `403` | `{"error": "forbidden"}` | Inactive or blocked workspace, or a whole-workspace route on a per-channel connection | Tell the customer |
+| `403` | `{"error": "ip_not_allowed"}` | The workspace [restricts IPs](/en/security/ip-restriction) and yours is not on the list | Ask the customer to allow your server's IP |
+| `404` | `{"error": "Resource not found"}` | Resource from another workspace, another channel, or nonexistent | Check the id and the connection's channel |
+| `409` | `idempotency_in_progress` | Request with the same `Idempotency-Key` still in progress | Wait for `Retry-After: 1` |
+| `422` | `idempotency_key_reused` | Same `Idempotency-Key` with a different body | Use a new key |
+| `400` | `idempotency_key_invalid` | `Idempotency-Key` in an invalid format | Fix the key |
+| `429` | `{"error": "send_limit_exceeded"}` | The connection's daily send limit | Wait for `Retry-After` |
+| `503` | `{"error": "temporarily_unavailable"}` | Temporary unavailability | Try again after `Retry-After` |
+
+```http Example: 403 for scope
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_scope", scope="messages:send"
+
+{ "error": "insufficient_scope" }
+```
+
+On the authorization server:
+
+| Error | When | What to do |
+|---|---|---|
+| `invalid_target` | Authorization without `resource`, with more than one, or with another value | Send `resource=https://api.omni.z-api.io` |
+| `invalid_grant` | Code expired or already used | Restart the authorization |
+| `invalid_grant` with `grant_revoked` or `grant_unavailable` | Refresh refused: connection revoked (including for refresh reuse) or unavailable | Request a new authorization |
+| `invalid_client` | Wrong `client_id` or secret | Check the credentials and the HTTP Basic |
+| `access_denied` with `approval_pending` | The connection is awaiting an administrator's approval | Wait; the person connects again when approved |
+| `temporarily_unavailable` | Per-minute limit reached or temporary unavailability | Wait for `Retry-After` |
+
+## Limits
+
+Windows are 1 minute. Above the limit, the response is `429` with `Retry-After`. Wait that long before trying again.
+
+| What | Limit |
+|---|---|
+| Refreshes per connection | 30 per minute |
+| Token exchanges per app | 3,000 per minute |
+| Public app token exchanges, per IP | 30 per minute |
+| Authorizations per IP | 30 per minute |
+| Revocations per app | 60 per minute |
+| Public app revocations, per IP | 30 per minute |
+| Setup pending notices per app | 60 per minute |
+| Channels per connection | 1 |
+
+```http 429 on the authorization server
+HTTP/1.1 429 Too Many Requests
+Retry-After: 60
+Cache-Control: no-store
+
+{ "error": "temporarily_unavailable" }
+```
+
+### Daily send limit
+
+Each connection has a daily send limit, set in the workspace App rules: 1,000 by default, from 1 to 100,000 per UTC day.
+
+- Sending, forwarding and replying to an option count, including a send that fails later.
+- Above the limit, the response is `429` with `{"error": "send_limit_exceeded"}` and `Retry-After` until 00:00 UTC.
+- The `/v1` API has no per-minute limit for the app token.
+
+## Security
+
+- Store the app secret and the refresh tokens only on the server, encrypted. Never in the browser, the mobile app or the repository.
+- Generate a new `state` and `code_verifier` for each authorization.
+- Check the `iss` on the callback and the event signature with a constant-time comparison.
+- Request the minimum scopes. Requesting too many blocks the review and scares the customer.
+- **Planned secret rotation:** keep the previous one for 24 hours and update your servers within that window.
+- **Suspected leak:** rotate the secret without keeping the previous one and use [Revoke all connections](/en/apps/publish#revoke-all-connections).
+
+## API versions
+
+The API is versioned in the path (`/v1`). Breaking changes ship in a new version. New fields may appear at any time: ignore the ones you do not know. Each change goes into the [changelog](/en/changelog), with the production date, the before, the after and what to do.

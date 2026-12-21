@@ -1,0 +1,82 @@
+---
+title: "OAuth apps"
+description: "Integrate your system with Omni Z-API through an OAuth app: integration types, setup in My apps and app versions"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+With an OAuth app, the customer authorizes your system in {projectName}, chooses the workspace and the channel, and approves the permissions. Your system gets a token with those permissions and can read the channel, send messages and receive events on the customer's behalf, without seeing their password or Secret Key.
+
+- **OAuth 2.0 with PKCE:** authorization code flow, with `S256` required.
+- **10-minute token:** ES256 JWT, with rotating refresh.
+- **One channel per connection:** the customer chooses the channel on the authorization screen itself.
+- **Scopes per route:** the customer sees and approves each permission.
+- **Signed events:** one events URL in the app receives the events of all customers, with an HMAC-SHA256 signature.
+
+## Which integration type to use
+
+| Type | What for | Who authorizes | Reaches |
+|---|---|---|---|
+| **Published app** | Your product offered to any {projectName} customer, for example a CRM | Each customer, on the {projectName} authorization screen | Each workspace that authorized, on the chosen channel |
+| **Testing app** | The app before publishing, or an integration for your workspace only | Someone in your workspace | Your workspace only |
+| **Secret Key** | Direct API use by the customer themselves (not an app) | The Owner or an Administrator creates the key | The key's workspace, within its permissions |
+
+Every app starts **Testing**. It only leaves your workspace after the [team review](/en/apps/publish), published in the App store or by link only. The Secret Key is covered in [Authentication](/en/authentication).
+
+<Note>
+  For an AI assistant (Claude, ChatGPT, Cursor and others) to use the workspace, use the [MCP server](/en/security/mcp), not an app. The app token does not work on MCP, and the MCP token does not work on the API.
+</Note>
+
+## Create the app
+
+To create apps, the workspace must be part of the developer program. Ask support to enable it. Without it, creation responds `403` with `{"error": "developer_program_required"}`.
+
+<Steps>
+  <Step title="Open My apps">
+    In the panel, open [My apps](https://app.omni.z-api.io/app/developer-apps) and click **Create app**. Only people who manage the workspace's apps create and change apps.
+  </Step>
+  <Step title="Fill in the details">
+    Enter the name, the redirect URIs, the scopes and the app type (see the table below). An app with a secret asks for the two-factor verification code.
+  </Step>
+  <Step title="Save the credentials">
+    Write down the `client_id` and the `client_secret`. The secret is shown only once.
+  </Step>
+</Steps>
+
+| Field | Rule |
+|---|---|
+| Name | Up to 60 characters. Shown on the authorization screen |
+| Redirect URIs | `https`, exact match, no fragment. Local addresses (`localhost`, `127.0.0.1`) and custom schemes are not accepted: to test on your machine, use an `https` tunnel |
+| Scopes | The ones the app can request, from the [scope list](/en/apps/reference#scopes-and-routes) |
+| Type | **Confidential:** has a server and keeps the secret; authenticates with HTTP Basic. **Public:** runs in the browser, without a secret; uses only PKCE and sends the `client_id` |
+
+Each workspace has up to 20 apps, of which up to 5 published.
+
+### Rotate the secret
+
+In **My apps**, rotate the app secret with the two-factor verification code. Choose between keeping the previous secret valid for another 24 hours, so you can update your servers without breaking the integration, or cutting it off immediately, in case of a leak.
+
+## App versions
+
+Every change to the app (name, redirect URIs, scopes, publisher details and events) goes into a **draft**. The draft only goes live when you click **Release version**, with the two-factor verification code. Each release becomes a version in the app history.
+
+- A new scope only reaches a connection when the customer authorizes again.
+- A removed scope leaves the connections on release.
+- In a published app, some changes go through a new review before going live. See [What reopens the review](/en/apps/publish#what-reopens-the-review).
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/en/apps/quickstart">
+    From authorization to the first call, with examples in Node.js, Python and curl.
+  </Card>
+  <Card title="Authorization and token" icon="key" href="/en/apps/authorization">
+    PKCE, `resource`, `state`, `iss`, refresh and revocation.
+  </Card>
+  <Card title="App events" icon="bell" href="/en/apps/events">
+    One events URL for all customers that connected the app.
+  </Card>
+  <Card title="Publish the app" icon="store" href="/en/apps/publish">
+    What the app needs for review and how it reaches the App store.
+  </Card>
+</CardGroup>

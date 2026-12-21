@@ -1,0 +1,214 @@
+---
+title: "Quickstart"
+description: "From app setup to the first message sent with the Omni Z-API OAuth token"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+<Steps>
+  <Step title="Create the app">
+    In [My apps](https://app.omni.z-api.io/app/developer-apps), create the app and save the `client_id` and the `client_secret`. See [Create the app](/en/apps/introduction#create-the-app).
+  </Step>
+  <Step title="Send the person to authorize">
+    Redirect the browser to `https://auth.omni.z-api.io/oauth2/authorize`, with PKCE, `state` and `resource`.
+  </Step>
+  <Step title="Exchange the code for the token">
+    On your server, call `POST https://auth.omni.z-api.io/oauth2/token`. The response has the channel the person chose in `instance_ids`.
+  </Step>
+  <Step title="Send the message">
+    Call `POST https://api.omni.z-api.io/v1/channels/{channelId}/messages` with the token.
+  </Step>
+</Steps>
+
+| | Value |
+|---|---|
+| Authorization | `https://auth.omni.z-api.io/oauth2/authorize` |
+| Token | `https://auth.omni.z-api.io/oauth2/token` |
+| API | `https://api.omni.z-api.io/v1` |
+| `resource` | `https://api.omni.z-api.io` |
+
+<Warning>
+  Sending in step 4 depends on the workspace **App rules**. By default, they only let apps read channels, templates and flows, and the token comes without `messages:send`. Check the `scope` field of the token response. See [Scopes and routes](/en/apps/reference#scopes-and-routes).
+</Warning>
+
+## Example server
+
+The example below is a complete server: the connect page, the callback page, the code exchange and the channel lookup. Set the environment variables and run it.
+
+<CodeGroup>
+
+```javascript Node.js (Express)
+// npm i express express-session  ·  Node 18+
+import crypto from 'node:crypto';
+import express from 'express';
+import session from 'express-session';
+
+const AUTH = 'https://auth.omni.z-api.io';
+const API = 'https://api.omni.z-api.io';
+const RESOURCE = 'https://api.omni.z-api.io';
+const { CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, SESSION_SECRET } = process.env;
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(session({
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
+}));
+
+const random = () => crypto.randomBytes(32).toString('base64url');
+
+app.get('/omni/conectar', (req, res) => {
+  const state = random();
+  const verifier = random();
+  req.session.omni = { state, verifier };
+  const url = new URL('/oauth2/authorize', AUTH);
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: 'channels:read messages:send',
+    state,
+    code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    resource: RESOURCE,
+  });
+  res.redirect(url.toString());
+});
+
+app.get('/omni/retorno', async (req, res) => {
+  const saved = req.session.omni;
+  delete req.session.omni;
+  if (!saved || req.query.state !== saved.state) return res.status(400).send('invalid state');
+  if (req.query.error) return res.status(400).send(`authorization not completed: ${req.query.error_description || req.query.error}`);
+  if (req.query.iss !== AUTH) return res.status(400).send('unexpected issuer');
+
+  const basic = Buffer.from(`${encodeURIComponent(CLIENT_ID)}:${encodeURIComponent(CLIENT_SECRET)}`).toString('base64');
+  const r = await fetch(`${AUTH}/oauth2/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: String(req.query.code),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: saved.verifier,
+    }),
+  });
+  const token = await r.json();
+  if (!r.ok) return res.status(502).send(`exchange failed: ${token.error}`);
+  await saveTokens(token); // your function: store the refresh_token encrypted, on the server
+
+  const channelId = token.instance_ids[0];
+  const channel = await (await fetch(`${API}/v1/channels/${channelId}`, {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+  })).json();
+  res.json({ scopes: token.scope, channel });
+});
+
+app.listen(3000);
+```
+
+```python Python (Flask)
+# pip install flask requests
+import base64, hashlib, os, secrets
+from urllib.parse import urlencode
+
+import requests
+from flask import Flask, abort, jsonify, redirect, request, session
+
+AUTH = "https://auth.omni.z-api.io"
+API = "https://api.omni.z-api.io"
+RESOURCE = "https://api.omni.z-api.io"
+CLIENT_ID = os.environ["CLIENT_ID"]
+CLIENT_SECRET = os.environ["CLIENT_SECRET"]
+REDIRECT_URI = os.environ["REDIRECT_URI"]
+
+app = Flask(__name__)
+app.secret_key = os.environ["SESSION_SECRET"]
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+@app.get("/omni/conectar")
+def conectar():
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    session["omni"] = {"state": state, "verifier": verifier}
+    return redirect(f"{AUTH}/oauth2/authorize?" + urlencode({
+        "response_type": "code",
+        "client_id": CLIENT_ID,
+        "redirect_uri": REDIRECT_URI,
+        "scope": "channels:read messages:send",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "resource": RESOURCE,
+    }))
+
+
+@app.get("/omni/retorno")
+def retorno():
+    saved = session.pop("omni", None)
+    if not saved or not secrets.compare_digest(request.args.get("state", ""), saved["state"]):
+        abort(400)
+    if request.args.get("iss") != AUTH or "error" in request.args:
+        abort(400)
+    r = requests.post(f"{AUTH}/oauth2/token", auth=(CLIENT_ID, CLIENT_SECRET), timeout=10, data={
+        "grant_type": "authorization_code",
+        "code": request.args["code"],
+        "redirect_uri": REDIRECT_URI,
+        "code_verifier": saved["verifier"],
+    })
+    if r.status_code != 200:
+        abort(502)
+    token = r.json()
+    save_tokens(token)  # your function: store the refresh_token encrypted, on the server
+    channel_id = token["instance_ids"][0]
+    canal = requests.get(f"{API}/v1/channels/{channel_id}", timeout=10,
+                         headers={"Authorization": f"Bearer {token['access_token']}"}).json()
+    return jsonify(scopes=token["scope"], channel=canal)
+```
+
+</CodeGroup>
+
+## Send the message
+
+With the `access_token` and the connection's channel, send the message:
+
+<CodeGroup>
+
+```bash curl
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},
+       "content":{"type":"TEXT","body":{"message":"Hi! Your order is out for delivery."}}}'
+```
+
+```javascript Node.js
+const r = await fetch(`https://api.omni.z-api.io/v1/channels/${channelId}/messages`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    recipient: { identifier: '5511999999999' },
+    content: { type: 'TEXT', body: { message: 'Hi! Your order is out for delivery.' } },
+  }),
+});
+if (r.status === 401) { /* refresh the token and retry once */ }
+const { messageId } = await r.json();
+```
+
+```python Python
+r = requests.post(
+    f"https://api.omni.z-api.io/v1/channels/{channel_id}/messages",
+    headers={"Authorization": f"Bearer {access_token}"},
+    json={"recipient": {"identifier": "5511999999999"},
+          "content": {"type": "TEXT", "body": {"message": "Hi! Your order is out for delivery."}}},
+    timeout=10,
+)
+message_id = r.json()["messageId"]
+```
+
+</CodeGroup>
+
+The send body is the same as the [messages API](/en/messages/introduction). The token expires in 10 minutes: see [Refresh the token](/en/apps/authorization#refresh-the-token).
