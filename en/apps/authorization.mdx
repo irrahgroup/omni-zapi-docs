@@ -129,6 +129,7 @@ The access token is a signed JWT. The public keys are at `https://auth.omni.z-ap
 | `tenant_owner` | The workspace owner |
 | `client_id` | The app's `client_id` |
 | `grant_id` | The connection id |
+| `authorization_id` | The id of the authorization that issued the token. It stays the same across refreshes and changes with each new authorization on the same connection. Not present in the [service account](/en/apps/service-account) token |
 | `scope` | The granted scopes |
 | `instance_ids` | The connection's channel |
 | `app_id` | The app id |
@@ -148,7 +149,7 @@ Send `Authorization: Bearer <access_token>` to `https://api.omni.z-api.io/v1`.
 Token refusals follow the OAuth standard. See [Errors](/en/apps/reference#errors).
 
 <Note>
-  **Token refused before it expires.** A `401` with `error="invalid_token"` for an access token still within its validity means the connection is no longer valid: it was revoked, or the app was suspended. An access token issued before a suspension stays refused even after the app is reactivated. Do not retry the same token. Refresh with the `refresh_token`; if the refresh also fails, request a new authorization.
+  **Token refused before it expires.** A `401` with `error="invalid_token"` for an access token still within its validity means the connection is no longer valid: it was revoked, or the app was suspended. A token from before a new authorization that the app itself [revoked](#revoke) also gets this `401`: use the new tokens. An access token issued before a suspension stays refused even after the app is reactivated. Do not retry the same token. Refresh with the `refresh_token`; if the refresh also fails, request a new authorization.
 </Note>
 
 ## Refresh the token
@@ -190,7 +191,7 @@ curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
 </CodeGroup>
 
 - The response is `200`, including for a token that is already revoked, does not exist or belongs to another app. In those cases, nothing changes.
-- Revoking a token revokes the whole connection.
+- Revoking a token revokes the whole connection. The exception is a token from before a new authorization on the same connection: it revokes only that authorization's tokens, and the connection and the new tokens keep working. To disconnect, revoke the most recent token. See [Revocation](/en/authentication#revocation).
 - The revocation applies within 5 seconds on every API route. The same applies when the customer removes a scope: the route that depended on it starts responding `403`.
 - The public app sends the parameters in the body, without the `Authorization` header.
 
