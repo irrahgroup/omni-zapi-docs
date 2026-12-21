@@ -13,7 +13,7 @@ Every link below points to the English docs. The Portuguese page is the same pat
 
 | What | Host |
 |---|---|
-| Omni API | `https://api.omni.z-api.io/v1` |
+| Omni API | `https://api.omni.z-api.io` (most routes start with `/v1/...`; WhatsApp Official templates and flows are `/whatsapp/...`, without `/v1`. Always use the full path shown on each page) |
 | OAuth server | `https://auth.omni.z-api.io` |
 | Z-API Compatibility | `https://zapi.omni.z-api.io` |
 | Product MCP server (acts in a workspace) | `https://mcp.omni.z-api.io/mcp` |
@@ -71,7 +71,7 @@ Already have code that calls Z-API? The Z-API Compatibility layer keeps the Z-AP
 | Create | In My apps, create the app and store `client_id` and `client_secret` on the server | https://developer.omni.z-api.io/en/apps/introduction |
 | Authorize | Redirect to `https://auth.omni.z-api.io/oauth2/authorize` with `code_challenge_method=S256`, a new `state`, and `resource=https://api.omni.z-api.io`. On return, check `state` and `iss` | https://developer.omni.z-api.io/en/apps/authorization |
 | Token | `POST https://auth.omni.z-api.io/oauth2/token`. The access token lasts 600 s; the refresh token rotates. Use the `scope` and `instance_ids` from the response | https://developer.omni.z-api.io/en/apps/authorization |
-| Call the API | `Authorization: Bearer <access_token>` on `https://api.omni.z-api.io/v1`. Each route needs a scope; some routes (create or delete channels, write webhooks, billing) are closed to apps | https://developer.omni.z-api.io/en/apps/reference |
+| Call the API | `Authorization: Bearer <access_token>` on `https://api.omni.z-api.io`, with the full path of each route (`/v1/...`, or `/whatsapp/...` for templates and flows). Each route needs a scope; some routes (create or delete channels, write webhooks, billing) are closed to apps | https://developer.omni.z-api.io/en/apps/reference |
 | Events | One `https` events URL per app, set in My apps. Verify with the `whsec_` secret (same scheme as webhooks) and dedupe by `x-idempotency-key` | https://developer.omni.z-api.io/en/apps/events |
 | Pending setup | `POST https://auth.omni.z-api.io/oauth2/setup` with `status=pending` or `status=complete` | https://developer.omni.z-api.io/en/apps/setup-status |
 | Publish | Release the version, then submit for review (store or link only) | https://developer.omni.z-api.io/en/apps/publish |
