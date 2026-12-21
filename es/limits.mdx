@@ -1,0 +1,77 @@
+---
+title: "Límites"
+description: "Los límites documentados de la API Omni: límite diario de envío, límites OAuth, MCP del producto, reenvío de webhooks, multimedia y plantillas"
+keywords: ["rate limit", "límite de tasa", "429", "Retry-After", "send_limit_exceeded", "límite diario"]
+---
+
+Esta página reúne los límites documentados, cada uno con su página de origen. Por encima de un límite por tiempo, la respuesta es `429`. Cuando llega `Retry-After`, espera ese tiempo antes de intentar de nuevo.
+
+## Secret Key
+
+| Qué | Límite | Fuente |
+|---|---|---|
+| Límite diario de envío | La Secret Key no tiene el límite diario de envío de las conexiones OAuth | [Autenticación](/es/authentication#límite-diario-de-envío) |
+| Claves por workspace | Hasta 10 claves activas, contando la **Clave principal** | [Autenticación](/es/authentication#varias-claves) |
+
+## Apps OAuth
+
+Cada conexión tiene un límite diario de envío, definido en las Reglas de apps del workspace: 1.000 por defecto, de 1 a 100.000 por día UTC.
+
+- Cuentan el envío, el reenvío y la respuesta a opción, incluso el envío que falla después.
+- Por encima del límite, la respuesta es `429` con `{"error": "send_limit_exceeded"}` y `Retry-After` hasta las 00:00 UTC.
+- La API `/v1` no tiene límite por minuto para el token de app.
+- Una repetición devuelta por la [`Idempotency-Key`](/es/messages/introduction#reenvío-sin-duplicar) no cuenta en el límite.
+
+En el servidor de autorización, las ventanas son de 1 minuto:
+
+| Qué | Límite |
+|---|---|
+| Renovaciones por conexión | 30 por minuto |
+| Intercambios de token por app | 3.000 por minuto |
+| Intercambios de token de app pública, por IP | 30 por minuto |
+| Autorizaciones por IP | 30 por minuto |
+| Revocaciones por app | 60 por minuto |
+| Revocaciones de app pública, por IP | 30 por minuto |
+| Avisos de configuración pendiente por app | 60 por minuto |
+| Tokens por cuenta de servicio | 30 por minuto |
+| Canales elegidos por cuenta de servicio | 100, o todos los canales del workspace |
+| Canales por conexión | 1 |
+
+Fuente: [Referencia de las apps](/es/apps/reference#límites).
+
+## MCP del producto
+
+Cada conexión de IA tiene límites por minuto. Por encima de uno de ellos, la herramienta responde que se alcanzó el límite, con el tiempo de espera, y no se hace nada.
+
+| Límite | Consultas y escrituras, sumadas | Solo escrituras y envíos |
+|---|---|---|
+| Por conexión | 120 por minuto | 20 por minuto |
+| Por conexión y herramienta | 30 por minuto | 10 por minuto |
+| Por workspace, sumando todas las conexiones | 600 por minuto | 60 por minuto |
+
+El envío también cuenta en el **Límite de mensajes por día por conexión** de las reglas de las IA: de 1 a 100.000, 1.000 por defecto.
+
+Fuente: [Conectar una IA (MCP)](/es/security/mcp#límites).
+
+## Webhooks
+
+| Qué | Límite | Fuente |
+|---|---|---|
+| Reenvío de la misma entrega | 1 por minuto | [Central de entregas](/es/webhooks/deliveries) |
+| Entregas por lote de reenvío | Hasta 1.000 | [Reenviar las que fallaron](/es/webhooks/resend-deliveries) |
+| Lotes del mismo webhook | 1 cada 2 minutos | [Reenviar las que fallaron](/es/webhooks/resend-deliveries) |
+| Reenvíos por webhook | 50.000 por día UTC, sumando los individuales y los de lote | [Central de entregas](/es/webhooks/deliveries) |
+| Webhooks predeterminados por workspace | 5, contando los deshabilitados. Por encima, `422` | [Webhook predeterminado](/es/webhooks/default-webhooks#límite-por-workspace) |
+
+## Multimedia por URL
+
+Los límites de entrada son de 16 MB para video y de 100 MB para los demás tipos. En Meta Cloud API, el archivo por encima del límite se rechaza con `400` y `subCode` `MEDIA_TOO_LARGE`. Fuente: [Multimedia por URL](/es/messages/introduction#multimedia-por-url).
+
+## Plantillas de WhatsApp
+
+| Qué | Límite |
+|---|---|
+| Plantillas por WABA | 250, o 6.000 con el portafolio verificado y un número con nombre visible aprobado |
+| Creación por hora, por WABA | 100 |
+
+Estos límites son de la cuenta en Meta. Fuente: [Validación de plantillas](/es/templates/validation#cuántas-plantillas-caben-en-la-cuenta).

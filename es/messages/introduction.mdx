@@ -266,6 +266,23 @@ En los rechazos `422`, el `code` es `BUSINESS_RULE_VIOLATION`.
   Meta entrega la respuesta sin el fragmento citado cuando el mensaje original fue borrado o es antiguo, normalmente con más de 30 días. La API no rechaza la cita por la antigüedad del mensaje.
 </Note>
 
+## Reenvío sin duplicar
+
+Cuando la llamada de envío se corta por tiempo agotado o error de red, no sabes si el mensaje salió. Repetir la llamada puede enviar el mensaje dos veces.
+
+- **Con token OAuth** (de una [app conectada](/es/apps/introduction) o de una [cuenta de servicio](/es/apps/service-account)): envía el header `Idempotency-Key`, con 8 a 128 caracteres entre letras, números, `.`, `_`, `:` y `-`. Repetir el mismo pedido con la misma clave, dentro de 24 horas, devuelve la respuesta guardada, con el header `Idempotent-Replayed: true`, y el mensaje no sale de nuevo. La repetición no cuenta en el límite diario de envío.
+- **Con la Secret Key:** el `Idempotency-Key` se ignora, y cada llamada repetida es un envío nuevo. No hay protección contra envío duplicado. Si tu sistema necesita repetir envíos automáticamente, usa un token OAuth.
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $OAUTH_TOKEN" \
+  -H "Idempotency-Key: pedido-1024-confirmacion" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},"content":{"type":"TEXT","body":{"message":"Pedido confirmado"}}}'
+```
+
+La misma clave con otro cuerpo responde `422` `idempotency_key_reused`, y la repetición mientras el primer pedido aún está en curso responde `409` `idempotency_in_progress`. Consúltalos todos en [Errores de las apps](/es/apps/reference#errores) y en [Errores](/es/errors).
+
 ## Errores al enviar
 
 Cuando la API rechaza el envío, el mensaje no se envía. La respuesta trae el estado HTTP del motivo y el código del error:
@@ -370,3 +387,5 @@ Instagram, Messenger y Telegram también aceptan el envío y avisan el fallo des
 <Note>
   Los rechazos hechos antes de que el mensaje pase al envío, como una Secret Key no válida o una suscripción inactiva, llegan en otro formato, solo con el campo `error`.
 </Note>
+
+Todos los códigos documentados, con qué hacer en cada uno, están en [Errores](/es/errors). Los límites están en [Límites](/es/limits).

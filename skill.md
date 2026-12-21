@@ -51,6 +51,8 @@ curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
 
 Already have code that calls Z-API? The Z-API Compatibility layer keeps the Z-API paths and bodies; change the base URL to `https://zapi.omni.z-api.io` and send the Secret Key as `Authorization: Bearer`. It serves only WhatsApp Official and WhatsApp Web channels: https://developer.omni.z-api.io/en/z-api/introduction
 
+Pages under `/z-api/` (titles start with "Z-API · ") belong to this layer; for a new integration, use the Omni API pages.
+
 ## 3. Receive webhooks
 
 1. Create the webhook with `signing: true`: `POST /v1/channels/{channelId}/webhooks` with `url` and `events`. The `secret` comes only in that response. https://developer.omni.z-api.io/en/webhooks/create-webhook
@@ -61,7 +63,8 @@ Already have code that calls Z-API? The Z-API Compatibility layer keeps the Z-AP
 
 ## 4. Idempotency
 
-- OAuth app calls: write routes accept `Idempotency-Key`. Repeating a request with the same key returns the stored response. Same key with a different body: `422` `idempotency_key_reused`; still running: `409` `idempotency_in_progress` with `Retry-After: 1`. https://developer.omni.z-api.io/en/apps/reference#errors
+- OAuth token (app or service account): write routes accept `Idempotency-Key` (8 to 128 characters of `A-Z a-z 0-9 . _ : -`). Repeating the same request with the same key within 24 hours returns the stored response with `Idempotent-Replayed: true`, and the message is not sent again. Same key with a different body: `422` `idempotency_key_reused`; still running: `409` `idempotency_in_progress` with `Retry-After: 1`. https://developer.omni.z-api.io/en/messages/introduction#resending-without-duplicates
+- Secret Key: `Idempotency-Key` is ignored, and every retry is a new send. There is no duplicate protection; if your system must retry sends automatically, use an OAuth token.
 - Webhooks: `x-idempotency-key` is the same in every attempt of a delivery.
 
 ## 5. OAuth apps
@@ -91,5 +94,7 @@ Handle errors by the fields below, never by the `message` text, which can change
 | `429` `"error": "send_limit_exceeded"` | Daily send cap of the OAuth connection | Wait for `Retry-After` (00:00 UTC) |
 | `422` `code` `BUSINESS_RULE_VIOLATION`, `subCode` `CHANNEL_DISCONNECTED` | Channel not connected; nothing was sent | Reconnect the channel and send again |
 | `422` `subCode` `UNSUPPORTED_CHANNEL_TYPE` or `TEMPLATE_NOT_SUPPORTED` | The channel does not accept that type | Check what each channel accepts |
+
+All documented codes, with what to do for each: https://developer.omni.z-api.io/en/errors. Rate and daily limits: https://developer.omni.z-api.io/en/limits
 
 Sources: https://developer.omni.z-api.io/en/authentication, https://developer.omni.z-api.io/en/messages/introduction#send-errors, https://developer.omni.z-api.io/en/apps/reference#errors
