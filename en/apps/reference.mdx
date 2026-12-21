@@ -12,11 +12,13 @@ The authorization server is `https://auth.omni.z-api.io`.
 | Method | Path | Use | App authentication |
 |---|---|---|---|
 | `GET` | `/oauth2/authorize` | Start the authorization, in the browser | — |
-| `POST` | `/oauth2/token` | Exchange the code and refresh | HTTP Basic, or `client_id` in the body (public app) |
+| `POST` | `/oauth2/token` | Exchange the code, refresh and request the [service account](/en/apps/service-account) token | HTTP Basic, or `client_id` in the body (public app) |
 | `POST` | `/oauth2/revoke` | Revoke the token | HTTP Basic, or `client_id` in the body (public app) |
 | `POST` | `/oauth2/setup` | Report [setup pending](/en/apps/setup-status) or complete | HTTP Basic |
 | `GET` | `/oauth2/jwks` | Token public keys | — |
 | `GET` | `/.well-known/oauth-authorization-server` | Server metadata (RFC 8414) | — |
+
+The metadata lists `authorization_code`, `refresh_token` and `client_credentials` in `grant_types_supported`.
 
 The API is `https://api.omni.z-api.io`, and the resource metadata is at `https://api.omni.z-api.io/.well-known/oauth-protected-resource`.
 
@@ -41,7 +43,7 @@ The app only gets what it requested and the customer approved. The routes are un
 | `flows:write` | Sync, create and edit flows | Permission to manage the workspace and the two-factor verification code |
 | `messages:read` | Does not unlock a route: unlocks the [message events](/en/apps/events) of the connection's channel | Permission to manage the workspace and the two-factor verification code |
 
-By default, the workspace **App rules** only allow `channels:read`, `templates:read` and `flows:read`. The other scopes only apply after an administrator raises this cap, under **Apps** → **App rules**.
+By default, the workspace **App rules** only allow `channels:read`, `templates:read` and `flows:read`. The other scopes only apply after an administrator raises this cap, under **Apps** → **App rules**. A scope the app requested above the cap is kept on the connection and takes effect when the cap goes up. See [Scope blocked by the App rules](/en/apps/authorization#scope-blocked-by-the-app-rules).
 
 ### Out of reach for apps
 
@@ -86,6 +88,8 @@ On the authorization server:
 | `invalid_grant` | Code expired or already used | Restart the authorization |
 | `invalid_grant` with `grant_revoked` or `grant_unavailable` | Refresh refused: connection revoked (including for refresh reuse) or unavailable | Request a new authorization |
 | `invalid_client` | Wrong `client_id` or secret | Check the credentials and the HTTP Basic |
+| `unauthorized_client` | `grant_type=client_credentials` with a `client_id` that is not a [service account](/en/apps/service-account) one | Use the `svc_` `client_id` |
+| `invalid_scope` | In the service account, `scope` outside the permissions enabled in server access | Request only what is enabled |
 | `access_denied` with `approval_pending` | The connection is awaiting an administrator's approval | Wait; the person connects again when approved |
 | `temporarily_unavailable` | Per-minute limit reached or temporary unavailability | Wait for `Retry-After` |
 
@@ -102,6 +106,8 @@ Windows are 1 minute. Above the limit, the response is `429` with `Retry-After`.
 | Revocations per app | 60 per minute |
 | Public app revocations, per IP | 30 per minute |
 | Setup pending notices per app | 60 per minute |
+| Tokens per [service account](/en/apps/service-account) | 30 per minute |
+| Channels chosen per service account | 100, or every channel in the workspace |
 | Channels per connection | 1 |
 
 ```http 429 on the authorization server
@@ -119,6 +125,18 @@ Each connection has a daily send limit, set in the workspace App rules: 1,000 by
 - Sending, forwarding and replying to an option count, including a send that fails later.
 - Above the limit, the response is `429` with `{"error": "send_limit_exceeded"}` and `Retry-After` until 00:00 UTC.
 - The `/v1` API has no per-minute limit for the app token.
+
+## Email notices
+
+{projectName} emails the people who manage the apps of the workspace where the app was connected. AI apps and the MCP server are left out. Nobody in the workspace that owns the app gets these notices.
+
+| Notice | When | Who gets it |
+|---|---|---|
+| **App connected to the workspace** | A new third-party app connection. A new authorization on the same connection does not generate a notice | The people who manage the workspace's apps, except whoever connected |
+| **App connection disconnected from the workspace** | The connection was revoked: by whoever connected, by the people who manage the apps, by the app itself on `/oauth2/revoke`, by credential reuse, by a channel switch or by a platform rule. The email gives the reason. Several connections revoked together go in a single email | The people who manage the workspace's apps and whoever connected |
+| **An app connection is about to expire** and **An app connection expired** | The connection is close to expiring, or expired | The people who manage the workspace's apps |
+
+The app connected email has the app name, the workspace, the channel, who connected, the permissions and the permissions [blocked by the App rules](/en/apps/authorization#scope-blocked-by-the-app-rules). The app does not get these emails: to learn about each connection, use the [lifecycle events](/en/apps/events#connection-lifecycle-events).
 
 ## Security
 
