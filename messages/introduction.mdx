@@ -107,6 +107,9 @@ O corpo é sempre o desta API. Se a sua integração usa o corpo da Z-API, use a
 | `send-button-actions` | `INTERACTIVE_ACTION` | [Enviar botões de ação](/messages/send-interactive-action) |
 | `send-button-otp` | `INTERACTIVE_OTP` | [Enviar código com botão (OTP)](/messages/send-button-otp) |
 | `send-carousel` | `INTERACTIVE_CAROUSEL` | [Enviar carrossel](/messages/send-carousel) |
+| `send-text-status` | `TEXT_STATUS` | [Status do WhatsApp](#status-do-whatsapp) |
+| `send-image-status` | `IMAGE_STATUS` | [Status do WhatsApp](#status-do-whatsapp) |
+| `send-video-status` | `VIDEO_STATUS` | [Status do WhatsApp](#status-do-whatsapp) |
 
 - Em `send-document/{extension}`, o segmento `{extension}` é ignorado: a extensão vai no campo `extension` de cada anexo, como no `/messages`.
 - `send-template` só aceita canal Meta Cloud API (WhatsApp Oficial). Em outro canal, a API responde `422` `{"error": "operation not supported for this instance"}`.
@@ -122,7 +125,7 @@ Quando o corpo não serve para a rota, a API responde `400` com `"error": "inval
 <Note>
   As rotas abaixo não têm tipo equivalente nesta API. Elas respondem `422`, com qualquer credencial ou sem nenhuma, e nada é enviado:
 
-  `send-link-list`, `send-option-multi-list`, `send-button-pix`, `send-remove-reaction`, `send-poll`, `send-poll-vote`, `send-call`, `send-chat-expiration`, `send-text-status`, `send-image-status`, `send-video-status`, `send-order`, `send-request-payment`, `send-event`, `send-edit-event`, `send-event-response`, `send-comment`, `send-catalog`, `send-product` e `send-newsletter-admin-invite`.
+  `send-link-list`, `send-option-multi-list`, `send-button-pix`, `send-remove-reaction`, `send-poll`, `send-poll-vote`, `send-call`, `send-chat-expiration`, `send-order`, `send-request-payment`, `send-event`, `send-edit-event`, `send-event-response`, `send-comment`, `send-catalog`, `send-product` e `send-newsletter-admin-invite`.
 
   ```json
   {
@@ -133,6 +136,42 @@ Quando o corpo não serve para a rota, a API responde `400` com `"error": "inval
 
   No `message`, cada rota traz o próprio nome. Para enviar, use `POST /v1/channels/{channelId}/messages` com um dos [tipos disponíveis](#tipos-disponíveis).
 </Note>
+
+## Status do WhatsApp
+
+Num canal **WhatsApp Web**, `POST /v1/channels/{channelId}/send-text-status`, `send-image-status` e `send-video-status` publicam um status do WhatsApp. O mesmo vale para `POST /v1/channels/{channelId}/messages` com `content.type` `TEXT_STATUS`, `IMAGE_STATUS` ou `VIDEO_STATUS`. Antes, essas três rotas respondiam `422` `send_route_not_supported`.
+
+O corpo é o desta API, e o `recipient` é opcional. A legenda de imagem e de vídeo vai em `content.attachments[0].caption`.
+
+| `recipient.identifier` | Onde publica |
+|---|---|
+| Ausente, vazio, só dígitos ou qualquer valor sem `-` e sem `@g.us` | Status do número do canal |
+| `120363019502650977-group`, `5511999999999-1600000000-group` ou `5511999999999-1600000000` | Status do grupo. O formato antigo, sem `-group`, ganha o sufixo |
+| Outro valor com `-` ou `@g.us` | `400` `Invalid group id` |
+
+```json
+{
+  "recipient": { "identifier": "120363019502650977-group" },
+  "content": {
+    "type": "IMAGE_STATUS",
+    "attachments": [
+      { "url": "https://example.com/imagem.jpg", "caption": "Novidades da semana" }
+    ]
+  }
+}
+```
+
+A resposta é `200` com `{"messageId": "..."}`. O `200` só confirma que o pedido foi aceito: uma falha depois, como a de um grupo em que o canal não pode publicar, chega pelo [webhook](/webhooks/payloads#falha-de-envio-no-formato-z_api-whatsapp-web).
+
+| Status | Quando |
+|---|---|
+| `400` | `Invalid group id`, ou um campo de conteúdo ausente ou inválido, com o nome do campo na mensagem |
+| `400` | `VALIDATION_ERROR` com `subCode` `MEDIA_TOO_LARGE`: vídeo acima de 11.457.600 bytes. A mensagem cita o limite. O vídeo comum segue o limite de 16 MB |
+| `422` | `BUSINESS_RULE_VIOLATION` com `subCode` `STATUS_NOT_SUPPORTED`: o canal não é WhatsApp Web |
+
+Para publicar no status de um grupo, o canal precisa participar do grupo e, se só os administradores publicam, ser administrador.
+
+Estas rotas exigem o escopo `messages:send`, contam no teto diário de envio e, com token de app conectado, pedem o header `Idempotency-Key`. Veja [Token OAuth de app conectado](/authentication#token-oauth-de-app-conectado). Na compatibilidade Z-API, veja [Enviar status](/z-api/messages/send-status).
 
 ## Resposta da API
 
