@@ -6,16 +6,74 @@ openapi: "/pt/contacts/openapi.json GET /v1/channels/{channelId}/contacts/{conta
 
 import { ChannelBadges } from '/snippets/channel-support.mdx';
 
-<ChannelBadges scope="WEB_ONLY" lang="pt" />
+<ChannelBadges scope="GET_CONTACT" lang="pt" />
 
 ## Conceituação
 
-Dados de um contato.
+Dados de um contato. No WhatsApp Web, o `contact` é o telefone, `{phone}@c.us` ou o LID. No Instagram e no Messenger, é o id de quem mandou mensagem ao canal.
 
 <Note>
   Um id fora do formato responde `400` `invalid_request`. Um número que o canal não reconhece responde com a mensagem `The channel did not recognize this contact: ...` — o texto `Phone not exists` só aparece quando a própria Z-API devolve 4xx.
 </Note>
 
 <Note>
-  A consulta traz `photoUrl` (válida por ~48h) e **não** traz `lid`. `phone` vem `null` quando o contato só tem LID, e aí `id` é o LID. Os campos nulos aparecem no JSON.
+  No WhatsApp Web, a consulta traz `photoUrl` (válida por ~48h) e **não** traz `lid`. `phone` vem `null` quando o contato só tem LID, e aí `id` é o LID. `username` vem sempre `null`. Os campos nulos aparecem no JSON.
 </Note>
+
+## Instagram e Messenger
+
+A Meta só dá o perfil de quem mandou mensagem ao canal. O `contact` é o id dessa pessoa, o mesmo `sender.identifier` do [webhook de mensagem recebida](/webhooks/payloads#remetente-no-instagram-e-no-messenger): o IGSID no Instagram e o PSID no Messenger. São só dígitos, de 1 a 32. Telefone, `{phone}@c.us` e LID respondem `400` nesses canais.
+
+```bash
+GET /v1/channels/58907809F0964E998D36C87F10EBA60C/contacts/1543004190418164
+```
+
+```json
+{
+  "id": "1543004190418164",
+  "phone": null,
+  "name": "Ana Souza",
+  "shortName": null,
+  "profileName": null,
+  "vcardName": null,
+  "about": null,
+  "photoUrl": "https://scontent.cdninstagram.com/v/t51.2885-19/...",
+  "username": "ana.souza"
+}
+```
+
+| Campo | O que traz |
+|---|---|
+| `id` | O id pedido |
+| `name` | Nome do perfil |
+| `username` | O @ do Instagram, sem o `@`. No Messenger vem `null` |
+| `photoUrl` | Link da foto de perfil |
+
+`name`, `username` e `photoUrl` podem vir `null` quando a Meta não os dá. Os demais campos vêm sempre `null`.
+
+<Warning>
+  O link de `photoUrl` é da Meta e expira em alguns dias. Se você precisa da foto depois, baixe e guarde a imagem: não guarde só o link.
+</Warning>
+
+### Erros da consulta à Meta
+
+Além dos [erros comuns das rotas de contato](/contacts/introduction#erros-comuns):
+
+| Status | Corpo | Quando |
+|---|---|---|
+| `404` | `{"error": "provider_error", "message": "Contact not found"}` | A Meta não achou o perfil desse id neste canal |
+| `422` | `{"error": "provider_error", "message": "The Meta app connected to this channel does not allow reading user profiles. Reconnect the channel granting the requested permissions."}` | O app da Meta conectado ao canal não tem permissão para ler perfis. Reconecte o canal aceitando as permissões pedidas |
+| `422` | `{"error": "provider_error", "message": "The Meta connection of this channel is no longer valid. Reconnect the channel."}` | A conexão da Meta do canal deixou de valer. Reconecte o canal |
+| `502` | `{"error": "integration_unavailable", "message": "The operation could not be completed right now. Try again in a few moments."}` | A consulta à Meta falhou. Tente de novo em alguns instantes |
+| `504` | `{"error": "integration_timeout", "message": "The operation took too long to complete. Try again in a few moments."}` | A consulta passou do prazo. A rota só lê dados, então você pode repetir a chamada |
+
+## Id só de dígitos fora do formato de telefone
+
+Um `contact` só de dígitos que não é telefone (de 1 a 7 ou de 16 a 32 dígitos) passa pelas checagens do canal antes do `400`:
+
+- Canal inexistente: `404` `{"error": "instance not found"}`.
+- Instância não provisionada, assinatura inativa, workspace bloqueado ou canal sem consulta de contato (WhatsApp oficial e Telegram): o `422` da checagem, como em [Erros comuns](/contacts/introduction#erros-comuns).
+- WhatsApp Web: o mesmo `400` `invalid_request` de antes.
+- Instagram e Messenger: a consulta vai à Meta.
+
+Um `contact` com letras, fora do formato de telefone e LID, ou com mais de 32 dígitos continua respondendo `400` antes de qualquer checagem.

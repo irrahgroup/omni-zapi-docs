@@ -42,6 +42,7 @@ Todos os payloads compartilham os mesmos campos no objeto `message`, independent
 | `metadata.forwarded` | boolean | `true` se a mensagem foi encaminhada |
 | `sender.identifier` | string | Identificador de quem enviou |
 | `sender.name` | string | Nome de quem enviou |
+| `sender.picture` | string | Link da foto de quem enviou, quando o canal dá |
 | `recipient.identifier` | string | Telefone do destinatário (DDI + DDD + número) |
 | `contents` | array | Conteúdos textuais e interativos da mensagem |
 | `attachments` | array | Anexos de mídia (imagem, áudio, vídeo, sticker) |
@@ -113,6 +114,27 @@ Em mensagem recebida de grupo, `sender.identifier` é o telefone de quem escreve
 <Note>
   Nos webhooks no formato Z-API, enviados aos canais da [Compatibilidade Z-API](/z-api/introduction), a mensagem recebida de grupo segue a estrutura da Z-API: `phone` e `chatName` identificam o grupo, `participantPhone` e `participantLid` identificam quem enviou, e o callback de status traz `isGroup: true`.
 </Note>
+
+## Remetente no Instagram e no Messenger
+
+Na mensagem recebida (`metadata.from_me: false`) de um canal Instagram ou Messenger, `sender.identifier` é o id de quem mandou: o IGSID no Instagram e o PSID no Messenger. A API consulta o perfil dessa pessoa na Meta e, quando consegue, preenche `sender.name` com o nome e `sender.picture` com o link da foto.
+
+```json
+"sender": {
+  "@class": ".Sender",
+  "identifier": "1543004190418164",
+  "name": "Ana Souza",
+  "picture": "https://scontent.cdninstagram.com/v/t51.2885-19/..."
+}
+```
+
+- **Sem garantia.** Se a consulta falhar ou demorar, a mensagem chega como antes, só com `sender.identifier`, e `name` e `picture` ficam fora do JSON. Não deixe de processar a mensagem por falta deles.
+- Reações, edições e confirmações de leitura e de entrega não trazem `name` nem `picture`.
+- O @ do Instagram não vem no webhook. Para tê-lo, [consulte o contato](/contacts/get-contact) com o `sender.identifier`.
+
+<Warning>
+  O link de `sender.picture` é da Meta e expira em alguns dias. Se você precisa da foto depois, baixe e guarde a imagem: não guarde só o link.
+</Warning>
 
 ## Resposta citada
 

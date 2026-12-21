@@ -148,7 +148,7 @@
                     }
                   },
                   "operationNotSupportedOtherChannel": {
-                    "summary": "Telegram channel (Instagram and Messenger: same text, with the channel name)",
+                    "summary": "Telegram channel",
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Listing contacts is not supported on Telegram channels: contacts belong to a WhatsApp number, and this channel has none. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
@@ -159,6 +159,13 @@
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Listing contacts is not supported on this instance: it is not connected to any channel type yet. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
+                    }
+                  },
+                  "operationNotSupportedInstagram": {
+                    "summary": "Instagram channel (Messenger: same text, with the channel name)",
+                    "value": {
+                      "error": "operation not supported for this instance",
+                      "message": "Listing contacts is not supported on Instagram channels: Meta only gives the profile of a person who messaged the account. To read it, use GET /v1/channels/{id}/contacts/{contact} with the sender id; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
                     }
                   }
                 }
@@ -200,7 +207,7 @@
     "/v1/channels/{channelId}/contacts/{contact}": {
       "get": {
         "summary": "Get contact",
-        "description": "Returns a contact's data by phone (digits only, with country and area code), by `{phone}@c.us`, or by LID.",
+        "description": "Returns a contact's data. On WhatsApp Web, by phone (digits only, with country and area code), by `{phone}@c.us`, or by LID. On Instagram and Messenger, by the id of the person who messaged the channel, the webhook's `sender.identifier` (IGSID or PSID, digits only, 1 to 32).",
         "operationId": "getContact",
         "tags": [
           "Contatos"
@@ -220,7 +227,7 @@
             "name": "contact",
             "in": "path",
             "required": true,
-            "description": "Contact phone (digits only, with country and area code), `{phone}@c.us`, or LID.",
+            "description": "WhatsApp Web: contact phone (digits only, with country and area code), `{phone}@c.us`, or LID. Instagram and Messenger: id of the person who messaged the channel (IGSID or PSID), digits only, 1 to 32.",
             "schema": {
               "type": "string",
               "example": "554497294996"
@@ -235,15 +242,49 @@
                 "schema": {
                   "$ref": "#/components/schemas/ContactDetail"
                 },
-                "example": {
-                  "id": "554497294996",
-                  "phone": "554497294996",
-                  "name": "Contato de teste",
-                  "shortName": "Contato",
-                  "profileName": "Contato de teste",
-                  "vcardName": "Contato de teste",
-                  "about": "Disponível",
-                  "photoUrl": "https://pps.whatsapp.net/v/t61.24694-24/..."
+                "examples": {
+                  "whatsappWeb": {
+                    "summary": "WhatsApp Web",
+                    "value": {
+                      "id": "554497294996",
+                      "phone": "554497294996",
+                      "name": "Contato de teste",
+                      "shortName": "Contato",
+                      "profileName": "Contato de teste",
+                      "vcardName": "Contato de teste",
+                      "about": "Disponível",
+                      "photoUrl": "https://pps.whatsapp.net/v/t61.24694-24/...",
+                      "username": null
+                    }
+                  },
+                  "instagram": {
+                    "summary": "Instagram",
+                    "value": {
+                      "id": "1543004190418164",
+                      "phone": null,
+                      "name": "Ana Souza",
+                      "shortName": null,
+                      "profileName": null,
+                      "vcardName": null,
+                      "about": null,
+                      "photoUrl": "https://scontent.cdninstagram.com/v/t51.2885-19/...",
+                      "username": "ana.souza"
+                    }
+                  },
+                  "messenger": {
+                    "summary": "Messenger (`username` always `null`)",
+                    "value": {
+                      "id": "7700112233445566",
+                      "phone": null,
+                      "name": "Carlos Lima",
+                      "shortName": null,
+                      "profileName": null,
+                      "vcardName": null,
+                      "about": null,
+                      "photoUrl": "https://platform-lookaside.fbsbx.com/platform/profilepic/...",
+                      "username": null
+                    }
+                  }
                 }
               }
             }
@@ -276,7 +317,7 @@
             }
           },
           "422": {
-            "description": "Instance not provisioned, subscription inactive, workspace blocked, or operation not supported on the channel, checked in this order (the `404` for a missing channel comes before all of them). Only the operation-not-supported 422 carries `message`, and it is for reading: handle it by `error`.",
+            "description": "Instance not provisioned, subscription inactive, workspace blocked, or operation not supported on the channel, checked in this order (the `404` for a missing channel comes before all of them). On Instagram and Messenger, also Meta's refusal (`provider_error`), which asks you to reconnect the channel. Handle it by `error`: `message` is for reading.",
             "content": {
               "application/json": {
                 "schema": {
@@ -309,7 +350,7 @@
                     }
                   },
                   "operationNotSupportedOtherChannel": {
-                    "summary": "Telegram channel (Instagram and Messenger: same text, with the channel name)",
+                    "summary": "Telegram channel",
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Reading a contact is not supported on Telegram channels: contacts belong to a WhatsApp number, and this channel has none. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
@@ -320,6 +361,20 @@
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Reading a contact is not supported on this instance: it is not connected to any channel type yet. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
+                    }
+                  },
+                  "metaPermissionMissing": {
+                    "summary": "Instagram and Messenger: Meta app without permission to read profiles",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "The Meta app connected to this channel does not allow reading user profiles. Reconnect the channel granting the requested permissions."
+                    }
+                  },
+                  "metaTokenInvalid": {
+                    "summary": "Instagram and Messenger: the channel's Meta connection is no longer valid",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "The Meta connection of this channel is no longer valid. Reconnect the channel."
                     }
                   }
                 }
@@ -333,18 +388,52 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/InstanceNotFound"
-          },
-          "502": {
-            "description": "Channel response too large",
+            "description": "Channel not found or, on Instagram and Messenger, a profile Meta did not find for this id on this channel",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
-                "example": {
-                  "error": "provider_response_too_large",
-                  "message": "The channel answer is too large. Use a smaller pageSize."
+                "examples": {
+                  "instanceNotFound": {
+                    "summary": "Channel not found",
+                    "value": {
+                      "error": "instance not found"
+                    }
+                  },
+                  "contactNotFound": {
+                    "summary": "Contact not found (Instagram and Messenger)",
+                    "value": {
+                      "error": "provider_error",
+                      "message": "Contact not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Channel response too large, or the call to the channel failed (on Instagram and Messenger, the call to Meta)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "tooLarge": {
+                    "summary": "Channel response too large",
+                    "value": {
+                      "error": "provider_response_too_large",
+                      "message": "The channel answer is too large. Use a smaller pageSize."
+                    }
+                  },
+                  "unavailable": {
+                    "summary": "The call to the channel failed. Try again in a few moments",
+                    "value": {
+                      "error": "integration_unavailable",
+                      "message": "The operation could not be completed right now. Try again in a few moments."
+                    }
+                  }
                 }
               }
             }
@@ -466,7 +555,7 @@
                     }
                   },
                   "operationNotSupportedOtherChannel": {
-                    "summary": "Telegram channel (Instagram and Messenger: same text, with the channel name)",
+                    "summary": "Telegram channel",
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Reading a contact photo is not supported on Telegram channels: contacts belong to a WhatsApp number, and this channel has none. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
@@ -477,6 +566,13 @@
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Reading a contact photo is not supported on this instance: it is not connected to any channel type yet. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
+                    }
+                  },
+                  "operationNotSupportedInstagram": {
+                    "summary": "Instagram channel (Messenger: same text, with the channel name)",
+                    "value": {
+                      "error": "operation not supported for this instance",
+                      "message": "Reading a contact photo is not supported on Instagram channels: Meta only gives the profile of a person who messaged the account. To read it, use GET /v1/channels/{id}/contacts/{contact} with the sender id; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
                     }
                   }
                 }
@@ -653,7 +749,7 @@
                     }
                   },
                   "operationNotSupportedOtherChannel": {
-                    "summary": "Telegram channel (Instagram and Messenger: same text, with the channel name)",
+                    "summary": "Telegram channel",
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Checking whether numbers have WhatsApp is not supported on Telegram channels: contacts belong to a WhatsApp number, and this channel has none. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
@@ -664,6 +760,13 @@
                     "value": {
                       "error": "operation not supported for this instance",
                       "message": "Checking whether numbers have WhatsApp is not supported on this instance: it is not connected to any channel type yet. Use a WhatsApp Web channel for contacts; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
+                    }
+                  },
+                  "operationNotSupportedInstagram": {
+                    "summary": "Instagram channel (Messenger: same text, with the channel name)",
+                    "value": {
+                      "error": "operation not supported for this instance",
+                      "message": "Checking whether numbers have WhatsApp is not supported on Instagram channels: Meta only gives the profile of a person who messaged the account. To read it, use GET /v1/channels/{id}/contacts/{contact} with the sender id; GET /v1/channels/{id}/contacts/capabilities lists what each channel supports."
                     }
                   }
                 }
@@ -705,7 +808,7 @@
     "/v1/channels/{channelId}/contacts/capabilities": {
       "get": {
         "summary": "Contact capabilities",
-        "description": "Lists the contact operations available on the channel. On a Meta channel the list is empty.",
+        "description": "Lists the contact operations available on the channel. On Instagram and Messenger, only `GET_CONTACT`. On a Meta channel (`META_WHATSAPP`) and on Telegram, the list is empty.",
         "operationId": "contactCapabilities",
         "tags": [
           "Contatos"
@@ -757,6 +860,22 @@
                     "value": {
                       "type": "META_WHATSAPP",
                       "operations": []
+                    }
+                  },
+                  "instagram": {
+                    "value": {
+                      "type": "META_INSTAGRAM",
+                      "operations": [
+                        "GET_CONTACT"
+                      ]
+                    }
+                  },
+                  "messenger": {
+                    "value": {
+                      "type": "META_MESSENGER",
+                      "operations": [
+                        "GET_CONTACT"
+                      ]
                     }
                   }
                 }
@@ -870,16 +989,20 @@
             "nullable": true
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "shortName": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "profileName": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "vcardName": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "about": {
             "type": "string",
@@ -887,7 +1010,13 @@
           },
           "photoUrl": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Profile photo link. On WhatsApp Web it is valid for ~48h. On Instagram and Messenger, the link is Meta's and expires within a few days: store the image, not the link."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "description": "The Instagram @, without the `@`. `null` on Messenger and WhatsApp Web."
           }
         }
       }
