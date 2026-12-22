@@ -129,6 +129,7 @@ El access token es un JWT firmado. Las claves públicas están en `https://auth.
 | `tenant_owner` | El dueño del workspace |
 | `client_id` | El `client_id` de la app |
 | `grant_id` | El id de la conexión |
+| `authorization_id` | El id de la autorización que emitió el token. Es el mismo en las renovaciones y cambia con cada nueva autorización en la misma conexión. No viene en el token de la [cuenta de servicio](/es/apps/service-account) |
 | `scope` | Los scopes concedidos |
 | `instance_ids` | El canal de la conexión |
 | `app_id` | El id de la app |
@@ -148,7 +149,7 @@ Envía `Authorization: Bearer <access_token>` en `https://api.omni.z-api.io/v1`.
 Los rechazos del token siguen el estándar OAuth. Consulta [Errores](/es/apps/reference#errores).
 
 <Note>
-  **Token rechazado antes de vencer.** Un `401` con `error="invalid_token"` para un access token todavía dentro de su validez significa que la conexión ya no vale: fue revocada, o la app fue suspendida. Un access token emitido antes de una suspensión sigue rechazado incluso después de que la app se reactive. No repitas el mismo token. Renuévalo con el `refresh_token`; si la renovación también falla, pide una nueva autorización.
+  **Token rechazado antes de vencer.** Un `401` con `error="invalid_token"` para un access token todavía dentro de su validez significa que la conexión ya no vale: fue revocada, o la app fue suspendida. También recibe ese `401` el token de antes de una nueva autorización que la propia app [revocó](#revocar): usa los tokens nuevos. Un access token emitido antes de una suspensión sigue rechazado incluso después de que la app se reactive. No repitas el mismo token. Renuévalo con el `refresh_token`; si la renovación también falla, pide una nueva autorización.
 </Note>
 
 ## Renovar el token
@@ -190,7 +191,7 @@ curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
 </CodeGroup>
 
 - La respuesta es `200`, incluso para un token ya revocado, inexistente o de otra app. En esos casos, no cambia nada.
-- Revocar un token revoca la conexión entera.
+- Revocar un token revoca la conexión entera. La excepción es el token de antes de una nueva autorización en la misma conexión: revoca solo los tokens de esa autorización, y la conexión y los tokens nuevos siguen valiendo. Para desconectar, revoca el token más reciente. Consulta [Revocación](/es/authentication#revocación).
 - La revocación vale en hasta 5 segundos en toda ruta de la API. Lo mismo vale cuando el cliente quita un scope: la ruta que dependía de él pasa a responder `403`.
 - La app pública envía los parámetros en el cuerpo, sin el encabezado `Authorization`.
 
