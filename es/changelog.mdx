@@ -11,6 +11,30 @@ Esta página registra los cambios de {projectName} que alteran lo que recibe su 
   Trate su integración por `status`, `error`, `code` y `subCode`. El texto de `message` es para lectura humana y puede cambiar sin aviso.
 </Info>
 
+<Update label="22/12/2026" description="Invitación de admin de canal de WhatsApp: envío por la ruta compatible con Z-API y por la API nueva, y webhook de la invitación recibida">
+
+Los cambios de abajo entraron en producción el 22/12/2026.
+
+## Invitación de admin de canal (newsletter)
+
+En un canal WhatsApp Web, ahora puedes invitar a un contacto a administrar un canal de WhatsApp y recibir en el webhook las invitaciones que recibe tu número.
+
+| | Antes | Después |
+|---|---|---|
+| Ruta compatible con Z-API [`POST /send-newsletter-admin-invite`](/es/z-api/newsletter/send-newsletter-admin-invite) | `422` en todo canal: `instance middleware is not META_WHATSAPP` en WhatsApp Web y `message has no content this route can send` en los demás | En WhatsApp Web, envía la invitación y devuelve la respuesta de Z-API tal como vino. En los demás canales, `422` `newsletter admin invite is not available for <TIPO> channels: ...`. Un cuerpo que no es JSON responde `400` `invalid request body` |
+| API Omni | — | [`POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites`](/es/newsletters/invite-admin), con `contact` y `caption`, que responde `200` con el `messageId`. La operación `INVITE_NEWSLETTER_ADMIN` aparece en las [capacidades](/es/newsletters/capabilities) |
+| Ruta `send-newsletter-admin-invite` de la [API de mensajes](/es/messages/introduction) | `422` `send_route_not_supported`, con `message` indicando `POST /v1/channels/{id}/messages` | El mismo `422`, con `message` indicando la ruta de la invitación |
+| Webhook de mensaje recibido | La invitación no llegaba | Llega como `NEWSLETTER_ADMIN_INVITE` en el formato `DEFAULT` y como `newsletterAdminInvite` en `Z_API`. Consulta [Invitación de admin de canal recibida](/es/webhooks/newsletter-admin-invite-received) |
+
+Las dos rutas de envío piden el permiso `messages:send` de una Secret Key con acceso restringido.
+
+### Qué hacer
+
+- En la ruta compatible, envía el cuerpo en JSON y lee el cuerpo de la respuesta: `200` con `{"value": false}` significa que la invitación no se envió.
+- Si tu integración trata el `422` antiguo de la ruta compatible, pasa a tratar la respuesta de Z-API.
+- Si recibes webhooks de un canal WhatsApp Web, trata el tipo nuevo o ignóralo.
+</Update>
+
 <Update label="21/12/2026" description="Apps OAuth: autorización en pasos, cuenta de servicio, logo, manifiesto, sellos y avisos por correo">
 
 Los cambios de abajo entraron en producción el 21/12/2026.
