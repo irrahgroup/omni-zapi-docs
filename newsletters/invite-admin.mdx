@@ -1,0 +1,53 @@
+---
+title: "Convidar admin"
+description: "Envia a um contato o convite para administrar uma newsletter"
+openapi: "/pt/newsletters/openapi.json POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="pt" />
+
+## Conceituação
+
+Envia a um contato o convite para administrar uma newsletter. O convite chega ao contato como uma mensagem, com o texto do `caption`. Para virar admin, o contato aceita o convite. Para desfazer o convite, use [Anular convite de admin](/newsletters/revoke-admin-invite).
+
+Permissão da Secret Key com acesso restrito: `messages:send`.
+
+## Corpo
+
+| Campo | Obrigatório | Descrição |
+|---|---|---|
+| `contact` | Sim | Telefone ou ID do contato convidado. Segue a mesma regra de tamanho e de caracteres dos parâmetros de caminho. |
+| `caption` | Sim | Texto que acompanha o convite. Não pode ser vazio nem só espaços. |
+
+Outros campos do corpo são ignorados.
+
+## Resposta
+
+A rota responde `200` com o `messageId` do convite:
+
+```json
+{
+  "messageId": "3EB0A1B2C3D4E5F6A7B8"
+}
+```
+
+<Warning>
+  Quando o canal responde que não enviou o convite, a rota responde `502` `provider_refused`. Confira se o número é dono ou admin da newsletter e se o `contact` e o `newsletterId` estão certos.
+</Warning>
+
+<Note>
+  Se o canal passar do prazo, a rota responde `504` `outcome_unknown`: o convite pode ter sido enviado. Confira antes de repetir, para não mandar dois convites.
+</Note>
+
+## Erros do corpo
+
+| Status | `error` | Quando |
+|---|---|---|
+| `400` | `contact is required and must be a non-empty text` | `contact` ausente, vazio ou que não é texto |
+| `400` | `contact must have 1 to 128 ASCII characters from ! to ~, without /, \, ?, # or %` | `contact` fora da regra de tamanho ou de caracteres |
+| `400` | `caption is required and must be a non-empty text` | `caption` ausente, vazio, só espaços ou que não é texto |
+| `422` | `operation not supported for this instance` | O canal não é WhatsApp Web |
+
+Os demais erros estão na [introdução das newsletters](/newsletters/introduction#erros-comuns).
