@@ -1,0 +1,53 @@
+---
+title: "Invitar admin"
+description: "Envía a un contacto la invitación para administrar una newsletter"
+openapi: "/es/newsletters/openapi.json POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="es" />
+
+## Conceptos
+
+Envía a un contacto la invitación para administrar una newsletter. La invitación llega al contacto como un mensaje, con el texto del `caption`. Para volverse admin, el contacto acepta la invitación. Para deshacer la invitación, usa [Anular invitación de admin](/es/newsletters/revoke-admin-invite).
+
+Permiso de una Secret Key con acceso restringido: `messages:send`.
+
+## Cuerpo
+
+| Campo | Obligatorio | Descripción |
+|---|---|---|
+| `contact` | Sí | Teléfono o ID del contacto invitado. Sigue la misma regla de tamaño y caracteres de los parámetros de ruta. |
+| `caption` | Sí | Texto que acompaña la invitación. No puede estar vacío ni tener solo espacios. |
+
+Los demás campos del cuerpo se ignoran.
+
+## Respuesta
+
+La ruta responde `200` con el `messageId` de la invitación:
+
+```json
+{
+  "messageId": "3EB0A1B2C3D4E5F6A7B8"
+}
+```
+
+<Warning>
+  Cuando el canal responde que no envió la invitación, la ruta responde `502` `provider_refused`. Revisa que el número sea dueño o admin de la newsletter y que `contact` y `newsletterId` sean correctos.
+</Warning>
+
+<Note>
+  Si el canal pasa del plazo, la ruta responde `504` `outcome_unknown`: la invitación pudo haberse enviado. Revisa antes de repetir, para no mandar dos invitaciones.
+</Note>
+
+## Errores del cuerpo
+
+| Status | `error` | Cuándo |
+|---|---|---|
+| `400` | `contact is required and must be a non-empty text` | `contact` ausente, vacío o que no es texto |
+| `400` | `contact must have 1 to 128 ASCII characters from ! to ~, without /, \, ?, # or %` | `contact` fuera de la regla de tamaño o de caracteres |
+| `400` | `caption is required and must be a non-empty text` | `caption` ausente, vacío, solo espacios o que no es texto |
+| `422` | `operation not supported for this instance` | El canal no es WhatsApp Web |
+
+Los demás errores están en la [introducción de las newsletters](/es/newsletters/introduction#errores-comunes).

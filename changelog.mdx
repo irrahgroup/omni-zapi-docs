@@ -11,6 +11,30 @@ Esta página registra as mudanças do {projectName} que alteram o que a sua inte
   Trate a sua integração por `status`, `error`, `code` e `subCode`. O texto de `message` é para leitura humana e pode mudar sem aviso.
 </Info>
 
+<Update label="22/12/2026" description="Convite de admin de canal do WhatsApp: envio pela rota compatível Z-API e pela API nova, e webhook do convite recebido">
+
+As mudanças abaixo entraram em produção em 22/12/2026.
+
+## Convite de admin de canal (newsletter)
+
+Num canal WhatsApp Web, você passa a convidar um contato para administrar um canal do WhatsApp e a receber no webhook os convites que o seu número recebe.
+
+| | Antes | Depois |
+|---|---|---|
+| Rota compatível Z-API [`POST /send-newsletter-admin-invite`](/z-api/newsletter/send-newsletter-admin-invite) | `422` em todo canal: `instance middleware is not META_WHATSAPP` no WhatsApp Web e `message has no content this route can send` nos demais | No WhatsApp Web, envia o convite e devolve a resposta da Z-API como veio. Nos demais canais, `422` `newsletter admin invite is not available for <TIPO> channels: ...`. Corpo que não é JSON responde `400` `invalid request body` |
+| API Omni | — | [`POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites`](/newsletters/invite-admin), com `contact` e `caption`, que responde `200` com o `messageId`. A operação `INVITE_NEWSLETTER_ADMIN` aparece nas [capacidades](/newsletters/capabilities) |
+| Rota `send-newsletter-admin-invite` da [API de mensagens](/messages/introduction) | `422` `send_route_not_supported`, com `message` mandando usar `POST /v1/channels/{id}/messages` | O mesmo `422`, com `message` apontando a rota do convite |
+| Webhook de mensagem recebida | O convite não chegava | Chega como `NEWSLETTER_ADMIN_INVITE` no formato `DEFAULT` e como `newsletterAdminInvite` no `Z_API`. Veja [Convite de admin de canal recebido](/webhooks/newsletter-admin-invite-received) |
+
+As duas rotas de envio pedem a permissão `messages:send` da Secret Key com acesso restrito.
+
+### O que fazer
+
+- Na rota compatível, envie o corpo em JSON e leia o corpo da resposta: `200` com `{"value": false}` quer dizer que o convite não foi enviado.
+- Se a sua integração trata o `422` antigo da rota compatível, passe a tratar a resposta da Z-API.
+- Se você recebe webhooks de um canal WhatsApp Web, trate o tipo novo ou ignore-o.
+</Update>
+
 <Update label="21/12/2026" description="Apps OAuth: autorização em passos, conta de serviço, logo, manifesto, selos e avisos por e-mail">
 
 As mudanças abaixo entraram em produção em 21/12/2026.
