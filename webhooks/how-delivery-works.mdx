@@ -1,8 +1,8 @@
 ---
 title: "Como funciona a entrega de webhooks"
 sidebarTitle: "Como funciona a entrega"
-description: "O caminho de um evento até o seu endpoint: sucesso e falha, novas tentativas, suspensão, níveis de entrega e ordem"
-keywords: ["webhook", "entrega", "nível de entrega", "deliveryTier", "suspensão", "novas tentativas"]
+description: "O caminho de um evento até o seu endpoint: sucesso e falha, novas tentativas, suspensão, níveis de entrega, entregas degradadas e ordem"
+keywords: ["webhook", "entrega", "nível de entrega", "deliveryTier", "degradado", "degradation", "suspensão", "novas tentativas"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -151,6 +151,94 @@ Sai **no máximo 1 e-mail a cada 24 horas por webhook**, somando os dois casos.
 ### Como evitar os níveis médio e lento
 
 Responda `2xx` assim que receber o evento, em bem menos de 1 segundo, e faça o processamento depois. Veja [Boas práticas](#boas-práticas).
+
+## Entregas degradadas
+
+### O que é
+
+Uma API pode responder, mas mal: devagar, ou falhando parte das entregas sem nunca chegar ao [aviso de falha](/webhooks/delivery#aviso-por-e-mail-quando-o-webhook-falha). Nesse caso, as entregas chegam atrasadas ou se perdem nas novas tentativas. O {projectName} avalia cada webhook uma vez por hora e avisa quando as entregas estão **degradadas**.
+
+A avaliação olha as tentativas de entrega dos eventos das últimas 24 horas e só vale com **pelo menos 200 tentativas** na janela.
+
+| Tipo | Quando |
+|---|---|
+| **Lentas** (`LATENCY`) | O tempo médio de resposta do seu endpoint é de **2 segundos ou mais**, ou **10% ou mais** das tentativas ficam sem resposta em 5 segundos (timeout) |
+| **Instáveis** (`UNSTABLE`) | De **10% a menos de 90%** das tentativas falham |
+
+- Com **90% ou mais** de falha, o caso é do [aviso de falha](/webhooks/delivery#aviso-por-e-mail-quando-o-webhook-falha), e não do degradado.
+- As porcentagens contam todas as tentativas, inclusive as novas tentativas de uma mesma entrega. O reenvio que você pede pela central não entra na conta.
+- Erro de conexão conta como falha, mas não entra no tempo médio de resposta.
+- Um webhook suspenso, desativado, com aviso de falha em andamento ou em nível de entrega médio ou lento não aparece como degradado: ele já tem o aviso dele.
+- A janela de 24 horas recomeça quando você troca a URL do webhook, quando ele é reativado, quando termina uma sequência de falhas que deu aviso e quando ele volta ao nível normal.
+
+O degradado não muda o `state` nem o envio das entregas. É só um aviso.
+
+### Onde aparece
+
+**No painel:**
+
+- o sino mostra "Webhook com entregas lentas" ou "Webhook com entregas instáveis", com a ação que abre a central de webhooks;
+- a lista de webhooks do canal mostra o selo "Entregas degradadas: lentas" ou "Entregas degradadas: instáveis", desde quando, os números das últimas 24 horas e o motivo provável;
+- a central de webhooks mostra "Entregas degradadas há" e o tempo no cartão do destino.
+
+**Por e-mail**, para os mesmos destinatários do [aviso de falha](/webhooks/delivery#aviso-por-e-mail-quando-o-webhook-falha). O e-mail traz os números, o motivo provável, a dica para resolver e os links para o monitor e o histórico de entregas. Nunca traz a URL completa, o corpo das entregas nem o segredo.
+
+- Sai **no máximo 1 e-mail a cada 7 dias por webhook**, mesmo que ele continue degradado.
+- Não sai e-mail de degradado nos 7 dias seguintes a um aviso de falha, a uma reativação ou a um e-mail de nível de entrega do mesmo webhook. O painel e a API mostram o degradado mesmo assim.
+
+**Na API**, cada webhook de [Ver a saúde dos webhooks](/webhooks/webhooks-health) traz o campo `degradation`, logo depois de `deliveryTier`:
+
+```json
+{
+  "webhookId": "...",
+  "state": "ACTIVE",
+  "deliveryTier": null,
+  "degradation": {
+    "kind": "LATENCY",
+    "since": "2026-12-19T10:00:00Z",
+    "evaluatedAt": "2026-12-19T14:00:00Z",
+    "attempts": 600,
+    "avgLatencyMs": 2600,
+    "timeoutRate": 0.04,
+    "failureRate": 0.04,
+    "topHttpStatus": null,
+    "cause": "TIMEOUT"
+  }
+}
+```
+
+| Campo | O que traz |
+|---|---|
+| `kind` | `LATENCY` (lentas) ou `UNSTABLE` (instáveis) |
+| `since` | Desde quando o webhook está degradado, mesmo que o tipo tenha mudado |
+| `evaluatedAt` | A hora da última avaliação |
+| `attempts` | As tentativas da janela, contando as novas tentativas |
+| `avgLatencyMs` | O tempo médio de resposta do seu endpoint na janela, em milissegundos |
+| `timeoutRate` | A fração das tentativas sem resposta em 5 segundos, de `0` a `1` |
+| `failureRate` | A fração das tentativas que falharam, de `0` a `1` |
+| `topHttpStatus` | O status HTTP mais comum entre as falhas que tiveram resposta. `null` quando nenhuma falha teve resposta HTTP |
+| `cause` | O motivo provável, conforme a tabela abaixo |
+
+Sem degradado, `degradation` vem `null`. Na resposta de [Reativar webhook](/webhooks/reactivate-webhook), vem sempre `null`.
+
+### Motivo provável
+
+| `cause` | O que significa |
+|---|---|
+| `OWN_API` | A URL aponta para a API do {projectName}, e não para o seu sistema. Troque pela URL do seu servidor |
+| `TIMEOUT` | O seu servidor está demorando para responder. É o motivo de todo degradado `LATENCY` que não é `OWN_API` |
+| `UNREACHABLE` | A maioria das falhas foi erro de conexão, sem resposta HTTP. O servidor pode estar fora do ar, ou o túnel, desligado |
+| `NOT_FOUND` | A resposta mais comum nas falhas foi `404` ou `410`. A rota pode ter sido removida, ou o fluxo, desativado |
+| `AUTH` | A resposta mais comum nas falhas foi `401` ou `403`. O seu servidor está recusando as chamadas por autenticação |
+| `RATE_LIMIT` | A resposta mais comum nas falhas foi `429`. O seu servidor está limitando as requisições |
+| `SERVER_ERROR` | A resposta mais comum nas falhas foi um `5xx`. O seu servidor está respondendo com erro interno |
+| `OTHER` | Outro erro |
+
+### Como resolver
+
+Responda `2xx` assim que receber o evento e processe depois, fora da requisição. Assim, a demora do seu processamento não atrasa as entregas nem estoura o tempo de espera de 5 segundos. Veja [Boas práticas](#boas-práticas).
+
+Quando o motivo é outro, corrija o que ele aponta. O aviso some na primeira avaliação em que o webhook não estiver mais degradado.
 
 ## Ordem das mensagens e dos status
 

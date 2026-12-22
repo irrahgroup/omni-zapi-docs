@@ -1,8 +1,8 @@
 ---
 title: "How webhook delivery works"
 sidebarTitle: "How delivery works"
-description: "The path of an event to your endpoint: success and failure, retries, suspension, delivery tiers and order"
-keywords: ["webhook", "delivery", "delivery tier", "deliveryTier", "suspension", "retries"]
+description: "The path of an event to your endpoint: success and failure, retries, suspension, delivery tiers, degraded deliveries and order"
+keywords: ["webhook", "delivery", "delivery tier", "deliveryTier", "degraded", "degradation", "suspension", "retries"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -151,6 +151,94 @@ The email says how long your endpoint is taking to respond and what to do. It go
 ### How to avoid the medium and slow tiers
 
 Respond `2xx` as soon as you receive the event, well under 1 second, and do the processing afterwards. See [Best practices](#best-practices).
+
+## Degraded deliveries
+
+### What it is
+
+An API can respond, but badly: slowly, or failing part of the deliveries without ever reaching the [failure notice](/en/webhooks/delivery#email-notice-when-the-webhook-fails). In that case, deliveries arrive late or get lost in retries. {projectName} evaluates each webhook once an hour and lets you know when its deliveries are **degraded**.
+
+The evaluation looks at the delivery attempts for events from the last 24 hours, and only applies with **at least 200 attempts** in the window.
+
+| Kind | When |
+|---|---|
+| **Slow** (`LATENCY`) | Your endpoint's average response time is **2 seconds or more**, or **10% or more** of the attempts get no response within 5 seconds (timeout) |
+| **Unstable** (`UNSTABLE`) | **10% to less than 90%** of the attempts fail |
+
+- With **90% or more** failures, the case belongs to the [failure notice](/en/webhooks/delivery#email-notice-when-the-webhook-fails), not to degraded.
+- The percentages count every attempt, including retries of the same delivery. A resend you request from the delivery center is not counted.
+- A connection error counts as a failure, but is not part of the average response time.
+- A webhook that is suspended, disabled, has a failure notice in progress, or is in the medium or slow delivery tier does not show as degraded: it already has its own notice.
+- The 24-hour window restarts when you change the webhook URL, when it is reactivated, when a failure streak that gave a notice ends, and when it goes back to the normal tier.
+
+Degraded does not change the `state` or how deliveries are sent. It is only a notice.
+
+### Where it shows
+
+**In the dashboard:**
+
+- the bell shows "Webhook with slow deliveries" or "Webhook with unstable deliveries", with an action that opens the webhook center;
+- the channel's webhook list shows the badge "Degraded deliveries: slow" or "Degraded deliveries: unstable", since when, the numbers for the last 24 hours and the probable cause;
+- the webhook center shows "Degraded deliveries for" and the duration on the destination card.
+
+**By email**, to the same recipients as the [failure notice](/en/webhooks/delivery#email-notice-when-the-webhook-fails). The email has the numbers, the probable cause, the tip to fix it and links to the monitor and to the delivery history. It never has the full URL, the delivery body or the secret.
+
+- **At most 1 email every 7 days per webhook** goes out, even if it stays degraded.
+- No degraded email goes out in the 7 days after a failure notice, a reactivation or a delivery tier email for the same webhook. The dashboard and the API still show the degraded state.
+
+**In the API**, each webhook in [Get webhook health](/en/webhooks/webhooks-health) has the `degradation` field, right after `deliveryTier`:
+
+```json
+{
+  "webhookId": "...",
+  "state": "ACTIVE",
+  "deliveryTier": null,
+  "degradation": {
+    "kind": "LATENCY",
+    "since": "2026-12-19T10:00:00Z",
+    "evaluatedAt": "2026-12-19T14:00:00Z",
+    "attempts": 600,
+    "avgLatencyMs": 2600,
+    "timeoutRate": 0.04,
+    "failureRate": 0.04,
+    "topHttpStatus": null,
+    "cause": "TIMEOUT"
+  }
+}
+```
+
+| Field | What it has |
+|---|---|
+| `kind` | `LATENCY` (slow) or `UNSTABLE` (unstable) |
+| `since` | Since when the webhook is degraded, even if the kind changed |
+| `evaluatedAt` | The time of the last evaluation |
+| `attempts` | The attempts in the window, including retries |
+| `avgLatencyMs` | Your endpoint's average response time in the window, in milliseconds |
+| `timeoutRate` | The fraction of attempts with no response within 5 seconds, from `0` to `1` |
+| `failureRate` | The fraction of attempts that failed, from `0` to `1` |
+| `topHttpStatus` | The most common HTTP status among the failures that had a response. `null` when no failure had an HTTP response |
+| `cause` | The probable cause, as in the table below |
+
+When not degraded, `degradation` is `null`. In the [Reactivate webhook](/en/webhooks/reactivate-webhook) response, it is always `null`.
+
+### Probable cause
+
+| `cause` | What it means |
+|---|---|
+| `OWN_API` | The URL points to the {projectName} API, not to your system. Change it to your server's URL |
+| `TIMEOUT` | Your server is slow to respond. It is the cause of every `LATENCY` degradation that is not `OWN_API` |
+| `UNREACHABLE` | Most failures were connection errors, with no HTTP response. The server may be down, or the tunnel off |
+| `NOT_FOUND` | The most common response on failures was `404` or `410`. The route may have been removed, or the flow turned off |
+| `AUTH` | The most common response on failures was `401` or `403`. Your server is rejecting requests due to authentication |
+| `RATE_LIMIT` | The most common response on failures was `429`. Your server is rate limiting requests |
+| `SERVER_ERROR` | The most common response on failures was a `5xx`. Your server is answering with an internal error |
+| `OTHER` | Another error |
+
+### How to fix it
+
+Respond `2xx` as soon as you receive the event and process it afterwards, outside the request. That way your processing time does not delay deliveries or exceed the 5-second wait. See [Best practices](#best-practices).
+
+When the cause is another one, fix what it points to. The notice goes away on the first evaluation in which the webhook is no longer degraded.
 
 ## Order of messages and statuses
 

@@ -1,8 +1,8 @@
 ---
 title: "Cómo funciona la entrega de webhooks"
 sidebarTitle: "Cómo funciona la entrega"
-description: "El camino de un evento hasta tu endpoint: éxito y fallo, reintentos, suspensión, niveles de entrega y orden"
-keywords: ["webhook", "entrega", "nivel de entrega", "deliveryTier", "suspensión", "reintentos"]
+description: "El camino de un evento hasta tu endpoint: éxito y fallo, reintentos, suspensión, niveles de entrega, entregas degradadas y orden"
+keywords: ["webhook", "entrega", "nivel de entrega", "deliveryTier", "degradado", "degradation", "suspensión", "reintentos"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -151,6 +151,94 @@ Sale **como máximo 1 correo cada 24 horas por webhook**, sumando los dos casos.
 ### Cómo evitar los niveles medio y lento
 
 Responde `2xx` en cuanto recibas el evento, en bastante menos de 1 segundo, y haz el procesamiento después. Consulta [Buenas prácticas](#buenas-prácticas).
+
+## Entregas degradadas
+
+### Qué es
+
+Una API puede responder, pero mal: lento, o fallando parte de las entregas sin llegar nunca al [aviso de fallo](/es/webhooks/delivery#aviso-por-correo-cuando-el-webhook-falla). En ese caso, las entregas llegan con retraso o se pierden en los reintentos. {projectName} evalúa cada webhook una vez por hora y avisa cuando las entregas están **degradadas**.
+
+La evaluación mira los intentos de entrega de los eventos de las últimas 24 horas y solo vale con **al menos 200 intentos** en la ventana.
+
+| Tipo | Cuándo |
+|---|---|
+| **Lentas** (`LATENCY`) | El tiempo promedio de respuesta de tu endpoint es de **2 segundos o más**, o **10% o más** de los intentos quedan sin respuesta en 5 segundos (timeout) |
+| **Inestables** (`UNSTABLE`) | Del **10% a menos del 90%** de los intentos fallan |
+
+- Con **90% o más** de fallo, el caso es del [aviso de fallo](/es/webhooks/delivery#aviso-por-correo-cuando-el-webhook-falla), y no del degradado.
+- Los porcentajes cuentan todos los intentos, incluidos los reintentos de una misma entrega. El reenvío que pides por la central no entra en la cuenta.
+- Un error de conexión cuenta como fallo, pero no entra en el tiempo promedio de respuesta.
+- Un webhook suspendido, desactivado, con aviso de fallo en curso o en nivel de entrega medio o lento no aparece como degradado: ya tiene su propio aviso.
+- La ventana de 24 horas vuelve a empezar cuando cambias la URL del webhook, cuando se reactiva, cuando termina una secuencia de fallos que dio aviso y cuando vuelve al nivel normal.
+
+El degradado no cambia el `state` ni el envío de las entregas. Es solo un aviso.
+
+### Dónde aparece
+
+**En el panel:**
+
+- la campana muestra "Webhook con entregas lentas" o "Webhook con entregas inestables", con la acción que abre la central de webhooks;
+- la lista de webhooks del canal muestra la etiqueta "Entregas degradadas: lentas" o "Entregas degradadas: inestables", desde cuándo, los números de las últimas 24 horas y el motivo probable;
+- la central de webhooks muestra "Entregas degradadas desde hace" y el tiempo en la tarjeta del destino.
+
+**Por correo**, a los mismos destinatarios del [aviso de fallo](/es/webhooks/delivery#aviso-por-correo-cuando-el-webhook-falla). El correo trae los números, el motivo probable, el consejo para resolverlo y los enlaces al monitor y al historial de entregas. Nunca trae la URL completa, el cuerpo de las entregas ni el secreto.
+
+- Sale **como máximo 1 correo cada 7 días por webhook**, aunque siga degradado.
+- No sale correo de degradado en los 7 días siguientes a un aviso de fallo, a una reactivación o a un correo de nivel de entrega del mismo webhook. El panel y la API muestran el degradado igual.
+
+**En la API**, cada webhook de [Ver la salud de los webhooks](/es/webhooks/webhooks-health) trae el campo `degradation`, justo después de `deliveryTier`:
+
+```json
+{
+  "webhookId": "...",
+  "state": "ACTIVE",
+  "deliveryTier": null,
+  "degradation": {
+    "kind": "LATENCY",
+    "since": "2026-12-19T10:00:00Z",
+    "evaluatedAt": "2026-12-19T14:00:00Z",
+    "attempts": 600,
+    "avgLatencyMs": 2600,
+    "timeoutRate": 0.04,
+    "failureRate": 0.04,
+    "topHttpStatus": null,
+    "cause": "TIMEOUT"
+  }
+}
+```
+
+| Campo | Qué trae |
+|---|---|
+| `kind` | `LATENCY` (lentas) o `UNSTABLE` (inestables) |
+| `since` | Desde cuándo el webhook está degradado, aunque el tipo haya cambiado |
+| `evaluatedAt` | La hora de la última evaluación |
+| `attempts` | Los intentos de la ventana, contando los reintentos |
+| `avgLatencyMs` | El tiempo promedio de respuesta de tu endpoint en la ventana, en milisegundos |
+| `timeoutRate` | La fracción de los intentos sin respuesta en 5 segundos, de `0` a `1` |
+| `failureRate` | La fracción de los intentos que fallaron, de `0` a `1` |
+| `topHttpStatus` | El status HTTP más común entre los fallos que tuvieron respuesta. `null` cuando ningún fallo tuvo respuesta HTTP |
+| `cause` | El motivo probable, según la tabla de abajo |
+
+Sin degradado, `degradation` viene `null`. En la respuesta de [Reactivar webhook](/es/webhooks/reactivate-webhook), viene siempre `null`.
+
+### Motivo probable
+
+| `cause` | Qué significa |
+|---|---|
+| `OWN_API` | La URL apunta a la API de {projectName}, y no a tu sistema. Cámbiala por la URL de tu servidor |
+| `TIMEOUT` | Tu servidor está tardando en responder. Es el motivo de todo degradado `LATENCY` que no es `OWN_API` |
+| `UNREACHABLE` | La mayoría de los fallos fue error de conexión, sin respuesta HTTP. El servidor puede estar caído, o el túnel, apagado |
+| `NOT_FOUND` | La respuesta más común en los fallos fue `404` o `410`. La ruta puede haber sido eliminada, o el flujo, desactivado |
+| `AUTH` | La respuesta más común en los fallos fue `401` o `403`. Tu servidor está rechazando las llamadas por autenticación |
+| `RATE_LIMIT` | La respuesta más común en los fallos fue `429`. Tu servidor está limitando las solicitudes |
+| `SERVER_ERROR` | La respuesta más común en los fallos fue un `5xx`. Tu servidor está respondiendo con error interno |
+| `OTHER` | Otro error |
+
+### Cómo resolverlo
+
+Responde `2xx` en cuanto recibas el evento y procésalo después, fuera de la solicitud. Así, la demora de tu procesamiento no retrasa las entregas ni supera la espera de 5 segundos. Consulta [Buenas prácticas](#buenas-prácticas).
+
+Cuando el motivo es otro, corrige lo que señala. El aviso desaparece en la primera evaluación en que el webhook ya no esté degradado.
 
 ## Orden de los mensajes y de los status
 
