@@ -1,0 +1,165 @@
+---
+title: "Initial data (INITIAL_DATA)"
+description: "Receive on your webhook the chats and messages that WhatsApp Web sends when the number is paired"
+sidebarTitle: "Initial data"
+keywords: ["INITIAL_DATA", "initial data", "history", "pairing", "update-webhook-init-data", "WhatsApp Web"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+## What it is
+
+`INITIAL_DATA` is the event that delivers to your webhook the chats and the message history that WhatsApp Web sends after a number is paired. It is the equivalent of the Z-API initial data webhook (`update-webhook-init-data`).
+
+The event applies to **WhatsApp Web** channels. Instagram, Messenger and Telegram channels do not accept `INITIAL_DATA`.
+
+## When it arrives
+
+Initial data arrives after a **new pairing** of the number on WhatsApp Web.
+
+{projectName} does not save this data in the conversation history and does not trigger automation from it. It only goes to your webhook.
+
+## Contracting and enabling
+
+Initial data is a feature **contracted separately**. Support enables it per workspace: there is no API call to turn the feature on. The enablement belongs to the workspace and is not passed from a partner to the workspaces of its customers.
+
+Without the feature enabled, configuring `INITIAL_DATA` on a WhatsApp Web channel is refused with `422`, and nothing is delivered. See [Refusals](#refusals).
+
+If the feature is disabled later, a webhook that already subscribes to `INITIAL_DATA` stays saved with the same URL, and delivery stops. That webhook remains editable and removable.
+
+## How to configure
+
+There are three ways. All of them save a webhook that subscribes to `INITIAL_DATA`:
+
+| Way | When to use |
+|---|---|
+| [Channel webhook](/en/webhooks/create-webhook), with `INITIAL_DATA` in `events` | New integration on the Omni API. Accepts `payloadFormat` `DEFAULT` or `Z_API`, signing and authentication |
+| [Default webhook](/en/webhooks/default-webhooks), with `INITIAL_DATA` in `events` | Receive the initial data of every workspace channel that has no webhook of its own |
+| [`PUT /update-webhook-init-data`](/en/z-api/instance/update-webhook-init-data) in Z-API Compatibility | Whoever migrates from Z-API and already calls this route |
+
+### Refusals
+
+On the channel webhook of a WhatsApp Web channel, asking for `INITIAL_DATA` without the feature enabled answers `422` and saves nothing:
+
+```json
+{
+  "error": "feature_not_enabled",
+  "message": "INITIAL_DATA is not enabled for this workspace. Contact support."
+}
+```
+
+The texts are fixed, in English. The refusal applies when you create the webhook or add `INITIAL_DATA` to a webhook that does not subscribe to it yet. A webhook that already subscribes to `INITIAL_DATA` can be edited and removed with the feature off.
+
+On an Instagram, Messenger or Telegram channel, the event is refused with `422`, like any event the channel does not emit:
+
+```json
+{ "error": "Events [INITIAL_DATA] are not supported by middleware BOT_TELEGRAM" }
+```
+
+The default webhook accepts `INITIAL_DATA` when saved, without this refusal. Without the feature enabled, though, the initial data is not delivered.
+
+### Who receives it
+
+The rule is the usual one: the channel webhook that subscribes to `INITIAL_DATA` receives it, and the workspace default only receives it when the channel has no active webhook of its own. See [Default webhook](/en/webhooks/default-webhooks).
+
+There is one exception that protects your default webhook. On a WhatsApp Web channel, a channel webhook whose events are **exactly** `INITIAL_DATA` (including the one the `update-webhook-init-data` route saves) does **not** make the channel stop using the default webhook for the other events. The default keeps delivering messages, statuses and connection. A channel webhook with other events besides `INITIAL_DATA` still replaces the default, as today. If the channel also has another active webhook that subscribes to `INITIAL_DATA`, both receive it.
+
+## Payload
+
+The body depends on the `payloadFormat` of the receiving webhook. The `CHATWOOT` format does not receive initial data.
+
+### `Z_API` format
+
+The body is what Z-API sends, unchanged: `{ "chats": [...], "messages": [...] }`. There is no `type` field and no `connectedPhone` at the root: `connectedPhone` comes inside each message. When a message carries `instanceId`, it comes with the ID of your channel in {projectName}. The `chats` items arrive as Z-API sends them.
+
+```json
+{
+  "chats": [
+    { "phone": "5511999999999", "name": "Example contact" }
+  ],
+  "messages": [
+    {
+      "type": "ReceivedCallback",
+      "instanceId": "YOUR_CHANNEL",
+      "messageId": "3EB0C4F1EXAMPLE",
+      "phone": "5511999999999",
+      "connectedPhone": "5511988888888",
+      "fromMe": false,
+      "fromApi": false,
+      "isGroup": false,
+      "momment": 1760900000000,
+      "status": "RECEIVED",
+      "text": { "message": "Hello!" }
+    }
+  ]
+}
+```
+
+The example shows only some fields of each item. The full structure of chats and messages is the Z-API one.
+
+### `DEFAULT` format
+
+The body is the {projectName} event, with `type` `INITIAL_DATA`:
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | string | Always `"INITIAL_DATA"` |
+| `channel_id` | string | ID of your channel |
+| `connected_phone` | string | Connected number. Only present when a message in the batch reports it |
+| `chats` | array | The chats, as Z-API sends them |
+| `messages` | array | The messages, in the same message format as the `MESSAGE_RECEIVED` event. See [Payload structure](/en/webhooks/payloads) |
+
+```json
+{
+  "type": "INITIAL_DATA",
+  "channel_id": "YOUR_CHANNEL",
+  "connected_phone": "5511988888888",
+  "chats": [
+    { "phone": "5511999999999", "name": "Example contact" }
+  ],
+  "messages": [
+    {
+      "_id": "019E6F1A93FE78DCB54332F9FF0CCAE7",
+      "tenant": "YOUR_WORKSPACE",
+      "tenant_owner": "you@example.com",
+      "channel_id": "YOUR_CHANNEL",
+      "created_by": "CONWAY",
+      "created": 1760900000000,
+      "metadata": {
+        "@class": ".Metadata",
+        "from_me": false,
+        "middleware": "Z_API_WHATSAPP",
+        "moment": 1760900000000
+      },
+      "sender": { "@class": ".Sender", "identifier": "5511999999999" },
+      "recipient": { "@class": ".Recipient", "identifier": "5511988888888" },
+      "contents": [
+        { "@class": ".TextContent", "message": "Hello!", "type": "TEXT" }
+      ],
+      "attachments": [],
+      "actions": [],
+      "media_webhook_processed": false
+    }
+  ]
+}
+```
+
+The example abbreviates `contents`, `metadata` and `sender`. The messages of this event do **not** carry `chat_id`, `contact_id` or `conversation_id`, unlike `MESSAGE_RECEIVED` messages.
+
+## Delivery
+
+- **Several requests per batch.** A batch above about 900 KB is split, and each part arrives in its own `POST`, with the same body structure. The sum of the parts carries the whole batch. The body does not say which part it is or how many there are.
+- **Duplicates are possible.** Delivery is at least once and {projectName} does not deduplicate. The body carries no batch identifier for you to discard repeats: handle repetition on your side, for example by the `messageId` of the messages in the `Z_API` format.
+- **Signing.** It follows the receiving webhook. If it has `signing` on, the request carries the `x-webhook-signature` header, as in [HMAC signature](/en/webhooks/signature). The webhook that the `update-webhook-init-data` route saves is not signed.
+- **Resend.** The standard delivery attempts apply and, after them, the failure queue. Initial data does not go through the [deliveries center](/en/webhooks/deliveries): there is no attempt history and no resend through it.
+
+## Limitations
+
+- **Channels migrated before this change.** A channel migrated from Z-API before the feature existed does not receive initial data. To receive it, you must migrate the account again. **Migrating again creates a new channel** and does not update the existing one: the old channel stays active, and you must deactivate it yourself. The history and conversations of the old channel do not move to the new one.
+- **Migration overwrites the initial data URL.** When migrating, {projectName} saves the initial data URL at Z-API and replaces any URL you set directly there, as it already does with the other webhooks.
+- **Registration on migration is best effort.** If registering the initial data URL fails, the channel migration continues and finishes, and the channel does not receive initial data.
+- **An item above the limit is dropped.** A chat or message that alone exceeds the internal processing size limit is not delivered, and the rest of the batch is.
+- **A message that does not convert is missing from `DEFAULT`.** In the `DEFAULT` format, a message that {projectName} cannot convert is not in `messages`. A part with no chats and no converted messages is not delivered. In the `Z_API` format the message comes as Z-API sent it.
+- **No deduplication.** See [Delivery](#delivery).
+- **`CHATWOOT` format.** A channel webhook in `CHATWOOT` format can subscribe to `INITIAL_DATA` and saving is accepted, but nothing is delivered to it. To receive, use `DEFAULT` or `Z_API`.
+- **Only one initial data URL through the compatible route.** The `update-webhook-init-data` route keeps a single URL, in the `Z_API` format. To receive in `DEFAULT`, or to sign the request, use the [channel webhook](/en/webhooks/create-webhook).

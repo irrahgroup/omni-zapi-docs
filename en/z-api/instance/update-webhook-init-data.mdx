@@ -1,0 +1,71 @@
+---
+title: "Z-API · Initial data webhook"
+description: "Sets the URL that receives the number's initial data when WhatsApp Web is paired"
+sidebarTitle: "Initial data webhook"
+keywords: ["update-webhook-init-data", "INITIAL_DATA", "initial data"]
+openapi: "/en/z-api/openapi.json PUT /update-webhook-init-data"
+---
+
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-en.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  In the Omni API: [Initial data](/en/webhooks/initial-data) and [Create webhook](/en/webhooks/create-webhook).
+</Note>
+
+<ZapiChannels route="update-webhook-init-data" lang="en" />
+
+## Overview
+
+Method that sets the URL that receives the initial data (chats and message history) when the number is paired on WhatsApp Web. Send the URL in `value`. The path (`/instances/`, `/devices/` or `/channels/`, followed by `/{id}/token/{token}/`) and the authentication are the same as the other Compatibility routes, see [Authentication](/en/z-api/authentication).
+
+It is the only `update-webhook-*` route of Z-API that Omni Z-API serves. The others still answer `404`.
+
+```json
+{ "value": "https://example.com/initial-data" }
+```
+
+The success response is `200` with `{ "value": true }`.
+
+<Warning>
+  Initial data is a feature **contracted separately**, enabled per workspace by support. Without it, the route answers `422` with `this feature is not enabled in the workspace`. See [Initial data](/en/webhooks/initial-data).
+</Warning>
+
+### What the route saves
+
+The URL becomes a channel webhook that subscribes only to `INITIAL_DATA`, in the `Z_API` format and unsigned. It shows up in the [channel webhook list](/en/webhooks/list-webhooks) and can be changed there. This webhook does **not** make the channel stop using the [default webhook](/en/webhooks/default-webhooks) for the other events.
+
+### Delete the URL
+
+An empty `value` (`""`) deletes the URL and answers `200` with `{ "value": true }`, even when the feature is off in the workspace.
+
+### Order of the checks
+
+The route checks in this order and stops at the first refusal:
+
+1. Channel and token: a wrong id or token answers `404`.
+2. The channel subscription is active.
+3. Channel type: only WhatsApp Web is served.
+4. Body: a JSON object with `value` as text.
+5. Empty `value`: deletes the URL.
+6. Feature enabled in the workspace.
+7. URL format.
+
+So, with the feature off, an invalid URL such as `abc` gets the feature-not-enabled `422`, not the URL `400`. The URL `400` only appears with the feature on.
+
+## Common errors
+
+All errors have the format `{"error": "<message>"}`.
+
+| Status | `error` | When |
+|---|---|---|
+| `400` | `specified value is not a valid http URL` | `value` is not a valid `http` or `https` URL, or points to a non-public address |
+| `400` | `invalid request body` | Invalid JSON, or `value` missing or not text |
+| `404` | `instance not found` | Wrong channel id or token |
+| `422` | `this feature is not enabled in the workspace` | Feature not enabled in the workspace |
+| `422` | `this function does not exist for this channel type` | A channel that is not WhatsApp Web (WhatsApp Official, Instagram, Messenger and Telegram) |
+| `422` | `instance subscription is not active` | Channel subscription inactive |
+| `502` | `failed to update the init data webhook` | Failed to save the URL. Try again |
+| `503` | `failed to update the init data webhook` | Temporary failure while checking the URL. Try again |
