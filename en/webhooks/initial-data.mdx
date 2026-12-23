@@ -21,7 +21,7 @@ Initial data arrives after a **new pairing** of the number on WhatsApp Web.
 
 ## Contracting and enabling
 
-Initial data is a feature **contracted separately**. Support enables it per workspace: there is no API call to turn the feature on. The enablement belongs to the workspace and is not passed from a partner to the workspaces of its customers.
+Initial data is a feature **contracted separately**. Support enables it per workspace: there is no API call to turn the feature on. The feature depends on WhatsApp Web being enabled in the workspace: if WhatsApp Web is disabled, initial data is turned off and does not come back by itself when WhatsApp Web is enabled again, so support must enable it again. The enablement belongs to the workspace and is not passed from a partner to the workspaces of its customers.
 
 Without the feature enabled, configuring `INITIAL_DATA` on a WhatsApp Web channel is refused with `422`, and nothing is delivered. See [Refusals](#refusals).
 
@@ -148,18 +148,20 @@ The example abbreviates `contents`, `metadata` and `sender`. The messages of thi
 
 ## Delivery
 
-- **Several requests per batch.** A batch above about 900 KB is split, and each part arrives in its own `POST`, with the same body structure. The sum of the parts carries the whole batch. The body does not say which part it is or how many there are.
+- **Several requests per batch.** The history may arrive in several `POST` requests, each with the same body structure. The batch is split by an internal size limit. The sum of the parts carries the whole batch, and the body does not say which part it is or how many there are.
 - **Duplicates are possible.** Delivery is at least once and {projectName} does not deduplicate. The body carries no batch identifier for you to discard repeats: handle repetition on your side, for example by the `messageId` of the messages in the `Z_API` format.
-- **Signing.** It follows the receiving webhook. If it has `signing` on, the request carries the `x-webhook-signature` header, as in [HMAC signature](/en/webhooks/signature). The webhook that the `update-webhook-init-data` route saves is not signed.
+- **Signing.** It follows the receiving webhook. If it has `signing` on, the request carries the `x-webhook-signature` header, as in [HMAC signature](/en/webhooks/signature). When the `update-webhook-init-data` route creates the webhook, it is unsigned. If the channel already had a webhook with only `INITIAL_DATA`, the route changes only the URL and keeps its signing and authentication.
 - **Resend.** The standard delivery attempts apply and, after them, the failure queue. Initial data does not go through the [deliveries center](/en/webhooks/deliveries): there is no attempt history and no resend through it.
 
 ## Limitations
 
-- **Channels migrated before this change.** A channel migrated from Z-API before the feature existed does not receive initial data. To receive it, you must migrate the account again. **Migrating again creates a new channel** and does not update the existing one: the old channel stays active, and you must deactivate it yourself. The history and conversations of the old channel do not move to the new one.
+- **Channels migrated before this change.** A channel migrated from Z-API before the feature existed does not receive initial data. To receive it, you must migrate the account again. **Migrating again creates a new channel** and does not update the existing one: the old channel stays active, and you must deactivate it yourself. The new channel only receives initial data if the feature is enabled in the workspace. The history and conversations of the old channel do not move to the new one.
 - **Migration overwrites the initial data URL.** When migrating, {projectName} saves the initial data URL at Z-API and replaces any URL you set directly there, as it already does with the other webhooks.
+- **Z-API may restart the instance.** When the initial data URL is saved during migration, Z-API may restart the connected instance.
 - **Registration on migration is best effort.** If registering the initial data URL fails, the channel migration continues and finishes, and the channel does not receive initial data.
 - **An item above the limit is dropped.** A chat or message that alone exceeds the internal processing size limit is not delivered, and the rest of the batch is.
 - **A message that does not convert is missing from `DEFAULT`.** In the `DEFAULT` format, a message that {projectName} cannot convert is not in `messages`. A part with no chats and no converted messages is not delivered. In the `Z_API` format the message comes as Z-API sent it.
+- **A batch is lost if the internal queue stays unavailable.** A batch is only not delivered if the internal messaging system stays unavailable after 3 attempts.
 - **No deduplication.** See [Delivery](#delivery).
 - **`CHATWOOT` format.** A channel webhook in `CHATWOOT` format can subscribe to `INITIAL_DATA` and saving is accepted, but nothing is delivered to it. To receive, use `DEFAULT` or `Z_API`.
 - **Only one initial data URL through the compatible route.** The `update-webhook-init-data` route keeps a single URL, in the `Z_API` format. To receive in `DEFAULT`, or to sign the request, use the [channel webhook](/en/webhooks/create-webhook).

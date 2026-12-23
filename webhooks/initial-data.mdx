@@ -21,7 +21,7 @@ O {projectName} não grava esses dados no histórico das conversas e não dispar
 
 ## Contratação e habilitação
 
-Os dados iniciais são um recurso **contratado à parte**. A habilitação é feita por workspace pelo suporte: não existe chamada de API para ligar o recurso. A habilitação é do workspace e não passa de um parceiro para os workspaces dos clientes dele.
+Os dados iniciais são um recurso **contratado à parte**. A habilitação é feita por workspace pelo suporte: não existe chamada de API para ligar o recurso. O recurso depende do WhatsApp Web habilitado no workspace: se o WhatsApp Web for desabilitado, os dados iniciais são desligados e não voltam sozinhos quando ele é habilitado de novo, e o suporte precisa habilitar de novo. A habilitação é do workspace e não passa de um parceiro para os workspaces dos clientes dele.
 
 Sem o recurso habilitado, configurar `INITIAL_DATA` num canal WhatsApp Web é recusado com `422`, e nada é entregue. Veja [Recusas](#recusas).
 
@@ -148,18 +148,20 @@ O exemplo abrevia `contents`, `metadata` e `sender`. As mensagens deste evento *
 
 ## Entrega
 
-- **Vários envios por lote.** Um lote com mais de cerca de 900 KB é dividido, e cada parte chega num `POST` próprio, com a mesma estrutura do corpo. A soma das partes traz o lote inteiro. O corpo não indica qual é a parte nem quantas existem.
+- **Vários envios por lote.** O histórico pode chegar em vários `POST`, cada um com a mesma estrutura de corpo. O lote é dividido por um limite de tamanho interno. A soma das partes traz o lote inteiro, e o corpo não indica qual é a parte nem quantas existem.
 - **Duplicados são possíveis.** A entrega é feita pelo menos uma vez e o {projectName} não deduplica. O corpo não traz um identificador do lote para você descartar repetições: trate a repetição no seu lado, por exemplo pelo `messageId` das mensagens no formato `Z_API`.
-- **Assinatura.** Segue o webhook que recebe. Se ele tem `signing` ligado, a requisição traz o header `x-webhook-signature`, como em [Assinatura HMAC](/webhooks/signature). O webhook que a rota `update-webhook-init-data` grava não é assinado.
+- **Assinatura.** Segue o webhook que recebe. Se ele tem `signing` ligado, a requisição traz o header `x-webhook-signature`, como em [Assinatura HMAC](/webhooks/signature). Quando a rota `update-webhook-init-data` cria o webhook, ele não é assinado. Se o canal já tinha um webhook só com `INITIAL_DATA`, a rota troca só a URL e mantém a assinatura e a autenticação dele.
 - **Reenvio.** Valem as tentativas padrão de entrega e, depois delas, a fila de falhas. Os dados iniciais não passam pela [central de entregas](/webhooks/deliveries): não há histórico das tentativas nem reenvio por ela.
 
 ## Limitações
 
-- **Canais migrados antes desta mudança.** Um canal migrado da Z-API antes de o recurso existir não recebe dados iniciais. Para receber, é preciso migrar a conta de novo. **Migrar de novo cria um novo canal**, e não atualiza o existente: o canal antigo continua ativo, e você precisa desativá-lo por conta própria. O histórico e as conversas do canal antigo não passam para o novo.
+- **Canais migrados antes desta mudança.** Um canal migrado da Z-API antes de o recurso existir não recebe dados iniciais. Para receber, é preciso migrar a conta de novo. **Migrar de novo cria um novo canal**, e não atualiza o existente: o canal antigo continua ativo, e você precisa desativá-lo por conta própria. O novo canal só recebe dados iniciais se o recurso estiver habilitado no workspace. O histórico e as conversas do canal antigo não passam para o novo.
 - **A migração sobrescreve a URL de dados iniciais.** Ao migrar, o {projectName} grava a URL de dados iniciais na Z-API e substitui qualquer URL que você tenha configurado direto lá, como já faz com os demais webhooks.
+- **A Z-API pode reiniciar a instância.** Ao gravar a URL de dados iniciais na migração, a Z-API pode reiniciar a instância conectada.
 - **Registro na migração é de melhor esforço.** Se o registro da URL de dados iniciais falhar, a migração do canal continua e termina, e o canal não recebe os dados iniciais.
 - **Item acima do limite é descartado.** Um chat ou uma mensagem que sozinha passa do limite de tamanho do processamento interno não é entregue, e o restante do lote é.
 - **Mensagem que não converte some do `DEFAULT`.** No formato `DEFAULT`, a mensagem que o {projectName} não consegue converter não vem em `messages`. Uma parte sem chats e sem mensagens convertidas não é entregue. No formato `Z_API` a mensagem vem como a Z-API a enviou.
+- **Lote perdido se a fila interna ficar indisponível.** Um lote só deixa de ser entregue se o sistema interno de mensagens continuar indisponível depois de 3 tentativas.
 - **Sem deduplicação.** Veja [Entrega](#entrega).
 - **Formato `CHATWOOT`.** Um webhook de canal em formato `CHATWOOT` pode assinar `INITIAL_DATA` e a gravação é aceita, mas nada é entregue a ele. Para receber, use `DEFAULT` ou `Z_API`.
 - **Só uma URL de dados iniciais pela rota compatível.** A rota `update-webhook-init-data` mantém uma única URL, no formato `Z_API`. Para receber em `DEFAULT`, ou assinar a requisição, use o [webhook de canal](/webhooks/create-webhook).
