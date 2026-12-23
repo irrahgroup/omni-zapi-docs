@@ -177,6 +177,43 @@ el nombre que quieres mostrar.
 Fuente: [envío de mensajes en Instagram](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/)
 y [`sendDocument` de Telegram](https://core.telegram.org/bots/api#senddocument).
 
+### Pie de foto de imagen y vídeo en Instagram y Messenger
+
+En **Instagram** y en **Messenger**, la imagen y el vídeo llegan al cliente **sin el pie de foto**. La API
+acepta el envío con `200`, no rechaza el `caption` y no lo manda como otro mensaje: el pie de foto queda solo
+en el registro del mensaje, en el webhook de envío. En WhatsApp y en Telegram, el pie de foto va junto con la multimedia.
+
+**Qué hacer**: en esos dos canales, manda el texto en un mensaje de texto aparte, antes o después de la
+multimedia.
+
+### Audio y mensaje de voz
+
+| Canal | Qué hace la API con el archivo | Cómo llega al cliente |
+|---|---|---|
+| Meta Cloud API | Acepta AAC, AMR, MP3, MP4, OGG, Opus, WAV y FLAC, y convierte a OGG/Opus antes de enviar | Archivo de audio. Con `content.isVoice: true`, mensaje de voz |
+| WhatsApp Web | Envía el archivo tal cual | Siempre mensaje de voz, con `content.isVoice` o sin él |
+| Instagram y Messenger | Envía el archivo tal cual, hasta 25 MB | Adjunto de audio. No hay mensaje de voz |
+| Telegram | Envía el archivo tal cual, hasta 20 MB | Archivo de audio, en el reproductor de Telegram, que acepta MP3 y M4A. No hay mensaje de voz |
+
+El cuerpo está en [Enviar audio](/es/messages/send-audio#mensaje-de-voz).
+
+### Tamaño del texto
+
+La API no corta ni divide el texto, y no verifica el tamaño antes de enviar. Un texto por encima del
+límite de la plataforma se acepta con `200` y `messageId`, y el rechazo llega después, en el webhook de estado
+del mensaje.
+
+| Canal | Límite de la plataforma |
+|---|---|
+| Meta Cloud API | 4.096 caracteres |
+| WhatsApp Web | No publicado por WhatsApp |
+| Instagram | 1.000 bytes en UTF-8 (las letras acentuadas y los emojis ocupan más de un byte) |
+| Messenger | 2.000 caracteres |
+| Telegram | 4.096 caracteres |
+
+En la Meta Cloud API, el pie de foto de multimedia tiene un límite propio, de 1.024 caracteres. Por encima de él, la API
+rechaza el envío en el acto.
+
 ### Multimedia por URL inaccesible
 
 Solo la **Meta Cloud API** rechaza en el acto una URL de multimedia que no sirve: la API descarga el archivo durante la solicitud y responde `400` (`MEDIA_URL_UNREACHABLE`, `MEDIA_INVALID_URL` o `MEDIA_TOO_LARGE`) o, ante un fallo pasajero, `502` (`MEDIA_DOWNLOAD_FAILED`). El mensaje no se envía.
@@ -234,10 +271,17 @@ expone esa edge. Más detalles en [Conectar Instagram](/es/connect/instagram).
 
 ## Eliminar un mensaje enviado
 
-<Warning>
-  La API no elimina un mensaje ya enviado, en ningún canal. Revisa el texto y el destinatario antes
-  de enviar: una vez enviado, el mensaje queda con el cliente.
-</Warning>
+| Canal | Eliminar por la API |
+|---|:---:|
+| WhatsApp Web | ✅ |
+| Meta Cloud API, Instagram, Messenger y Telegram | ❌ |
+
+En **WhatsApp Web**, [Eliminar mensaje](/es/message-actions/delete-message)
+(`DELETE /v1/channels/{channelId}/messages/{messageId}`) elimina el mensaje para todos. El `200` confirma
+que el pedido fue aceptado; la eliminación ocurre después.
+
+En los otros canales, la ruta responde `422` con `subCode` `DELETE_NOT_SUPPORTED` y el mensaje sigue con el
+cliente. En esos canales, revisa el texto y el destinatario antes de enviar.
 
 ## Responder citando un mensaje
 

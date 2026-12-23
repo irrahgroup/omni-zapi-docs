@@ -2,7 +2,7 @@
 title: "Channel payload structure"
 description: "Real payload examples received at your webhook for each message type"
 sidebarTitle: "Channel payloads"
-keywords: ["payload", "MESSAGE_RECEIVED", "MESSAGE_STATUS", "metadata.middleware"]
+keywords: ["payload", "MESSAGE_RECEIVED", "MESSAGE_STATUS", "metadata.middleware", "is_edit", "REVOKE", "NOTIFICATION", "CHANNEL_STATUS", "chat_lid", "LID", "REACTION", "LOCATION", "DOCUMENT", "BUTTON_RESPONSE", "EXTERNAL_AD", "view_once"]
 ---
 
 import { projectName } from '/snippets/variables.mdx';
@@ -909,6 +909,406 @@ When Meta cannot download the received media, the official channel sends a `MESS
 
 ---
 
+## Received messages: other types
+
+The examples below show only the part that changes in each type. The rest of the `message` object follows the [common fields](#common-message-fields). In all of them, compare by `type` and not by `@class`, which may carry the full class name.
+
+### LOCATION — Location received
+
+The content is in `contents[0]` with `type: "LOCATION"`. `latitude` and `longitude` arrive as **text**, not as numbers.
+
+```json
+"contents": [
+  {
+    "@class": ".LocationContent",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF801",
+    "latitude": "-23.5613",
+    "longitude": "-46.6565",
+    "address": "Av. Paulista, 1000 - São Paulo",
+    "type": "LOCATION"
+  }
+]
+```
+
+| Field | Meta Cloud API | WhatsApp Web |
+|---|---|---|
+| `latitude`, `longitude` | Yes | Yes |
+| `address` | When the contact sends it | When the contact sends it |
+| `name` | When the contact sends it | Does not arrive |
+| `url` | Does not arrive | When WhatsApp provides it |
+
+Instagram and Messenger do not receive location.
+
+### DOCUMENT — Document received
+
+The attachment is in `attachments[0]` with `type: "DOCUMENT"`.
+
+```json
+"attachments": [
+  {
+    "@class": ".DocumentAttachment",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF802",
+    "url": "https://example.com/files/contract.pdf",
+    "filename": "contract.pdf",
+    "mime_type": "application/pdf",
+    "caption": "Here is the signed contract",
+    "page_count": 3,
+    "type": "DOCUMENT"
+  }
+]
+```
+
+| Field | Description |
+|---|---|
+| `url` | Address of the file |
+| `filename` | File name. Only on WhatsApp Web |
+| `mime_type` | File type. Does not arrive on Instagram or Messenger |
+| `caption` | Caption, when the contact sends one |
+| `title`, `page_count` | Title and number of pages, when WhatsApp Web provides them |
+
+On the Meta Cloud API, the original file name does not arrive. On Instagram and Messenger, the attachment has only the `url`.
+
+### REACTION — Reaction received
+
+The reaction is in `contents[0]` with `type: "REACTION"`. The emoji comes in `value`, and the message reacted to, in `referenced_message.message_id`.
+
+```json
+"contents": [
+  {
+    "@class": ".ReactionContent",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF803",
+    "value": "❤️",
+    "referenced_message": {
+      "@class": ".ReferencedMessageContent",
+      "message_id": "wamid.HBgNNTUxMTk5OTk5OTk5ORUCABIYFjNFQjBBMUIyQzNENEU1RjYA"
+    },
+    "type": "REACTION"
+  }
+]
+```
+
+- **`referenced_message.message_id` is the message id on the platform**, not the {projectName} `_id`: the `wamid` on the Meta Cloud API, the WhatsApp id on WhatsApp Web and the `mid` on Instagram and Messenger. It is the same value as `internal_information.integration_id` in the content of the message reacted to. Store this value when you send or receive a message, to link the reaction to it.
+- **On WhatsApp Web**, when the message reacted to is in the channel history, `message_id_reply` also arrives, with its `_id`.
+- **Reaction removed:** on the Meta Cloud API, `value` arrives empty (`""`). On Instagram and Messenger, `external_information.action` comes as `unreact` (and `react` when reacting), with the reaction name in `external_information.reaction_type`.
+
+### Message edited by the contact
+
+| Channel | How it arrives |
+|---|---|
+| WhatsApp Web | As a regular message, with `external_information.is_edit: true` and the new text. It arrives with the **same `_id`** as the original message. This also applies to an edit made on the number's own phone (`metadata.from_me: true`) |
+| Instagram and Messenger | `TEXT` with `external_information.event_type: "message_edit"`, the new text in `message` and the edit number in `external_information.num_edit` |
+| Meta Cloud API | An edit made by the contact is not passed on as an edit. Do not count on it |
+
+Message edited on WhatsApp Web:
+
+```json
+{
+  "message": {
+    "_id": "01A0C92D0C957FE98B73C8BA0CACF741",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "metadata": { "@class": ".Metadata", "from_me": false, "middleware": "Z_API_WHATSAPP" },
+    "sender": { "@class": ".Sender", "identifier": "5511999999999", "name": "Maria" },
+    "contents": [
+      {
+        "@class": ".TextContent",
+        "identifier": "01A0C92D0C957FE98B73C8BA0CACF804",
+        "message": "Can it be size L?",
+        "external_information": { "is_edit": true, "from_me": false },
+        "type": "TEXT"
+      }
+    ]
+  }
+}
+```
+
+To update the message in your system, look it up by `_id` and replace the text.
+
+### Message deleted by the contact
+
+| Channel | How it arrives |
+|---|---|
+| WhatsApp Web | `NOTIFICATION` with `notification: "REVOKE"`, with the same `_id` as the deleted message |
+| Meta Cloud API | `NOTIFICATION` with `notification: "revoke"`, in lowercase. The id of the deleted message comes in `notification_parameters[0]`: it is the `wamid`, the `internal_information.integration_id` of the original message, and not the `_id` |
+| Messenger | `TEXT` with `external_information.event_type: "message_deletion"` and `message` in the format `Message deleted: <mid>` |
+| Instagram | No defined format yet. Do not count on the notice |
+
+Message deleted on the Meta Cloud API:
+
+```json
+"contents": [
+  {
+    "@class": ".NotificationContent",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF805",
+    "notification": "revoke",
+    "notification_parameters": ["wamid.HBgNNTUxMTk5OTk5OTk5ORUCABIYFjNFQjBBMUIyQzNENEU1RjYA"],
+    "type": "NOTIFICATION"
+  }
+]
+```
+
+### NOTIFICATION — Channel notices
+
+Notices that are not a message from the contact arrive in `contents[0]` with `type: "NOTIFICATION"`. The notice comes in `notification` and the details, when there are any, in `notification_parameters`, a list of texts.
+
+```json
+"contents": [
+  {
+    "@class": ".NotificationContent",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF806",
+    "notification": "GROUP_PARTICIPANT_ADD",
+    "notification_parameters": ["5511988888888"],
+    "type": "NOTIFICATION"
+  }
+]
+```
+
+**On WhatsApp Web**, `notification` carries the notice as WhatsApp provides it. The most common ones:
+
+| Group | Values |
+|---|---|
+| Profile | `PROFILE_NAME_UPDATED`, `PROFILE_PICTURE_UPDATED` |
+| Message | `REVOKE` (message deleted), `PIN_MESSAGE` (message pinned; the parameter is the message id on WhatsApp) |
+| Call | `CALL_RECEIVED`, `CALL_ACCEPTED`, `CALL_STARTED`, `CALL_ENDED`, `CALL_MISSED`, `CALL_MISSED_VOICE`, `CALL_MISSED_VIDEO` |
+| Group | `GROUP_CREATE`, `GROUP_CHANGE_SUBJECT`, `GROUP_CHANGE_DESCRIPTION`, `GROUP_CHANGE_ICON`, `GROUP_CHANGE_INVITE_LINK`, `GROUP_PARTICIPANT_ADD`, `GROUP_PARTICIPANT_REMOVE`, `GROUP_PARTICIPANT_LEAVE`, `GROUP_PARTICIPANT_PROMOTE`, `GROUP_PARTICIPANT_DEMOTE`, `GROUP_PARTICIPANT_INVITE`, `MEMBERSHIP_APPROVAL_REQUEST` |
+| Label | `CHAT_LABEL_ASSOCIATION` |
+| System | `E2E_ENCRYPTED`, `CIPHERTEXT`, `BIZ_MOVE_TO_CONSUMER_APP` |
+
+In parameters that identify a person, the phone number comes; without it, the LID.
+
+**On the Meta Cloud API**, `revoke` arrives (see above), along with Meta's system notices, with the type Meta provides in `notification`, for example `user_changed_number`. `notification_parameters` carries the notice text and the contact's `wa_id`.
+
+Instagram, Messenger and Telegram do not send `NOTIFICATION`.
+
+<Warning>
+  The list is not closed: WhatsApp and Meta create new notices. Ignore a `notification` value you do not know, without breaking the integration.
+</Warning>
+
+### Button tap and list reply
+
+What arrives when the contact taps a button of a [text with buttons](/en/messages/send-interactive-button) or picks a row of an [option list](/en/messages/send-interactive-list):
+
+| Channel | `type` | Where the `id` you sent comes | Text shown |
+|---|---|---|---|
+| Meta Cloud API, button | `BUTTON` | `external_information.button_reply_id` | `title` |
+| Meta Cloud API, list | `BUTTON` | `external_information.list_reply_id` | `title` and `description` |
+| WhatsApp Web, button | `BUTTON_RESPONSE` | `button_id` | `message` |
+| WhatsApp Web, list | `BUTTON_RESPONSE` | `button_id` and `external_information.selected_row_id` | `message` and `title` |
+| Instagram and Messenger | `TEXT` | See below | `message` |
+
+Button tap on WhatsApp Web:
+
+```json
+"contents": [
+  {
+    "@class": ".ButtonResponseContent",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF807",
+    "button_id": "2",
+    "message": "Good",
+    "type": "BUTTON_RESPONSE"
+  }
+]
+```
+
+Button tap on the Meta Cloud API:
+
+```json
+"contents": [
+  {
+    "@class": "com.arkansas.littlerock.core.domain.content.ButtonContent",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF808",
+    "title": "Good",
+    "external_information": { "button_reply_id": "2" },
+    "internal_information": { "integration_id_reply": "wamid.HBgNNTUxMTk5OTk5OTk5ORUCABEYEkIxRUE3ODJFREM1MjU2OTdDMQA=" },
+    "type": "BUTTON"
+  }
+]
+```
+
+On **Instagram** and **Messenger**, the tap arrives as `TEXT`, with the button title in `message`. When the platform reports the tap as a postback, `external_information.event_type: "postback"` and the button `id` in `external_information.payload` arrive. In a quick reply, the button `id` does not arrive: identify the option by the text.
+
+Identify the option by the `id`, without relying on the text shown, whenever the channel provides it.
+
+### Template quick reply button tap
+
+On the Meta Cloud API, a tap on a quick reply button of a [template](/en/messages/send-template) arrives as `BUTTON`:
+
+```json
+{
+  "message": {
+    "_id": "01A0C92D0C957FE98B73C8BA0CACF809",
+    "reference_id": "01A0C92D0C957FE98B73C8BA0CACF700",
+    "contents": [
+      {
+        "@class": "com.arkansas.littlerock.core.domain.content.ButtonContent",
+        "identifier": "01A0C92D0C957FE98B73C8BA0CACF80A",
+        "id": "CONFIRMAR_PEDIDO_1042",
+        "text": "Confirm",
+        "title": "Confirm",
+        "type_code": "button",
+        "button": { "type": "button", "payload": "CONFIRMAR_PEDIDO_1042" },
+        "type": "BUTTON"
+      }
+    ]
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `id` and `button.payload` | The button payload, when Meta sends it |
+| `text` and `title` | The button text |
+| `message.reference_id` | The `_id` of the template sent, the same `messageId` the API returned on the send. It does not arrive if the sent message is not found |
+
+To get back a value of your own, send the payload when you send the template, in a `button` component:
+
+```json
+{
+  "type": "button",
+  "sub_type": "quick_reply",
+  "index": 0,
+  "parameters": [{ "type": "payload", "payload": "CONFIRMAR_PEDIDO_1042" }]
+}
+```
+
+Without a payload on the send, do not count on the `id`: use `text` and `reference_id`.
+
+### Ad origin (Click to WhatsApp)
+
+**On WhatsApp Web**, the message the contact sends from an ad has the text in `contents[0]` (`TEXT`) and the ad in `attachments[0]`, with `type: "EXTERNAL_AD"`:
+
+```json
+"attachments": [
+  {
+    "@class": ".ExternalAdAttachment",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF80B",
+    "title": "Summer sale",
+    "body": "Talk to us on WhatsApp",
+    "media_type": "1",
+    "url": "https://example.com/ad-thumb.jpg",
+    "thumbnail_url": "https://example.com/ad-thumb.jpg",
+    "source_type": "ad",
+    "source_id": "120200000000000001",
+    "source_url": "https://fb.me/example",
+    "ctwa_clid": "ARAkLkA8rmlFeiCktEJQ-QTwRiyYHAFDLMNDBH0CD3qpjd0HR4irJ6LEkR7JwFF4XvnO2E4Nx0-eM-GABDLOPaOdRMv-_zfUQ2a",
+    "type": "EXTERNAL_AD"
+  }
+]
+```
+
+Use `source_id` (ad id) and `ctwa_clid` (click id) to attribute the conversation to the ad.
+
+**On Instagram and Messenger**, an entry through an ad or link arrives as `TEXT` with `external_information.event_type: "referral"`, the origin in `external_information.source` and the type in `external_information.type`. On Messenger, when Meta provides them, `ad_id`, `ad_title`, `referer_uri`, `photo_url`, `video_url`, `post_id` and `product_id` also arrive in `external_information`.
+
+<Warning>
+  **On the Meta Cloud API, the ad origin format is not guaranteed yet.** Do not build ad attribution for official WhatsApp on these fields for now.
+</Warning>
+
+### Story mention on Instagram
+
+When the contact mentions your account in a story, `TEXT` arrives with `message: "Story mention"`, `external_information.event_type: "story_mention"` and the story address in `external_information.url`. The address is temporary: store the content if you need it.
+
+### View once (`view_once`)
+
+On WhatsApp Web, `IMAGE`, `AUDIO`, `VIDEO` and `PTV` attachments carry `view_once: true` when the contact sent the media as view once. In `IMAGE` and `AUDIO` the field always comes (`false` when it is not view once); in `VIDEO` and `PTV`, only when WhatsApp provides it.
+
+```json
+"attachments": [
+  {
+    "@class": ".ImageAttachment",
+    "identifier": "01A0C92D0C957FE98B73C8BA0CACF80C",
+    "url": "https://example.com/image.jpg",
+    "view_once": true,
+    "type": "IMAGE"
+  }
+]
+```
+
+## Contact identifier on WhatsApp Web (LID and `chat_lid`)
+
+WhatsApp identifies some contacts by a **LID**, an identifier ending in `@lid` that is not the phone number. On a WhatsApp Web channel, the contact may arrive sometimes by phone number and sometimes by LID, even in the same conversation.
+
+| Where | What comes |
+|---|---|
+| `sender.identifier` (message received) and `recipient.identifier` (message sent from the number's phone) | The phone number (country code + area code + number) or, when WhatsApp only provides the LID, the LID, such as `100000000000001@lid` |
+| `internal_information.chat_lid`, in each item of `contents` and `attachments` | The conversation LID. It comes in every message in which WhatsApp provides it |
+| `internal_information.sender_lid` and `internal_information.participant_lid` | The LID of the sender and, in a group, of the participant, when WhatsApp provides it |
+
+This happens more often in a message sent from the number's phone (`metadata.from_me: true`) and in an edited message. The payload does not convert a LID into a phone number.
+
+```json
+{
+  "message": {
+    "metadata": { "@class": ".Metadata", "from_me": true, "middleware": "Z_API_WHATSAPP" },
+    "recipient": { "@class": ".Recipient", "identifier": "100000000000001@lid" },
+    "contents": [
+      {
+        "@class": ".TextContent",
+        "message": "Your order is out for delivery",
+        "internal_information": { "chat_lid": "100000000000001@lid" },
+        "type": "TEXT"
+      }
+    ]
+  }
+}
+```
+
+**What to do**: store the `chat_lid` together with each contact's phone number, and look the contact up by both. When the identifier ends in `@lid`, use the `chat_lid` to find the conversation. To reply, use the phone number you already have for the contact.
+
+## Connection events (`CONNECTED` and `DISCONNECTED`)
+
+In the `DEFAULT` format, the channel webhook connection events do not carry `message`. The body is the `event` object, with the state in `event.channel_events[]`:
+
+```json
+{
+  "event": {
+    "id": "019E4B494FBD7A6BBFA892C3F1B1A3DE",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "created": 1779379555895,
+    "channel_events": [
+      {
+        "identifier": "019E4B494FBD7A6BBFA892C3F1B1A3DF",
+        "type": "CHANNEL_STATUS",
+        "moment": 1779379555895,
+        "reason": "Connected to 5511999999999",
+        "is_connected": true,
+        "phone_number": "5511999999999",
+        "is_blocked": false
+      }
+    ],
+    "message_events": []
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `event.channel_id` | The channel |
+| `event.channel_events[].type` | Always `CHANNEL_STATUS` |
+| `event.channel_events[].is_connected` | `true` on `CONNECTED`, `false` on `DISCONNECTED` |
+| `event.channel_events[].moment` | When it happened, in milliseconds since 1970 |
+| `event.channel_events[].reason` | Text of the reason, as the provider described it. It may not arrive and may change: do not automate on it |
+| `event.channel_events[].phone_number` | The channel number. On Telegram, it may be the bot name or id. It may be empty, as in a WhatsApp Web disconnection reported by WhatsApp |
+| `event.channel_events[].is_blocked` | `true` when the disconnection was due to a block, ban or revoked access |
+| `event.channel_events[].external_information` | On the Meta Cloud API, Meta's details about the account, as Meta sent them. It may not arrive |
+
+- `tenant` and `tenant_owner` may come in `event`. Null fields do not arrive.
+- On Instagram and Messenger, the first connection of the channel does not generate `CONNECTED`. The event goes out when the channel connects again.
+- For the disconnection reason as a code, use the [Channel disconnection notice](/en/webhooks/channel-disconnected).
+
+In the `Z_API` format, the events follow Z-API, on every channel:
+
+```json
+{ "type": "ConnectedCallback", "connected": true, "momment": 1779379555895, "reason": "Connected to 5511999999999", "instanceId": "019E4C54B1B375A28970B605CA9B03C3", "phone": "5511999999999" }
+```
+
+```json
+{ "type": "DisconnectedCallback", "disconnected": true, "momment": 1779379555895, "reason": "Disconnected from 5511999999999", "instanceId": "019E4C54B1B375A28970B605CA9B03C3" }
+```
+
+The `momment` field has two "m"s, as in Z-API. In a `DisconnectedCallback` due to a block, `error` also comes, with the reason.
+
+---
+
 ## Status callbacks
 
 Message status events carry the type in `contents[0].type` (for example, `DeliveryCallback`, `MessageStatusCallback` or `ErrorCallback`) and the `_id` of the message they refer to. Use the `_id` to link the status to the message. When the message is found, the fields below tell you which message the status belongs to and how to read the recipient:
@@ -999,3 +1399,10 @@ On a channel webhook with `payloadFormat` `Z_API`, the failure of a message the 
 | `INTERACTIVE_ACTION` | `contents[0]` | `message`, `buttons[]` with `type: "URL"\|"CALL"`, `header`, `footer` |
 | `FORM_RESPONSE` | `contents[0]` | `message`, `answers[]` with `field_id`, `label` and `values` |
 | `UNSUPPORTED` | `contents[0]` | `message`, `is_unsupported`, `external_information.error_code` |
+| `LOCATION` | `contents[0]` | `latitude`, `longitude` (text), `address` |
+| `DOCUMENT` | `attachments[0]` | `url`, `filename`, `mime_type`, `caption` |
+| `REACTION` | `contents[0]` | `value`, `referenced_message.message_id` |
+| `NOTIFICATION` | `contents[0]` | `notification`, `notification_parameters` |
+| `BUTTON` | `contents[0]` | `title`, `external_information.button_reply_id` or `list_reply_id`; in a template, `id` and `text` |
+| `BUTTON_RESPONSE` | `contents[0]` | `button_id`, `message` |
+| `EXTERNAL_AD` | `attachments[0]` | `source_id`, `ctwa_clid`, `title`, `body` |

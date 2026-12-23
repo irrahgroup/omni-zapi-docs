@@ -177,6 +177,43 @@ name you want to show.
 Source: [sending messages on Instagram](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/)
 and [Telegram `sendDocument`](https://core.telegram.org/bots/api#senddocument).
 
+### Image and video caption on Instagram and Messenger
+
+On **Instagram** and **Messenger**, the image and the video reach the customer **without the caption**. The API
+accepts the send with `200`, does not refuse the `caption` and does not send it as another message: the caption stays only
+in the message record, in the send webhook. On WhatsApp and Telegram, the caption goes with the media.
+
+**What to do**: on these two channels, send the text in a separate text message, before or after the
+media.
+
+### Audio and voice message
+
+| Channel | What the API does with the file | How it reaches the customer |
+|---|---|---|
+| Meta Cloud API | Accepts AAC, AMR, MP3, MP4, OGG, Opus, WAV and FLAC, and converts to OGG/Opus before sending | Audio file. With `content.isVoice: true`, voice message |
+| WhatsApp Web | Sends the file as is | Always a voice message, with or without `content.isVoice` |
+| Instagram and Messenger | Sends the file as is, up to 25 MB | Audio attachment. There is no voice message |
+| Telegram | Sends the file as is, up to 20 MB | Audio file, in the Telegram player, which accepts MP3 and M4A. There is no voice message |
+
+The body is in [Send audio](/en/messages/send-audio#voice-message).
+
+### Text length
+
+The API does not cut or split the text, and does not check its length before sending. A text above the
+platform limit is accepted with `200` and `messageId`, and the refusal arrives later, in the message status
+webhook.
+
+| Channel | Platform limit |
+|---|---|
+| Meta Cloud API | 4,096 characters |
+| WhatsApp Web | Not published by WhatsApp |
+| Instagram | 1,000 bytes in UTF-8 (accented letters and emojis take more than one byte) |
+| Messenger | 2,000 characters |
+| Telegram | 4,096 characters |
+
+On the Meta Cloud API, the media caption has its own limit, of 1,024 characters. Above it, the API
+refuses the send right away.
+
 ### Media URL that cannot be reached
 
 Only **Meta Cloud API** refuses a media URL that does not work right away: the API downloads the media during the request and answers `400` (`MEDIA_URL_UNREACHABLE`, `MEDIA_INVALID_URL` or `MEDIA_TOO_LARGE`) or, on a temporary failure, `502` (`MEDIA_DOWNLOAD_FAILED`). The message is not sent.
@@ -234,10 +271,17 @@ which does not expose that edge. Details in [Connect Instagram](/en/connect/inst
 
 ## Deleting a sent message
 
-<Warning>
-  The API does not delete a message that was already sent, on any channel. Check the text and the
-  recipient before sending: once sent, the message stays with the customer.
-</Warning>
+| Channel | Delete through the API |
+|---|:---:|
+| WhatsApp Web | ✅ |
+| Meta Cloud API, Instagram, Messenger and Telegram | ❌ |
+
+On **WhatsApp Web**, [Delete message](/en/message-actions/delete-message)
+(`DELETE /v1/channels/{channelId}/messages/{messageId}`) deletes the message for everyone. The `200` confirms
+that the request was accepted; the deletion happens afterwards.
+
+On the other channels, the route answers `422` with `subCode` `DELETE_NOT_SUPPORTED` and the message stays with the
+customer. On these channels, check the text and the recipient before sending.
 
 ## Replying with a quote
 
