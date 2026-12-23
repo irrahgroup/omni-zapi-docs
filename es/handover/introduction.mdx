@@ -1,0 +1,199 @@
+---
+title: "Control de conversación de Messenger"
+description: "Pasa la conversación de Messenger a otra app o a la bandeja de entrada de Meta, tómala de vuelta, libérala y sabe quién la tiene"
+sidebarTitle: "Control de conversación"
+keywords: ["handover", "HANDOVER_UPDATED", "control de conversación", "Conversation Routing", "Messenger", "Page Inbox", "handover:read", "handover:write"]
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="MESSENGER_ONLY" lang="es" />
+
+## Concepto
+
+En la página de Facebook, más de una app puede atender la misma conversación: tu bot, un agente humano en otra app o la bandeja de entrada de Meta. Meta lo llama Conversation Routing (el antiguo handover protocol). Cada conversación tiene un **dueño**, la app que la responde.
+
+En los canales Messenger (`META_MESSENGER`), la API permite:
+
+- [**pasar**](/es/handover/pass) la conversación a otra app, a la bandeja de entrada de Meta o a la app predeterminada de la página;
+- [**tomar**](/es/handover/take) la conversación para la app del canal;
+- [**liberar**](/es/handover/release) la conversación, que queda inactiva;
+- [**consultar**](/es/handover/get-owner) quién es el dueño;
+- recibir en el webhook el evento `HANDOVER_UPDATED` cuando la conversación cambia de dueño.
+
+Para devolver la conversación, pásala de nuevo (a la app de origen o, sin destino, a la app predeterminada) o libérala.
+
+El contacto es el `{contact}` de la ruta: el PSID, el identificador de la persona en la página, solo dígitos de 1 a 32. Es el mismo `contact_id` del evento `HANDOVER_UPDATED`.
+
+<Note>
+  **Solo Messenger.** En el canal Instagram, las cuatro rutas responden `422` con `subCode` `HANDOVER_NOT_SUPPORTED`, y `HANDOVER_UPDATED` no se puede suscribir en el webhook del canal Instagram.
+</Note>
+
+### Bandeja de entrada de Meta
+
+La bandeja de entrada de Meta (Page Inbox) es una app como las demás, con el id `263902037430900`. Para enviar la conversación a un agente en la bandeja de Meta, pásala con `"targetAppId": "263902037430900"`.
+
+## Antes de empezar
+
+En la página de Facebook, en **Configuración de la página** → **Mensajería avanzada** (Advanced Messaging), alguien con control total de la página necesita:
+
+1. **Definir la app predeterminada** del Conversation Routing. La app predeterminada responde cuando nadie tiene el control, y solo ella envía mensajes en una conversación inactiva.
+2. **Activar la opción que permite que las apps tomen conversaciones**, para usar [tomar](/es/handover/take).
+
+<Warning>
+  **Sin app predeterminada en la página, no hay forma de tomar la conversación.** Meta rechaza el `take`, y la API responde `422` con `subCode` `META_<código>`. Pedir el control al dueño (`request_thread_control`) no está en la API, porque Meta solo acepta ese pedido en una página sin Conversation Routing. Define la app predeterminada antes que nada.
+</Warning>
+
+<Warning>
+  **Canal con la app de Meta de tu workspace:** marca el campo de webhook `messaging_handovers` en el panel de tu app en Meta (App Dashboard). Sin él, el evento `HANDOVER_UPDATED` no llega, y la API no puede ver esa configuración de tu app.
+</Warning>
+
+Los canales Messenger conectados antes de este recurso solo empiezan a recibir `HANDOVER_UPDATED` después de reconectarlos.
+
+## Permisos
+
+| Permiso | Qué habilita |
+|---|---|
+| `handover:read` | [Consultar el dueño](/es/handover/get-owner) y crear o cambiar un webhook con `HANDOVER_UPDATED` |
+| `handover:write` | [Pasar](/es/handover/pass), [tomar](/es/handover/take) y [liberar](/es/handover/release) la conversación |
+
+La Secret Key de acceso total tiene los dos. En la de acceso restringido, marca los que usa la integración. Un token OAuth de app puede recibir los dos para las rutas; guardar webhooks sigue fuera del alcance de las apps, y los [eventos de la app](/es/apps/events) no traen `HANDOVER_UPDATED`. `messages:send` y `channels:write` no habilitan estas rutas, y `handover:*` no habilita otras. Consulta [Permisos](/es/authentication#permisos) y [Scopes y rutas de las apps](/es/apps/reference#scopes-y-rutas).
+
+## Quién es el dueño
+
+[Consultar el dueño](/es/handover/get-owner) responde `state`, `ownerAppId` y `expiresAt`:
+
+| `state` | `ownerAppId` | `expiresAt` | Qué significa |
+|---|---|---|---|
+| `IDLE` | `null` | `null` | Conversación inactiva: sin mensaje de la persona en las últimas 24 horas, o el dueño la liberó. Solo la app predeterminada envía mensajes |
+| `OWNED_BY_THIS_APP` | id de la app | instante ISO-8601 | La app de Meta del canal es la dueña |
+| `OWNED_BY_OTHER_APP` | `null` | instante ISO-8601 | Otra app es la dueña. Meta no dice cuál |
+
+<Note>
+  **"Esta app" es la app de Meta del canal.** Si el canal se conectó con la app de Meta de tu workspace, `OWNED_BY_THIS_APP` significa tu app, no la de Omni.
+</Note>
+
+<Warning>
+  **Mientras otra app o el Meta Business Agent es el dueño, los mensajes de la persona no llegan a tu webhook.** Vuelven a llegar cuando la conversación regresa a la app del canal (evento `HANDOVER_UPDATED` con `action` `CONTROL_RECEIVED`) o cuando la conversación queda inactiva.
+</Warning>
+
+## Suscribir el evento
+
+Suscribe `HANDOVER_UPDATED` en un [webhook de canal](/es/webhooks/channel-webhooks) Messenger, o en el [webhook predeterminado del workspace](/es/webhooks/default-webhooks).
+
+| Dónde | Resultado |
+|---|---|
+| Webhook de canal Messenger | Aceptado |
+| Webhook predeterminado del workspace | Aceptado. Solo los canales Messenger envían el evento |
+| Webhook de canal Instagram o de otro tipo | `422`, con el rechazo de evento que el canal no emite |
+| Webhook de plantilla (global) | Rechazado, como los demás eventos de canal |
+
+Reglas al crear y al cambiar:
+
+- **Solo en el formato `DEFAULT`.** Con `payloadFormat` `Z_API` o `CHATWOOT`, la respuesta es `422`, y no se guarda nada. Vale también para cambiar el formato después, en un webhook que ya suscribe el evento:
+
+  ```json
+  { "error": "HANDOVER_UPDATED requires DEFAULT payload format" }
+  ```
+
+- **Requiere `handover:read`**, además de `webhooks:write`. Sin él, la Secret Key de acceso restringido recibe `403` con `"error": "credential_scope_denied"` y `"scope": "handover:read"`, y no se guarda nada. Un webhook sin `HANDOVER_UPDATED` no requiere `handover:read`.
+
+## Cuerpo del webhook
+
+El cuerpo enviado a tu URL es un objeto `handover`, con los campos en snake_case:
+
+```json
+{
+  "handover": {
+    "channel_id": "AA0C61D24A6549A3BF83239847DE1CC2",
+    "channel_type": "META_MESSENGER",
+    "contact_id": "6543210987654321",
+    "meta_type": "pass_thread_control",
+    "action": "CONTROL_RECEIVED",
+    "previous_owner_app_id": "263902037430900",
+    "new_owner_app_id": "123456789012345",
+    "requested_owner_app_id": null,
+    "metadata": "atención terminada",
+    "thread_control_metadata": null,
+    "occurred_at": 1797977875000
+  }
+}
+```
+
+Los encabezados, la [firma HMAC](/es/webhooks/signature) y los [reintentos](/es/webhooks/delivery) son los mismos de los demás eventos.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `channel_id` | string | ID del canal |
+| `channel_type` | string | Siempre `META_MESSENGER` |
+| `contact_id` | string | PSID de la persona: el `{contact}` de las rutas de control de conversación |
+| `meta_type` | string | El aviso de Meta: `pass_thread_control`, `take_thread_control` o `request_thread_control` |
+| `action` | string | `CONTROL_RECEIVED`, `CONTROL_LOST` o `CONTROL_REQUESTED` (tabla abajo) |
+| `previous_owner_app_id` | string \| null | App que era la dueña. Puede venir `null` cuando la conversación estaba inactiva |
+| `new_owner_app_id` | string \| null | App que pasó a ser la dueña |
+| `requested_owner_app_id` | string \| null | App que pidió el control. Solo en `CONTROL_REQUESTED` |
+| `metadata` | string \| null | Texto libre enviado por la otra app |
+| `thread_control_metadata` | object \| null | Solo cuando quien pasa la conversación es el Meta Business Agent. `null` en los demás casos |
+| `thread_control_metadata.handoff_reason` | string \| null | Motivo, como lo envía Meta: `purchase_intent`, `payment_received`, `human_requested` u `other`. Un valor nuevo de Meta llega como vino |
+| `thread_control_metadata.text` | string \| null | Texto del Meta Business Agent para el negocio |
+| `occurred_at` | number | Instante en epoch ms |
+
+Un campo que Meta no envía llega `null`.
+
+| `action` | Cuándo |
+|---|---|
+| `CONTROL_RECEIVED` | Otra app pasó la conversación a la app del canal (`pass_thread_control`) |
+| `CONTROL_LOST` | Otra app tomó la conversación de la app del canal (`take_thread_control`) |
+| `CONTROL_REQUESTED` | Otra app pidió el control (`request_thread_control`, heredado, si Meta lo envía) |
+
+<Note>
+  **Lo que haces por la API no genera evento para ti.** Al pasar o tomar, Meta avisa a la otra app; al liberar, no avisa a nadie. Para saber el estado después de una acción tuya, usa [Consultar el dueño](/es/handover/get-owner).
+
+  El mismo aviso de Meta puede llegar más de una vez: cada reenvío se convierte en una entrega nueva.
+</Note>
+
+## Repetir una petición
+
+Pasar, tomar y liberar no tienen efecto doble en Meta: repetir da un rechazo de Meta (por ejemplo, quien pasó ya no es el dueño) o lleva al mismo dueño.
+
+- **Token OAuth:** el encabezado `Idempotency-Key` se acepta, no se exige. Repetir la misma petición con la misma clave, en hasta 24 horas, devuelve la respuesta guardada, con `Idempotent-Replayed: true`, sin nueva llamada a Meta. Consulta [Reenvío sin duplicar](/es/messages/introduction#reenvío-sin-duplicar).
+- **Secret Key:** no hay guarda de idempotencia. El encabezado se ignora, y cada petición va a Meta. La segunda respuesta puede ser un rechazo de Meta en lugar del éxito de la primera.
+
+<Warning>
+  **Después de un `502`, la acción puede haber ocurrido en Meta.** Con token OAuth, la misma `Idempotency-Key` devuelve el mismo `502` guardado. Empieza por [consultar el dueño](/es/handover/get-owner) y, si necesitas repetir, usa una `Idempotency-Key` nueva. Con Secret Key no hay guarda: consulta el dueño antes de repetir.
+</Warning>
+
+## Errores
+
+Valen para las cuatro rutas. La API verifica, en este orden: el cuerpo, la credencial y el permiso, el canal en tu workspace, el bloqueo del workspace y los campos. Ninguno de estos rechazos llama a Meta.
+
+| Status | Cuerpo | Cuándo |
+|---|---|---|
+| `400` | `{"error": "body must be a JSON object"}` | Cuerpo presente que no es un objeto JSON |
+| `400` | `{"error": "contact must be the Messenger PSID: digits only, 1 to 32"}` | `{contact}` fuera de formato |
+| `400` | `{"error": "targetAppId must be a Meta app id: digits only, 1 to 32"}` | `targetAppId` fuera de formato (solo al pasar) |
+| `400` | `{"error": "metadata must have at most 1000 characters"}` | `metadata` con más de 1000 caracteres |
+| `400` | `{"error": "<campo> must be a string"}` | `targetAppId` o `metadata` que no es texto |
+| `403` | `credential_scope_denied` con `scope` `handover:write` o `handover:read`, o el rechazo de scope del token OAuth | Falta el permiso |
+| `404` | `{"error": "instance not found"}` | Canal inexistente o de otro workspace |
+| `413` | `{"error": "payload_too_large"}` | Cuerpo de más de 1 MiB |
+| `422` | `{"error": "You are blocked, contact support."}` | Workspace bloqueado |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `UNSUPPORTED_CHANNEL_TYPE` | El canal no es Messenger ni Instagram |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `HANDOVER_NOT_SUPPORTED` | Canal Instagram |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `CHANNEL_DISCONNECTED` | Canal desconectado |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `META_<código>`, `metaSubcode` cuando Meta lo envía | Meta rechazó |
+| `502` | `subCode` `META_UNAVAILABLE` | Meta no respondió. Consulta el aviso de arriba |
+| `502` | `{"error": "integration_unavailable"}` | El servicio interno no respondió a tiempo |
+
+El rechazo de Meta trae el código de Meta en `subCode` y su `error_subcode` en `metaSubcode`:
+
+```json
+{
+  "code": "BUSINESS_RULE_VIOLATION",
+  "subCode": "META_100",
+  "metaSubcode": 2018300,
+  "message": "(#100) Cannot pass thread control"
+}
+```
+
+Códigos que Meta documenta: `100` (parámetro inválido, por ejemplo pasar sin ser el dueño), `551` (la persona no está disponible), `190` (token) y, cuando el Meta Business Agent está en la conversación, `metaSubcode` `2018300`. Trata el error por `code`, `subCode` y `metaSubcode`: el `message` es para lectura y puede cambiar.
