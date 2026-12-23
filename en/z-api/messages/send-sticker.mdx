@@ -30,6 +30,44 @@ Method for sending stickers. You can send via **URL** or **Base64**.
   <ZapiResponseText lang="en" />
 </Note>
 
+## Sticker with sound
+
+On WhatsApp Web, you can send a sound along with the sticker, in the `stickerAudio` field. The contact gets the sticker with the sound.
+
+| Field | Type | Description |
+|---|---|---|
+| `stickerAudio` | string | Optional. `http` or `https` URL of the sound, or Base64 with the type prefix, for example `data:audio/mpeg;base64,` |
+
+- The sticker is still required, in `sticker`.
+- It works for contacts and groups. Channels (newsletters) and status don't accept a sticker with sound.
+- Without `stickerAudio`, or with it empty, the send works as before.
+
+```json
+{
+  "phone": "5511999999999",
+  "sticker": "https://example.com/sticker.webp",
+  "stickerAudio": "https://example.com/sound.mp3"
+}
+```
+
+### Immediate refusals
+
+In these cases the API answers with the error and the message is not sent:
+
+| Status | `error` | When |
+|---|---|---|
+| `400` | `Message was not sent to queue [stickerAudio requires sticker or stickerUrl]` | `stickerAudio` came without `sticker` |
+| `400` | `Message was not sent to queue [stickerAudio must be http, https or base64]` | `stickerAudio` is neither an `http`/`https` URL nor Base64 with a prefix |
+| `400` | `Message was not sent to queue [Sticker with sound is not allowed for channel or status destinations]` | `phone` is a channel (newsletter) or the status |
+| `400` | `Message was not sent to queue [Base64/Url could not be read]` | The Base64 in `stickerAudio` could not be read |
+| `422` | `Sticker with sound is only supported on WhatsApp Web channels` | The channel is not WhatsApp Web |
+
+### Failure after the `200`
+
+The `200` means the message was accepted, not delivered. If Z-API refuses the sticker with sound after that, for example because the sound is over its limit, the failure arrives in the **On send** webhook as a `DeliveryCallback` with `error` filled in and `zaapId` `null`. See [Sticker refused by Z-API](/en/webhooks/payloads#sticker-refused-by-z-api).
+
+In the received message webhook, a sticker with sound arrives with `sticker.audio` and, when there is one, `sticker.emojis`. See [Sticker with sound and emoji](/en/webhooks/payloads#sticker-with-sound-and-emoji).
+
 <Note>
   File size limits and supported formats follow WhatsApp policies. See the [official WhatsApp documentation](https://developers.facebook.com/docs/whatsapp/api/media) for details.
 </Note>

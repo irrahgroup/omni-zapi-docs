@@ -455,6 +455,66 @@ O anexo fica em `attachments[0]` com `type: "STICKER"`. A URL aponta para um arq
 }
 ```
 
+### Sticker com som e emoji
+
+No WhatsApp Web, o anexo `STICKER` também traz o emoji da figurinha e, quando ela tem som, o objeto `audio`. Vale para o sticker recebido e para o enviado. O sticker comum chega como antes, sem `audio` e sem `emoji`.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `emoji` | string | Emoji associado ao sticker. Só vem quando o WhatsApp informa |
+| `audio` | object | Som do sticker. Só vem quando o sticker tem som |
+| `audio.url` | string | URL do som. Não vem quando o download do som falhou |
+| `audio.mime_type` | string | Tipo do som, por exemplo `audio/ogg; codecs=opus` |
+| `audio.duration` | number | Duração do som em segundos. Pode vir `0` quando a duração não é informada |
+| `audio.download_error` | string | Motivo, quando o download do som falhou. O sticker é entregue mesmo assim |
+
+```json
+"attachments": [
+  {
+    "@class": ".StickerAttachment",
+    "type": "STICKER",
+    "url": "https://exemplo.com/sticker.webp",
+    "emoji": "😂",
+    "audio": {
+      "url": "https://exemplo.com/som.ogg",
+      "mime_type": "audio/ogg; codecs=opus",
+      "duration": 5
+    }
+  }
+]
+```
+
+No formato `Z_API`, o bloco `sticker` do callback de mensagem traz os mesmos dados com os nomes da Z-API:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `sticker.emojis` | string | Emoji do sticker, como texto. Só vem quando o WhatsApp informa |
+| `sticker.audio` | object | Som do sticker. Só vem quando o sticker tem som |
+| `sticker.audio.audioUrl` | string ou `null` | URL do som. Vem `null` quando o download falhou |
+| `sticker.audio.mimeType` | string | Tipo do som |
+| `sticker.audio.seconds` | number | Duração do som em segundos. Pode vir `0` quando a duração não é informada |
+| `sticker.audio.downloadError` | string ou `null` | Motivo, quando o download falhou. Vem `null` quando não houve falha |
+
+```json
+{
+  "type": "ReceivedCallback",
+  "sticker": {
+    "mimeType": "image/webp",
+    "stickerUrl": "https://exemplo.com/sticker.webp",
+    "type": "sticker",
+    "emojis": "😂",
+    "audio": {
+      "audioUrl": "https://exemplo.com/som.ogg",
+      "mimeType": "audio/ogg; codecs=opus",
+      "seconds": 5,
+      "downloadError": null
+    }
+  }
+}
+```
+
+No formato `Z_API`, o sticker de outros canais segue sem `audio` e sem `emojis`.
+
 ---
 
 ### CONTACT_ARRAY — Contato(s)
@@ -983,6 +1043,33 @@ Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a 
 }
 ```
 
+### Sticker recusado pela Z-API
+
+Quando a Z-API recusa um sticker na hora em que recebe o envio, a mensagem não entra na fila dela. Isso acontece, por exemplo, com som acima do limite da Z-API ou com endereço de mídia que ela não aceita. Para você, o envio já respondeu `200`. A falha chega no webhook **Ao enviar**, como `DeliveryCallback` com:
+
+- `error` com o motivo que a Z-API informou;
+- `zaapId` `null`, porque a mensagem não chegou à fila da Z-API.
+
+```json
+{
+  "type": "DeliveryCallback",
+  "phone": "5511999990000",
+  "zaapId": null,
+  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "error": "Message was not sent to queue [Sticker audio exceeds 1000000 bytes or 30 seconds]"
+}
+```
+
+Os textos de `error` são os da Z-API e podem mudar. Já apareceram, por exemplo:
+
+- `Message was not sent to queue [Sticker audio exceeds 1000000 bytes or 30 seconds]`;
+- `Message was not sent to queue [Sticker webp exceeds 1048576 bytes]`;
+- `Message was not sent to queue [Sticker URL address is not allowed]`;
+- `Fail to convert sticker video`.
+
+Se a Z-API não responder, ou responder com erro do próprio servidor, este aviso não é enviado.
+
 ---
 
 ## Resumo dos tipos
@@ -993,7 +1080,7 @@ Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a 
 | `IMAGE` | `attachments[0]` | `url`, `caption` (opcional), `thumbnail_url` |
 | `AUDIO` | `attachments[0]` | `url` |
 | `VIDEO` | `attachments[0]` | `url`, `caption` (opcional) |
-| `STICKER` | `attachments[0]` | `url` (`.webp`) |
+| `STICKER` | `attachments[0]` | `url` (`.webp`); no WhatsApp Web, também `emoji` e `audio` |
 | `CONTACT_ARRAY` | `contents[0]` | `contacts[]` com `name`, `phones` |
 | `INTERACTIVE_BUTTON` | `contents[0]` | `message`, `buttons[]`, `thumbnail` (se `mediaButtonType: "IMAGE"`) |
 | `INTERACTIVE_ACTION` | `contents[0]` | `message`, `buttons[]` com `type: "URL"\|"CALL"`, `header`, `footer` |
