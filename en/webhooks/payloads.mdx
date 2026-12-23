@@ -42,6 +42,7 @@ All payloads share the same fields in the `message` object, regardless of conten
 | `metadata.forwarded` | boolean | `true` if the message was forwarded |
 | `sender.identifier` | string | Identifier of the sender |
 | `sender.name` | string | Name of the sender |
+| `sender.picture` | string | Link to the sender's photo, when the channel provides it |
 | `recipient.identifier` | string | Recipient phone number (country code + area code + number) |
 | `contents` | array | Text and interactive message contents |
 | `attachments` | array | Media attachments (image, audio, video, sticker) |
@@ -113,6 +114,27 @@ In a message received from a group, `sender.identifier` is the phone of whoever 
 <Note>
   In Z-API format webhooks, sent to [Z-API Compatibility](/en/z-api/introduction) channels, a message received from a group follows the Z-API structure: `phone` and `chatName` identify the group, `participantPhone` and `participantLid` identify the sender, and the status callback carries `isGroup: true`.
 </Note>
+
+## Sender on Instagram and Messenger
+
+On a received message (`metadata.from_me: false`) from an Instagram or Messenger channel, `sender.identifier` is the id of the person who sent it: the IGSID on Instagram and the PSID on Messenger. The API looks up that person's profile at Meta and, when it succeeds, fills `sender.name` with the name and `sender.picture` with the photo link.
+
+```json
+"sender": {
+  "@class": ".Sender",
+  "identifier": "1543004190418164",
+  "name": "Ana Souza",
+  "picture": "https://scontent.cdninstagram.com/v/t51.2885-19/..."
+}
+```
+
+- **No guarantee.** If the lookup fails or takes too long, the message arrives as before, with only `sender.identifier`, and `name` and `picture` are left out of the JSON. Do not skip the message because they are missing.
+- Reactions, edits, and read and delivery receipts do not carry `name` or `picture`.
+- The Instagram @ does not come in the webhook. To get it, [look up the contact](/en/contacts/get-contact) with the `sender.identifier`.
+
+<Warning>
+  The `sender.picture` link is Meta's and expires within a few days. If you need the photo later, download and store the image: do not store only the link.
+</Warning>
 
 ## Quoted reply
 
