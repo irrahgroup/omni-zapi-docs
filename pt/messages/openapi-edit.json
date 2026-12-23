@@ -18,7 +18,7 @@
     "/v1/channels/{channelId}/messages/{messageId}": {
       "put": {
         "summary": "Editar mensagem",
-        "description": "Troca o texto de uma mensagem de texto que o seu canal já enviou, nos canais que permitem edição (WhatsApp Web e Telegram). O destinatário vê o texto novo no lugar do antigo, com a marca de editada do aplicativo. Nenhuma mensagem nova é enviada. Veja [Editar mensagem](/messages/edit-message). Indisponível por enquanto no WhatsApp Web: a chamada fica sem resposta e é encerrada depois de 120 segundos.",
+        "description": "Troca o texto de uma mensagem de texto que o seu canal já enviou, nos canais que permitem edição (WhatsApp Web e Telegram). O destinatário vê o texto novo no lugar do antigo, com a marca de editada do aplicativo. Nenhuma mensagem nova é enviada. Veja [Editar mensagem](/messages/edit-message). Indisponível por enquanto no WhatsApp Web: a chamada fica sem resposta e é encerrada depois de 120 segundos. No WhatsApp Web, também edita ou cancela um evento de grupo criado pela API (`content.type` `EVENT`), veja [Enviar evento](/messages/send-event#editar-ou-cancelar-um-evento).",
         "operationId": "editMessage",
         "tags": [
           "Mensagens"
@@ -52,11 +52,31 @@
               "schema": {
                 "$ref": "#/components/schemas/EditMessageRequest"
               },
-              "example": {
-                "content": {
-                  "type": "TEXT",
-                  "body": {
-                    "message": "Texto corrigido"
+              "examples": {
+                "text": {
+                  "summary": "TEXT",
+                  "value": {
+                    "content": {
+                      "type": "TEXT",
+                      "body": {
+                        "message": "Texto corrigido"
+                      }
+                    }
+                  }
+                },
+                "event": {
+                  "summary": "Cancelar evento",
+                  "value": {
+                    "content": {
+                      "type": "EVENT",
+                      "body": {
+                        "event": {
+                          "name": "Reunião de planejamento",
+                          "dateTime": "2026-12-26T10:00:00",
+                          "canceled": true
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -65,7 +85,7 @@
         },
         "responses": {
           "200": {
-            "description": "Edição aceita e encaminhada ao canal. Não garante que o aplicativo do contato já mostra o texto novo: se o canal recusar depois, o texto do contato não muda e a API não envia aviso dessa recusa.",
+            "description": "Edição aceita e encaminhada ao canal. Não garante que o aplicativo do contato já mostra o texto novo: se o canal recusar depois, o texto do contato não muda e a API não envia aviso dessa recusa. Na edição de `EVENT`, o `messageId` é o do evento.",
             "content": {
               "application/json": {
                 "schema": {
@@ -78,7 +98,7 @@
             }
           },
           "400": {
-            "description": "Corpo ausente ou vazio, `content.type` diferente de `TEXT` ou `content.body.message` vazio.",
+            "description": "Corpo ausente ou vazio, `content.type` diferente de `TEXT` ou `content.body.message` vazio. Em `EVENT`: `content.body.event` ausente, `name` ou `dateTime` vazio, ou `timeZone` fora do formato `UTC-3`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -94,7 +114,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "O `messageId` não existe ou não é deste canal.",
+            "description": "O `messageId` não existe ou não é deste canal. Na edição de `EVENT`, o `subCode` é `MESSAGE_NOT_FOUND`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -104,7 +124,7 @@
             }
           },
           "422": {
-            "description": "Recusa da edição. Trate pelo `subCode`: `EDIT_NOT_SUPPORTED` (o canal não permite edição), `CHANNEL_DISCONNECTED` (o canal está desconectado), `MESSAGE_NOT_EDITABLE` (a mensagem não é texto, inclusive legenda de mídia, não foi enviada pelo seu canal, ainda não foi aceita pelo canal ou falhou no envio) e `EDIT_WINDOW_EXPIRED` (passou o prazo em que o canal aceita edição).",
+            "description": "Recusa da edição. Trate pelo `subCode`: `EDIT_NOT_SUPPORTED` (o canal não permite edição), `CHANNEL_DISCONNECTED` (o canal está desconectado), `MESSAGE_NOT_EDITABLE` (a mensagem não é texto, inclusive legenda de mídia, não foi enviada pelo seu canal, ainda não foi aceita pelo canal ou falhou no envio) e `EDIT_WINDOW_EXPIRED` (passou o prazo em que o canal aceita edição). Em `EVENT` valem ainda `UNSUPPORTED_CHANNEL_TYPE` (o canal não é WhatsApp Web), `QUOTED_MESSAGE_OTHER_CHAT` (o `recipient` não é a conversa do evento) e `MESSAGE_WITHOUT_PROVIDER_ID` (o WhatsApp ainda não confirmou o evento). `MESSAGE_NOT_EDITABLE` também vale para evento recebido ou editado no celular.",
             "content": {
               "application/json": {
                 "schema": {
@@ -279,20 +299,22 @@
             "properties": {
               "type": {
                 "type": "string",
-                "description": "Tipo do conteúdo. Só texto pode ser editado",
+                "description": "Tipo do conteúdo. `TEXT` troca o texto; `EVENT` (WhatsApp Web) edita ou cancela um evento de grupo criado pela API",
                 "enum": [
-                  "TEXT"
+                  "TEXT",
+                  "EVENT"
                 ]
               },
               "body": {
                 "type": "object",
-                "required": [
-                  "message"
-                ],
                 "properties": {
                   "message": {
                     "type": "string",
-                    "description": "Texto novo da mensagem"
+                    "description": "Texto novo da mensagem. Só em `TEXT`"
+                  },
+                  "event": {
+                    "type": "object",
+                    "description": "Evento inteiro, só em `EVENT`. Os campos são os de [Enviar evento](/messages/send-event#criar-um-evento); `canceled` igual a `true` cancela. O `timeZone` é ignorado na edição"
                   }
                 }
               }

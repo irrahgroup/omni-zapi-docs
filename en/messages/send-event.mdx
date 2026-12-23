@@ -1,0 +1,225 @@
+---
+title: "Send event"
+description: "Create, edit, cancel and answer a WhatsApp Web group event"
+sidebarTitle: "Send event"
+keywords: ["POST /v1/channels/{channelId}/messages", "EVENT", "EVENT_RESPONSE", "group event", "send-event", "send-edit-event", "send-event-response"]
+openapi: "/en/messages/openapi-event.json POST /v1/channels/{channelId}/messages"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges type="EVENT" lang="en" />
+
+## Overview
+
+A group event is the WhatsApp message with a name, date, description, location and call link. This page covers the four operations, all only on the **WhatsApp Web** channel and, in practice, only in a **group**:
+
+| Operation | `content.type` | Route |
+|---|---|---|
+| [Create](#create-an-event) | `EVENT` | `POST /v1/channels/{channelId}/messages` |
+| [Edit or cancel](#edit-or-cancel-an-event) | `EVENT` | `PUT /v1/channels/{channelId}/messages/{messageId}`, or `POST` with `content.body.id` |
+| [Answer](#reply-to-an-event) | `EVENT_RESPONSE` | `POST /v1/channels/{channelId}/messages` |
+
+Other channels refuse the type right away, with `422` and `subCode` `UNSUPPORTED_CHANNEL_TYPE`. The refusal comes before the connection and body checks. See [What each channel accepts](/en/channels/message-support).
+
+<Note>
+  WhatsApp Web has no conversation window: you can send at any time.
+</Note>
+
+## Create an event
+
+```json
+{
+  "recipient": {
+    "identifier": "120363000000000000-group"
+  },
+  "content": {
+    "type": "EVENT",
+    "body": {
+      "event": {
+        "name": "Planning meeting",
+        "description": "This month's agenda",
+        "dateTime": "2026-12-25T10:00:00",
+        "timeZone": "UTC-3",
+        "location": { "name": "Room 2" },
+        "callLinkType": "video"
+      }
+    }
+  }
+}
+```
+
+| Field | What goes in it |
+|---|---|
+| `recipient.identifier` | The group id, such as `120363000000000000-group` |
+| `body.event.name` | Required. Event name |
+| `body.event.dateTime` | Required. Event date and time, such as `2026-12-25T10:00:00`. The API does not check the format: an invalid date only fails after the `200` |
+| `body.event.timeZone` | Time zone of `dateTime`, in the `UTC-3` format: `UTC`, the sign and a number from 0 to 14, with an optional leading zero (`UTC+05`). Empty counts as missing |
+| `body.event.description` | Event description |
+| `body.event.location` | Object `{"name": "Room 2"}`. A `location` without a name goes out as an event without a location |
+| `body.event.canceled` | `true` cancels the event. It only applies when editing: on creation it is ignored, and the event starts not canceled |
+| `body.event.callLinkType` | `voice` or `video`: the event goes out with a call link. Any other value is ignored, without an error, and the event goes out without the link |
+
+## Edit or cancel an event
+
+You can only edit an event that **your channel created through the API**. An event received from the group is not editable, and an event created through the API that was edited on the phone can no longer be edited through the API. There is no time limit for editing.
+
+Send the **whole** event, with the new fields. The API does not fill in what is missing from the original event. There are three doors, with the same effect:
+
+- `PUT /v1/channels/{channelId}/messages/{messageId}`, with `content.type` `EVENT` and `content.body.event`. The `messageId` is the one the event send returned. The `recipient` is not required; if it comes, it must be the event's conversation.
+- `POST /v1/channels/{channelId}/messages`, with `content.type` `EVENT` and the event `messageId` in `content.body.id`.
+- `POST /v1/channels/{channelId}/send-edit-event`, with the same body as the `POST`. On this route, `content.body.id` is required.
+
+```json
+{
+  "recipient": { "identifier": "120363000000000000-group" },
+  "content": {
+    "type": "EVENT",
+    "body": {
+      "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+      "event": {
+        "name": "Planning meeting",
+        "dateTime": "2026-12-26T10:00:00",
+        "location": { "name": "Room 3" },
+        "canceled": false
+      }
+    }
+  }
+}
+```
+
+**Canceling is editing with `canceled` set to `true`**: resend the full event with `"canceled": true`.
+
+On the `PUT`, the body is the same, without the `recipient` and without `body.id`. The `PUT` only accepts `TEXT` and `EVENT` in `content.type`; see [Edit message](/en/messages/edit-message).
+
+<Warning>
+  `body.editMessageId` does not edit an event. Only `content.body.id` and the `PUT` do. An `EVENT` with `editMessageId` and without `content.body.id` creates a new event.
+</Warning>
+
+On an edit, the time zone (`timeZone`) is ignored: Z-API reads the `dateTime` of the edit without applying the time zone. Check the event time after editing.
+
+## Reply to an event
+
+You answer an event that the group created and that your channel received. The channel does not answer an event it created itself.
+
+```json
+{
+  "recipient": {
+    "identifier": "120363000000000000-group"
+  },
+  "content": {
+    "type": "EVENT_RESPONSE",
+    "body": {
+      "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+      "message": "GOING"
+    }
+  }
+}
+```
+
+| Field | What goes in it |
+|---|---|
+| `recipient.identifier` | The id of the event's group |
+| `body.id` | Required. The `message._id` of the event, as it arrived in the [webhook](/en/webhooks/payloads) of the received message. The `contents[].identifier` is also accepted |
+| `body.message` | Required. `GOING` or `NOT_GOING`. Lowercase letters and spaces at the ends are accepted |
+
+The answer does not accept a quote: with `content.messageIdReply`, the API refuses with `422` and `subCode` `REPLY_NOT_SUPPORTED`. `body.editMessageId` is ignored.
+
+## Routes by type
+
+The three routes below accept the same body as `POST /v1/channels/{channelId}/messages` and give the same response. See [Routes by type](/en/messages/introduction#routes-by-type).
+
+| Route | `content.type` | What it is for |
+|---|---|---|
+| `send-event` | `EVENT` | Create. With `content.body.id`, it edits |
+| `send-edit-event` | `EVENT` | Edit or cancel. Requires `content.body.id` |
+| `send-event-response` | `EVENT_RESPONSE` | Answer |
+
+On `send-edit-event`, without `content.body.id` (missing, empty or only spaces), the API answers `400` and nothing is sent:
+
+```json
+{
+  "error": "invalid_request",
+  "field": "content.body.id",
+  "message": "content.body.id is required on /send-edit-event; use /send-event to create an event"
+}
+```
+
+## Response
+
+`200` with the `messageId`:
+
+```json
+{ "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70" }
+```
+
+- **Create and answer:** the `messageId` is that of the new message. Keep the event's: it is the `content.body.id` to edit or cancel, and what participants use to answer.
+- **Edit and cancel:** the `messageId` is **that of the edited event**, the same one you sent. It does not change, and the edit webhook carries that same id.
+
+The `200` confirms the API accepted the request, not that WhatsApp delivered it. A refusal that WhatsApp Web makes later arrives through the [webhooks](/en/webhooks/payloads), and an edit refused after the `200` produces no notice. See [Limitations](#limitations).
+
+## Scopes and daily limit
+
+For an OAuth app, the four operations do not ask for the same scope:
+
+| Operation | Scope | Counts toward the daily send limit |
+|---|---|---|
+| Create and answer | `messages:send` | Yes |
+| Edit or cancel, through any door | `messages:write` | No |
+
+`send-edit-event`, the `PUT` and the `POST` with `EVENT` and `content.body.id` ask for `messages:write`. See [Scopes and routes](/en/apps/reference#scopes-and-routes).
+
+## Errors
+
+Handle the refusal by `code` and `subCode`; the `message` text may change. The body format is in [Errors](/en/errors).
+
+**`400` (`VALIDATION_ERROR`)**, with the field in the `message` text:
+
+| `message` | When |
+|---|---|
+| `Field 'content.body': is required for message type EVENT` | No `content.body` |
+| `Field 'content.body.event': is required for message type EVENT` | No `content.body.event` |
+| `Field 'content.body.event.name': is required for message type EVENT` | `name` missing, empty or only spaces |
+| `Field 'content.body.event.dateTime': is required for message type EVENT` | `dateTime` missing, empty or only spaces |
+| `Field 'content.body.event.timeZone': Invalid time zone` | `timeZone` filled in and outside the `UTC-3` format |
+| `Field 'content.body.id': is required for message type EVENT_RESPONSE` | Answer without `body.id` |
+| `Field 'content.body.message': must be one of GOING, NOT_GOING` | Answer with another value |
+
+**`404`**, on editing an `EVENT` and on answering:
+
+| `subCode` | `message` | When |
+|---|---|---|
+| `MESSAGE_NOT_FOUND` | `Message not found: <reference>` | The event does not exist, or belongs to another channel or another account. Both cases answer the same |
+
+**`422` (`BUSINESS_RULE_VIOLATION`)**:
+
+| `subCode` | `message` | When |
+|---|---|---|
+| `UNSUPPORTED_CHANNEL_TYPE` | `[UNSUPPORTED_CHANNEL_TYPE] O canal <TYPE> nao suporta mensagens do tipo EVENT` (or `EVENT_RESPONSE`) | The channel is not WhatsApp Web. It comes before any other refusal |
+| `CHANNEL_DISCONNECTED` | The disconnected-channel text of the [send](/en/messages/introduction#send-errors) | The WhatsApp Web channel is disconnected |
+| `REPLY_NOT_SUPPORTED` | `Messages of type EVENT cannot be sent as a quoted reply` (or `EVENT_RESPONSE`) | `content.messageIdReply` on an event or an answer |
+| `REFERENCED_MESSAGE_NOT_EVENT` | `The referenced message is not an event` | Answer to a message that is not an event |
+| `EVENT_RESPONSE_NOT_ALLOWED` | `An event created by this channel cannot be answered` | Answer to an event your channel created |
+| `QUOTED_MESSAGE_OTHER_CHAT` | `Event belongs to a conversation with another contact` | The `recipient` is not the event's conversation, on an answer or an edit |
+| `MESSAGE_WITHOUT_PROVIDER_ID` | `The event has no provider id and cannot be answered` (or `... cannot be edited`) | WhatsApp has not confirmed the event yet. Wait for the delivery and retry |
+| `MESSAGE_NOT_EDITABLE` | `Only events created through the API can be edited` | The edit target is not an event created through the API by this channel: it was received, it was edited on the phone, or it is not an event |
+
+The refusals in this table send nothing. See every code in [Errors](/en/errors).
+
+## Limitations
+
+- **Groups only.** The API does not check whether the recipient is a group. Outside a group, the response is `200`, and the failure arrives later, through the delivery webhook.
+- **Misleading texts.** The delivery webhook carries the Z-API description, which does not always match the case: `Event edit message was not sent because the phone is not from a group.` also appears on creation; `Event edit message was not sent because receive invalid date time.` also appears on creation; and `message has not been edited because it has been more than 7 days` appears for an event that is not found.
+- **`dateTime` is not checked.** An invalid date fails after the `200`.
+- **`canceled` on creation is ignored.** The event starts not canceled: to cancel, edit afterwards.
+- **Time zone ignored on edit.** See [Edit or cancel an event](#edit-or-cancel-an-event).
+- **Creation or answer refused by WhatsApp Web.** The message gets the `Failed` status with a fixed description, by HTTP status class:
+  - `4xx`: `event was not sent: WhatsApp Web refused it (HTTP <status>: <error>). Check the event fields and send again`.
+  - `429`: `event was not sent: WhatsApp Web limited the sending rate (HTTP 429). Wait and send again`.
+  - `5xx`: `event was not sent: WhatsApp Web failed (HTTP <status>). Send again later`.
+  - On an answer, the text starts with `event response was not sent` and the end is `Check the event response and send again` on `4xx`. If the event has no id at WhatsApp Web: `event response was not sent: the event has no id at WhatsApp Web. Reply only to events sent or received by this instance`.
+- **An edit refused after the `200` produces no failure notice.**
+- **A response timeout does not produce `Failed`.** Check the group before retrying.
+- **An event edited on the phone** can no longer be edited through the API (`MESSAGE_NOT_EDITABLE`).
+
+In the Z-API compatibility layer, the same operations are in [Send event](/en/z-api/messages/send-event), [Edit event](/en/z-api/messages/send-edit-event) and [Reply to event](/en/z-api/messages/send-event-response).

@@ -12,10 +12,10 @@ import { ChannelBadges } from '/snippets/channel-support.mdx';
 
 ## Overview
 
-Replaces the text of a text message your channel already sent. The recipient sees the new text in place of the old one, with the app's edited mark. No new message is sent.
+Replaces the text of a text message your channel already sent. On WhatsApp Web, the same `PUT` also edits or cancels a [group event](/en/messages/send-event#edit-or-cancel-an-event) created through the API. The recipient sees the new text in place of the old one, with the app's edited mark. No new message is sent.
 
 <Warning>
-  **Unavailable for now on WhatsApp Web.** Editing does not respond in production: the call stays without a response and is ended after 120 seconds. The fix is in progress. Until then, do not use this route or the `editMessageId` of the send: to correct a text, send a new message. Do not count on the codes in the error table for this channel. In the test, no edit was applied after the wait. Even so, check the message in WhatsApp before you repeat the call.
+  **Text editing unavailable for now on WhatsApp Web.** Text editing does not respond in production: the call stays without a response and is ended after 120 seconds. The fix is in progress. Until then, do not use this route or the `editMessageId` of the send: to correct a text, send a new message. Do not count on the codes in the error table for this channel. In the test, no edit was applied after the wait. Even so, check the message in WhatsApp before you repeat the call.
 </Warning>
 
 - `channelId`: the channel that sent the message.
@@ -36,7 +36,28 @@ Replaces the text of a text message your channel already sent. The recipient see
 }
 ```
 
-Recipient and sender are not required: the original message's apply. Only text can be edited: the caption of an image, video or document cannot be edited and gets `422` `MESSAGE_NOT_EDITABLE`.
+Recipient and sender are not required: the original message's apply. Only text and events can be edited: the caption of an image, video or document cannot be edited and gets `422` `MESSAGE_NOT_EDITABLE`.
+
+### Edit an event
+
+On WhatsApp Web, `content.type` `EVENT` with the whole event in `content.body.event` edits a group event your channel created through the API. To cancel, resend the full event with `canceled` set to `true`. The `messageId` in the path is the one the event send returned.
+
+```json
+{
+  "content": {
+    "type": "EVENT",
+    "body": {
+      "event": {
+        "name": "Planning meeting",
+        "dateTime": "2026-12-26T10:00:00",
+        "canceled": true
+      }
+    }
+  }
+}
+```
+
+The `200` carries the `messageId` **of the event**, the same one in the path. An event received from the group and an event edited on the phone cannot be edited through the API, and there is no time limit for editing. The fields, refusals and limitations are in [Send event](/en/messages/send-event#edit-or-cancel-an-event). The warning at the top of this page is about text editing.
 
 ## Response
 
@@ -52,11 +73,14 @@ The `200` confirms the edit was accepted and forwarded to the channel, not that 
 
 | Status | `subCode` | When |
 |---|---|---|
-| `400` | — | missing or empty body, `content.type` other than `TEXT`, or empty `content.body.message` |
-| `404` | — | the `messageId` does not exist or does not belong to this channel |
+| `400` | — | missing or empty body, `content.type` other than `TEXT` and `EVENT`, an event without `name` or `dateTime`, an invalid `timeZone`, or empty `content.body.message` |
+| `404` | — | the `messageId` does not exist or does not belong to this channel. On editing an `EVENT`, the `subCode` is `MESSAGE_NOT_FOUND` |
 | `422` | `EDIT_NOT_SUPPORTED` | the channel does not allow editing |
 | `422` | `CHANNEL_DISCONNECTED` | the channel is disconnected |
-| `422` | `MESSAGE_NOT_EDITABLE` | the message is not text (including a media caption), was not sent by your channel, was not yet accepted by the channel, or failed to send |
+| `422` | `MESSAGE_NOT_EDITABLE` | the message is neither text nor an event (including a media caption), was not sent by your channel, was not yet accepted by the channel, or failed to send. For an event: the target was not created through the API by this channel (`Only events created through the API can be edited`) |
+| `422` | `UNSUPPORTED_CHANNEL_TYPE` | `EVENT` on a channel that is not WhatsApp Web (it comes before any other refusal) |
+| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | event: the `recipient` sent is not the event's conversation |
+| `422` | `MESSAGE_WITHOUT_PROVIDER_ID` | event: WhatsApp has not confirmed the event yet |
 | `422` | `EDIT_WINDOW_EXPIRED` | the time during which the channel accepts edits has passed |
 
 Handle refusals by `subCode`. The `message` text may change. The error body format is in [Send errors](/en/messages/introduction#send-errors).

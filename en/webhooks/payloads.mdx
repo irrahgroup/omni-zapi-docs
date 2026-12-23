@@ -854,6 +854,181 @@ In the `Z_API` format, the answer arrives in the received message callback with 
 }
 ```
 
+### EVENT — Group event
+
+When someone creates, edits or cancels an event in a WhatsApp Web group, or your channel does, the message webhook carries the event in `contents[0]`, with `type: "EVENT"`. Only WhatsApp Web has group events. Before, a received event was discarded and did not reach the webhook.
+
+| Field | Type | Description |
+|---|---|---|
+| `title` | string | Event name |
+| `description` | string | Event description. Not present when the event has no description |
+| `location` | object | Event location. `location.name` carries the name. Not present when the event has no location |
+| `canceled` | boolean | Always present. `true` when the event was canceled |
+| `schedule_time` | number | Event date and time, in **seconds** since 1970 (UTC) |
+| `join_link` | string | Call link, when the event has one |
+| `internal_information.group_id` | string | The event's group |
+| `internal_information.group_name` | string | Group name, when known |
+| `external_information.is_group` | boolean | `true` for a group event |
+| `external_information.from_me` | boolean | `true` when the event came from your channel |
+
+```json
+"contents": [
+  {
+    "@class": ".EventContent",
+    "identifier": "evt-1",
+    "type": "EVENT",
+    "title": "Meeting",
+    "description": "Planning",
+    "location": { "name": "Room 2" },
+    "canceled": false,
+    "schedule_time": 1766703600,
+    "join_link": "https://call.whatsapp.com/video/abc",
+    "internal_information": {
+      "integration_id": "3EB0EVT",
+      "instance_id": "inst-1",
+      "group_id": "120363000000000000-group",
+      "group_name": "Team"
+    },
+    "external_information": {
+      "is_group": true,
+      "from_me": false,
+      "is_status_reply": false,
+      "webhook_type": "ReceivedCallback"
+    }
+  }
+]
+```
+
+The event does not carry `date_time`, `time_zone` or `call_link_type`: they are send fields. The time arrives only in `schedule_time`.
+
+### EVENT_RESPONSE — Group event response
+
+When a participant answers an event ("going" or "not going"), the message webhook carries the answer in `contents[0]`, with `type: "EVENT_RESPONSE"`. Before, an event response was discarded.
+
+| Field | Type | Description |
+|---|---|---|
+| `response` | string | `GOING`, `NOT_GOING` or `UNKNOWN`. Not present when the participant answered "maybe" |
+| `response_from` | string | Phone of who answered |
+| `time` | number | Moment of the answer, in **milliseconds** since 1970 (UTC) |
+| `message_id_reply` | string | The event's `_id` in this API, the one you kept on send. Not present when the event was not found |
+| `integration_id_reply` | string | The event's id at WhatsApp |
+| `referenced_message.message_id` | string | The event's id at WhatsApp |
+| `referenced_message.from_me` | boolean | `true` when the event is your channel's |
+| `referenced_message.phone` | string | The event's group |
+| `referenced_message.participant` | string | Who created the event |
+
+```json
+"contents": [
+  {
+    "@class": ".EventResponseContent",
+    "identifier": "resp-1",
+    "type": "EVENT_RESPONSE",
+    "integration_id_reply": "3EB0EVT",
+    "message_id_reply": "omni-1",
+    "response": "GOING",
+    "response_from": "5511999999999",
+    "time": 1766703600000,
+    "referenced_message": {
+      "@class": ".ReferencedMessageContent",
+      "identifier": "ref-1",
+      "type": "REFERENCED_MESSAGE",
+      "message_id": "3EB0EVT",
+      "from_me": false,
+      "phone": "5511888888888",
+      "participant": "5511999999999"
+    },
+    "internal_information": {
+      "integration_id": "3EB0RESP",
+      "instance_id": "inst-1",
+      "group_id": "120363000000000000-group",
+      "integration_id_reply": "3EB0EVT"
+    },
+    "external_information": {
+      "is_group": true,
+      "from_me": false,
+      "is_status_reply": false,
+      "webhook_type": "ReceivedCallback"
+    }
+  }
+]
+```
+
+To link the answer to the event, use `message_id_reply`, which carries the event's `_id` in this API. `referenced_message.message_id` and `integration_id_reply` carry the WhatsApp id, which only helps if you already use that id. If the event is not found, `message_id_reply` is not present, and the rest of the answer arrives the same.
+
+#### In the Z_API format
+
+In the `Z_API` format, the event and the answer arrive in the received-message and sent-message callbacks, on both brands, with a block at the root: `event` or `eventResponse`.
+
+`event`:
+
+| Field | Description |
+|---|---|
+| `name` | Event name |
+| `description` | Description |
+| `canceled` | `true` when canceled |
+| `joinLink` | Call link |
+| `scheduleTime` | Event date and time, in seconds |
+| `location` | `{ "name": "..." }`, or `{}` when the event has no location |
+
+`eventResponse`:
+
+| Field | Description |
+|---|---|
+| `response` | `GOING`, `NOT_GOING` or `UNKNOWN`. Omitted when the participant answered "maybe" |
+| `responseFrom` | Phone of who answered |
+| `time` | Moment of the answer, in milliseconds |
+| `referencedMessage` | `messageId`, `fromMe`, `phone` and `participant` (`null` when there is none) of the answered event |
+
+Fields that the event or answer does not carry are omitted, except `location` and `referencedMessage.participant`.
+
+```json
+{
+  "type": "ReceivedCallback",
+  "isGroup": true,
+  "phone": "120363000000000000-group",
+  "participantPhone": "5544777777777",
+  "fromMe": false,
+  "event": {
+    "name": "Meeting",
+    "description": "Month agenda",
+    "canceled": false,
+    "joinLink": "https://call.whatsapp.com/video/abc",
+    "scheduleTime": 1767225600,
+    "location": { "name": "Room 3" }
+  }
+}
+```
+
+```json
+{
+  "type": "ReceivedCallback",
+  "isGroup": true,
+  "phone": "120363000000000000-group",
+  "participantPhone": "5544777777777",
+  "isStatusReply": true,
+  "referenceMessageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "eventResponse": {
+    "response": "GOING",
+    "responseFrom": "5544999999999",
+    "time": 1766000000000,
+    "referencedMessage": {
+      "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+      "participant": "5544888888888"
+    }
+  }
+}
+```
+
+**Edit.** An event edit arrives as a new callback with `isEdit` set to `true` and the `messageId` of the **original event**, the same as on creation. A cancellation is an edit with `canceled` set to `true`.
+
+**Differences from Z-API.**
+
+- `isStatusReply` and `referenceMessageId`: on an event response, when the event is found, `isStatusReply` is `true` and `referenceMessageId` carries the event's `_id` in this API. When it is not found, `isStatusReply` is `false` and `referenceMessageId` is `null`. Z-API sends `isStatusReply` `false` and does not send `referenceMessageId`.
+- `editMessageId`: it is not sent. Use `isEdit` and `messageId`.
+- `referencedMessage.messageId`: it carries the event's `_id` in this API. If the event is not found, it carries the WhatsApp id.
+
+A creation or answer that WhatsApp Web refuses after the `200` arrives as a `DeliveryCallback` with `error`, as in [Send failure in the `Z_API` format](#send-failure-in-the-z_api-format-whatsapp-web). An edit refused after the `200` produces no such notice.
+
 ### UNSUPPORTED: Message that Meta does not deliver (Meta Cloud API)
 
 Interactive messages (buttons, lists, action buttons, and the copy code button) sent from another WhatsApp to a Meta Cloud API channel arrive in the received message webhook (`MESSAGE_RECEIVED`) with `type: "UNSUPPORTED"`. It is Meta that does not deliver these types: it warns with error `131051` ("Message type is currently not supported"), and the API passes the warning on in place of the content.
@@ -998,4 +1173,6 @@ On a channel webhook with `payloadFormat` `Z_API`, the failure of a message the 
 | `INTERACTIVE_BUTTON` | `contents[0]` | `message`, `buttons[]`, `thumbnail` (when `mediaButtonType: "IMAGE"`) |
 | `INTERACTIVE_ACTION` | `contents[0]` | `message`, `buttons[]` with `type: "URL"\|"CALL"`, `header`, `footer` |
 | `FORM_RESPONSE` | `contents[0]` | `message`, `answers[]` with `field_id`, `label` and `values` |
+| `EVENT` | `contents[0]` | `title`, `schedule_time` (s), `canceled`, `location.name` |
+| `EVENT_RESPONSE` | `contents[0]` | `response`, `response_from`, `time` (ms), `message_id_reply` |
 | `UNSUPPORTED` | `contents[0]` | `message`, `is_unsupported`, `external_information.error_code` |

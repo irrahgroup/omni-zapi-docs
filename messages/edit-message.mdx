@@ -12,10 +12,10 @@ import { ChannelBadges } from '/snippets/channel-support.mdx';
 
 ## Conceituação
 
-Troca o texto de uma mensagem de texto que o seu canal já enviou. O destinatário vê o texto novo no lugar do antigo, com a marca de editada do aplicativo. Nenhuma mensagem nova é enviada.
+Troca o texto de uma mensagem de texto que o seu canal já enviou. No WhatsApp Web, o mesmo `PUT` também edita ou cancela um [evento de grupo](/messages/send-event#editar-ou-cancelar-um-evento) criado pela API. O destinatário vê o texto novo no lugar do antigo, com a marca de editada do aplicativo. Nenhuma mensagem nova é enviada.
 
 <Warning>
-  **Indisponível por enquanto no WhatsApp Web.** A edição não responde em produção: a chamada fica sem resposta e é encerrada depois de 120 segundos. A correção está em andamento. Até lá, não use esta rota nem o `editMessageId` do envio: para corrigir um texto, envie uma nova mensagem. Não conte com os códigos da tabela de erros para este canal. No teste, nenhuma edição foi aplicada depois da espera. Mesmo assim, confira a mensagem no WhatsApp antes de repetir a chamada.
+  **Edição de texto indisponível por enquanto no WhatsApp Web.** A edição de texto não responde em produção: a chamada fica sem resposta e é encerrada depois de 120 segundos. A correção está em andamento. Até lá, não use esta rota nem o `editMessageId` do envio: para corrigir um texto, envie uma nova mensagem. Não conte com os códigos da tabela de erros para este canal. No teste, nenhuma edição foi aplicada depois da espera. Mesmo assim, confira a mensagem no WhatsApp antes de repetir a chamada.
 </Warning>
 
 - `channelId`: o canal que enviou a mensagem.
@@ -36,7 +36,28 @@ Troca o texto de uma mensagem de texto que o seu canal já enviou. O destinatár
 }
 ```
 
-Destinatário e remetente não são pedidos: valem os da mensagem original. Só texto pode ser editado: a legenda de imagem, vídeo ou documento não é editável e recebe `422` `MESSAGE_NOT_EDITABLE`.
+Destinatário e remetente não são pedidos: valem os da mensagem original. Só texto e evento podem ser editados: a legenda de imagem, vídeo ou documento não é editável e recebe `422` `MESSAGE_NOT_EDITABLE`.
+
+### Editar evento
+
+No WhatsApp Web, `content.type` `EVENT` com o evento inteiro em `content.body.event` edita um evento de grupo criado pelo seu canal pela API. Para cancelar, reenvie o evento completo com `canceled` igual a `true`. O `messageId` do caminho é o que o envio do evento devolveu.
+
+```json
+{
+  "content": {
+    "type": "EVENT",
+    "body": {
+      "event": {
+        "name": "Reunião de planejamento",
+        "dateTime": "2026-12-26T10:00:00",
+        "canceled": true
+      }
+    }
+  }
+}
+```
+
+O `200` traz o `messageId` **do evento**, o mesmo do caminho. Evento recebido do grupo e evento editado no celular não são editáveis pela API, e não há prazo para editar. Os campos, as recusas e as limitações estão em [Enviar evento](/messages/send-event#editar-ou-cancelar-um-evento). O aviso do início desta página trata da edição de texto.
 
 ## Resposta
 
@@ -52,11 +73,14 @@ O `200` confirma que a edição foi aceita e encaminhada ao canal, não que o ap
 
 | Status | `subCode` | Quando |
 |---|---|---|
-| `400` | — | corpo ausente ou vazio, `content.type` diferente de `TEXT` ou `content.body.message` vazio |
-| `404` | — | o `messageId` não existe ou não é deste canal |
+| `400` | — | corpo ausente ou vazio, `content.type` diferente de `TEXT` e `EVENT`, evento sem `name` ou `dateTime`, `timeZone` inválido ou `content.body.message` vazio |
+| `404` | — | o `messageId` não existe ou não é deste canal. Na edição de `EVENT`, o `subCode` é `MESSAGE_NOT_FOUND` |
 | `422` | `EDIT_NOT_SUPPORTED` | o canal não permite edição |
 | `422` | `CHANNEL_DISCONNECTED` | o canal está desconectado |
-| `422` | `MESSAGE_NOT_EDITABLE` | a mensagem não é texto (inclusive legenda de mídia), não foi enviada pelo seu canal, ainda não foi aceita pelo canal ou falhou no envio |
+| `422` | `MESSAGE_NOT_EDITABLE` | a mensagem não é texto nem evento (inclusive legenda de mídia), não foi enviada pelo seu canal, ainda não foi aceita pelo canal ou falhou no envio. Em evento: o alvo não foi criado pela API deste canal (`Only events created through the API can be edited`) |
+| `422` | `UNSUPPORTED_CHANNEL_TYPE` | `EVENT` num canal que não é WhatsApp Web (vem antes de qualquer outra recusa) |
+| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | evento: o `recipient` enviado não é a conversa do evento |
+| `422` | `MESSAGE_WITHOUT_PROVIDER_ID` | evento: o WhatsApp ainda não confirmou o evento |
 | `422` | `EDIT_WINDOW_EXPIRED` | passou o prazo em que o canal aceita edição |
 
 Trate as recusas pelo `subCode`. O texto de `message` pode mudar. O formato do corpo de erro está em [Erros no envio](/messages/introduction#erros-no-envio).
