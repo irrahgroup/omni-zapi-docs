@@ -24,9 +24,12 @@ The URL and the events are part of the [app version](/en/apps/introduction#app-v
 | `MESSAGE_STATUS` | Message status (sent, delivered, read, failed) | `messages:read` |
 | `CONNECTED` | Channel connected | `channels:read` |
 | `DISCONNECTED` | Channel disconnected | `channels:read` |
+| `UPDATE_TEMPLATE_STATUS` | Template status changed (approved, rejected, deleted) | `templates:read` |
+| `UPDATE_TEMPLATE_CATEGORY` | Template category changed | `templates:read` |
 
 - Only events from the channel chosen in each connection arrive, never from the workspace's other channels.
-- Without `messages:read` on the connection, only `CONNECTED` and `DISCONNECTED` arrive.
+- An event only arrives if the connection has the scope in the table. Without `messages:read`, for example, message events do not arrive.
+- Template events belong to the WhatsApp Business account (WABA), not to a channel: they arrive when at least one channel chosen in the connection belongs to the template's WABA. If the connection has two channels from the same WABA, the event arrives only once.
 - When the connection is revoked, its events stop.
 
 ## Body
@@ -39,12 +42,46 @@ Message and channel events follow the `DEFAULT` format of {projectName} webhooks
   "messageEventType": "NEW_MESSAGE",
   "connection": {
     "workspace": "01A1F06CE3297E63B095FFA7820F2A8C",
-    "clientId": "app_crm_exemplo"
+    "clientId": "app_crm_exemplo",
+    "grantId": "01A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6"
   }
 }
 ```
 
 Check that `connection.clientId` is your app's `client_id` and use `connection.workspace` to find that connection's tokens.
+
+`connection.grantId` identifies the connection, the same `grantId` as in the [lifecycle events](#connection-lifecycle-events). It comes in every delivery to the app when the event's connection is known. When it is not known, for example when two connections of the same app in the workspace reach the same channel, the field is omitted: treat `grantId` as optional.
+
+### Template events
+
+In the workspace's template webhook, the body is an array. At the app URL, the body is an object, so that `connection` has a place to go: the same array items come in `message_events`, followed by `connection`. The fields of each item are in [Template payloads](/en/webhooks/template-payloads).
+
+```json UPDATE_TEMPLATE_STATUS
+{
+  "message_events": [
+    {
+      "field": "message_template_status_update",
+      "identifier": "019F950F34A47C38AFDEB99726CA308D",
+      "type": "TEMPLATE_STATUS",
+      "value": {
+        "event": "APPROVED",
+        "message_template_id": "1027341066623944",
+        "message_template_language": "pt_BR",
+        "message_template_name": "teste_visualizacao_template",
+        "reason": "NONE"
+      },
+      "waba_id": "1554659762413879"
+    }
+  ],
+  "connection": {
+    "workspace": "01A1F06CE3297E63B095FFA7820F2A8C",
+    "clientId": "app_crm_exemplo",
+    "grantId": "01A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6"
+  }
+}
+```
+
+The workspace's [template webhooks](/en/webhooks/template-webhooks), managed with the Secret Key, stay the same: they receive the array, without `connection`.
 
 ## Signature and delivery
 
