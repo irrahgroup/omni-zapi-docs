@@ -1,0 +1,142 @@
+---
+title: "Comentarios de Instagram y Facebook"
+description: "Recibe por webhook los comentarios de las publicaciones de Instagram y de la página de Facebook y responde por mensaje directo a quien comentó"
+sidebarTitle: "Comentarios"
+keywords: ["COMMENT_RECEIVED", "comentario", "Instagram", "Facebook", "página", "respuesta privada", "comments:read", "comments:write"]
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="META_SOCIAL" lang="es" />
+
+## Conceptualización
+
+En los canales Instagram (`META_INSTAGRAM`) y Messenger (`META_MESSENGER`, la página de Facebook), puedes:
+
+- **recibir los comentarios** de las publicaciones en tu webhook, con el evento `COMMENT_RECEIVED`;
+- **responder por mensaje directo** a quien comentó, con la [respuesta privada](/es/comments/private-reply).
+
+Los otros canales no tienen comentarios.
+
+## Permisos
+
+| Permiso | Qué habilita |
+|---|---|
+| `comments:read` | Crear o modificar un webhook con `COMMENT_RECEIVED` |
+| `comments:write` | Enviar la [respuesta privada](/es/comments/private-reply) |
+
+La Secret Key de acceso total tiene los dos. En la de acceso restringido, marca los que usa la integración. El token OAuth de una app puede recibir `comments:write` para la respuesta privada; guardar webhooks sigue fuera del alcance de las apps. `messages:send` no habilita la respuesta privada, y `comments:write` no habilita el envío de mensajes. Consulta [Permisos](/es/authentication#permisos) y [Scopes y rutas de las apps](/es/apps/reference#scopes-y-rutas).
+
+## Comentarios en el canal
+
+El canal solo recibe comentarios cuando la conexión con Meta tiene el permiso de comentarios. Consulta el campo `comments` en [Consultar canal](/es/channels/get-channel) (`GET /v1/channels/{channelId}`). Solo viene en canales Instagram y Messenger.
+
+| `comments.status` | `comments.reason` | Qué significa | Qué hacer |
+|---|---|---|---|
+| `AVAILABLE` | `null` | La conexión tiene el permiso de comentarios | Nada |
+| `UNAVAILABLE` | `RECONNECT_REQUIRED` | La conexión no tiene el permiso, por ejemplo porque el canal se conectó antes de que existieran los comentarios | Reconecta el canal |
+| `UNAVAILABLE` | `OWN_APP_PERMISSION_REQUIRED` | El canal usa la app de Meta de tu workspace, y esa app no tiene el permiso de comentarios | Solicita el permiso en el App Review de Meta, en tu app. Reconectar no lo resuelve |
+| `NOT_OFFERED` | `null` | Los comentarios no están disponibles en este entorno | Nada |
+| `UNKNOWN` | `NOT_CHECKED` | No se pudo consultar el estado ahora | Consulta de nuevo más tarde |
+
+<Note>
+  Con la app de Meta de tu workspace, el permiso solo no basta: suscribe también los campos de comentarios en el panel de la app en Meta (`comments` en Instagram; `feed` y `mention` en la página). Sin ellos, el estado queda `AVAILABLE` y no llega ningún comentario, porque la API no puede ver esa configuración de tu app.
+</Note>
+
+En Instagram, Meta solo avisa comentarios en cuentas públicas.
+
+## Suscribir el evento
+
+Suscribe `COMMENT_RECEIVED` en un [webhook de canal](/es/webhooks/channel-webhooks) Instagram o Messenger, o en el [webhook predeterminado del workspace](/es/webhooks/default-webhooks).
+
+| Dónde | Resultado |
+|---|---|
+| Webhook de canal Instagram o Messenger | Aceptado |
+| Webhook predeterminado del workspace | Aceptado. Solo los canales Instagram y Messenger envían comentarios |
+| Webhook de canal de otro tipo | `422`, con el rechazo de evento que el canal no emite |
+| Webhook de plantilla (global) | Rechazado, como los otros eventos de canal |
+
+Reglas al crear y al modificar:
+
+- **Solo en el formato `DEFAULT`.** Con `payloadFormat` `Z_API` o `CHATWOOT`, la respuesta es `422`, y no se guarda nada. Vale también para cambiar el formato después, en un webhook que ya suscribe el evento:
+
+  ```json
+  { "error": "COMMENT_RECEIVED requires DEFAULT payload format" }
+  ```
+
+- **Exige `comments:read`**, además de `webhooks:write`. Sin él, la Secret Key de acceso restringido recibe `403`, y no se guarda nada:
+
+  ```json
+  {
+    "error": "credential_scope_denied",
+    "message": "Secret key scope does not allow this route: ...",
+    "scope": "comments:read"
+  }
+  ```
+
+  La Secret Key de acceso total no recibe este rechazo. Un webhook sin `COMMENT_RECEIVED` no exige `comments:read`.
+
+## Cuerpo del webhook
+
+El cuerpo enviado a tu URL es un objeto `comment`:
+
+```json
+{
+  "comment": {
+    "channel_id": "AA0C61D24A6549A3BF83239847DE1CC2",
+    "channel_type": "META_INSTAGRAM",
+    "action": "CREATED",
+    "comment_id": "18000000000000001",
+    "parent_id": null,
+    "post": { "id": "18100000000000001", "product_type": "FEED" },
+    "author": { "id": "9001", "username": "maria", "name": null },
+    "text": "¿Cuánto cuesta?",
+    "created_at": 1797977875000,
+    "from_me": false,
+    "live": false,
+    "mention": false
+  }
+}
+```
+
+Los encabezados, la [firma HMAC](/es/webhooks/signature) y los [reintentos](/es/webhooks/delivery) son los mismos de los otros eventos.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `channel_id` | string | ID del canal |
+| `channel_type` | string | `META_INSTAGRAM` o `META_MESSENGER` |
+| `action` | string | `CREATED`, `EDITED`, `REMOVED`, `HIDDEN` o `UNHIDDEN`. En Instagram, siempre `CREATED` |
+| `comment_id` | string | ID del comentario en Meta. Es el `commentId` de la [respuesta privada](/es/comments/private-reply) |
+| `parent_id` | string \| null | ID del comentario respondido. `null` en el comentario hecho directamente en la publicación |
+| `post.id` | string | ID de la publicación (Instagram) o de la publicación de la página |
+| `post.product_type` | string \| null | Tipo de medio en Instagram, como lo informa Meta (por ejemplo, `FEED`). `null` cuando Meta no lo informa |
+| `author.id` | string \| null | ID de quien comentó |
+| `author.username` | string \| null | Nombre de usuario de quien comentó. Viene en Instagram |
+| `author.name` | string \| null | Nombre de quien comentó. Viene en la página de Facebook |
+| `text` | string \| null | Texto del comentario |
+| `created_at` | number | Instante en epoch ms. En Instagram, es la hora del aviso de Meta, no la de creación del comentario |
+| `from_me` | boolean | `true` cuando quien comentó es la propia cuenta o página del canal. Úsalo para no responder a tus propios comentarios |
+| `live` | boolean | `true` en comentario de transmisión en vivo. Los comentarios en vivo aún no se reciben, y el campo viene `false` |
+| `mention` | boolean | `true` cuando el comentario menciona la página de Facebook |
+
+Un campo que Meta no envía viene `null`.
+
+<Note>
+  **El mismo comentario puede llegar más de una vez.**
+
+  - Quien comenta mencionando la página en una publicación de la propia página genera dos entregas, una con `mention` `false` y otra con `mention` `true`. Trata `comment_id` junto con `mention` como la identidad del evento.
+  - Meta puede reenviar el mismo aviso, y cada reenvío se vuelve una entrega nueva.
+</Note>
+
+## Responder por mensaje directo
+
+Usa la [respuesta privada](/es/comments/private-reply) con el `comment_id` recibido. Reglas de Meta:
+
+- La respuesta debe salir en hasta **7 días** después del comentario.
+- Cada comentario acepta **una** respuesta privada.
+- En un comentario de un vivo de Instagram, la respuesta solo puede salir **durante la transmisión**.
+- Después de la respuesta privada, solo se pueden enviar mensajes nuevos si la persona responde, y en hasta 24 horas de su respuesta.
+
+<Warning>
+  **Un rechazo de Meta después de la aceptación no genera webhook.** La API acepta el pedido y devuelve el `messageId` antes de que Meta responda. Si Meta rechaza después (comentario con más de 7 días, respuesta privada ya enviada, vivo terminado), ningún webhook avisa: los canales Instagram y Messenger no tienen `MESSAGE_STATUS`. Revisa las reglas anteriores antes de responder.
+</Warning>

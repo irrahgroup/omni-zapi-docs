@@ -1,0 +1,344 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Comentários",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/comments/{commentId}/private-reply": {
+      "post": {
+        "summary": "Resposta privada",
+        "description": "Manda uma mensagem de texto no direct para quem fez o comentário, nos canais Instagram e Messenger. Exige `comments:write`. Responde como o envio de mensagem.",
+        "operationId": "privateReplyComment",
+        "tags": [
+          "Comentários"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "ID do canal",
+            "schema": {
+              "type": "string",
+              "example": "AA0C61D24A6549A3BF83239847DE1CC2"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "description": "ID do comentário na Meta: o `comment_id` do evento `COMMENT_RECEIVED`. Só dígitos e `_`, de 1 a 64 caracteres.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9_]{1,64}$",
+              "example": "18000000000000001"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Só com token OAuth: repetir o mesmo pedido com a mesma chave, em até 24 horas, devolve a resposta guardada, com `Idempotent-Replayed: true`. Com a Secret Key, é ignorado. De 8 a 128 caracteres entre letras, números, `.`, `_`, `:` e `-`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "example": "rp-18000000000000001"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "description": "Texto da resposta. Obrigatório, não pode ser vazio nem só espaços."
+                  }
+                }
+              },
+              "example": {
+                "message": "Oi! Te mandei o preço por aqui."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pedido aceito. O `200` não confirma a entrega pela Meta: uma recusa da Meta depois do aceite não gera webhook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messageId": {
+                      "type": "string",
+                      "description": "ID da mensagem enviada — hexadecimal de 32 caracteres maiúsculos"
+                    }
+                  }
+                },
+                "example": {
+                  "messageId": "01A0C92D0C957FE98B73C8BA0CACF741"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`commentId` fora do formato, `message` ausente ou vazio, ou corpo ausente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "commentId": {
+                    "summary": "`commentId` fora do formato",
+                    "value": {
+                      "error": "invalid_request",
+                      "field": "commentId"
+                    }
+                  },
+                  "message": {
+                    "summary": "`message` ausente ou vazio",
+                    "value": {
+                      "error": "invalid_request",
+                      "field": "message"
+                    }
+                  },
+                  "body": {
+                    "summary": "Corpo ausente ou que não é JSON",
+                    "value": {
+                      "error": "Required request body is missing"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Falta a permissão `comments:write` (`messages:send` não basta), ou IP fora da lista. Com token OAuth, o corpo é `{\"error\": \"insufficient_scope\"}` e o escopo vem no `WWW-Authenticate`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "secretKeyScope": {
+                    "summary": "Secret Key de acesso restrito sem `comments:write`",
+                    "value": {
+                      "error": "credential_scope_denied",
+                      "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                      "scope": "comments:write"
+                    }
+                  },
+                  "oauthScope": {
+                    "summary": "Token OAuth sem `comments:write`",
+                    "value": {
+                      "error": "insufficient_scope"
+                    }
+                  },
+                  "ipNotAllowed": {
+                    "summary": "IP fora da lista",
+                    "value": {
+                      "error": "ip_not_allowed",
+                      "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Canal inexistente ou de outro workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "instance not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Recusa. Trate pelo `subCode` (ou pelo `error`, quando não há `subCode`); o `message` é para leitura e pode mudar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SendError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "unsupportedChannel": {
+                    "summary": "Canal que não é Instagram nem Messenger",
+                    "value": {
+                      "timestamp": "2026-12-23T14:00:00.123Z",
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "UNSUPPORTED_CHANNEL_TYPE",
+                      "message": "..."
+                    }
+                  },
+                  "channelDisconnected": {
+                    "summary": "Canal desconectado",
+                    "value": {
+                      "timestamp": "2026-12-23T14:00:00.123Z",
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "CHANNEL_DISCONNECTED",
+                      "message": "Channel is disconnected"
+                    }
+                  },
+                  "workspaceBlocked": {
+                    "summary": "Workspace bloqueado",
+                    "value": {
+                      "error": "You are blocked, contact support."
+                    }
+                  },
+                  "subscriptionInactive": {
+                    "summary": "Assinatura inativa",
+                    "value": {
+                      "error": "instance subscription is not active"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "subCode": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SendError": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Data e hora da recusa, em UTC"
+          },
+          "code": {
+            "type": "string",
+            "description": "Categoria do erro",
+            "example": "BUSINESS_RULE_VIOLATION"
+          },
+          "subCode": {
+            "type": "string",
+            "description": "Código do caso",
+            "example": "UNSUPPORTED_CHANNEL_TYPE"
+          },
+          "message": {
+            "type": "string",
+            "description": "Descrição do erro. O texto pode mudar: trate o erro por `code` e `subCode`"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Credencial recusada. Com token OAuth inválido, vencido ou revogado, o corpo é `{\"error\": \"invalid_token\"}` e o cabeçalho é `WWW-Authenticate: Bearer error=\"invalid_token\"`. Com a Secret Key, o corpo é `{\"error\": \"Authorization invalid\", \"message\": <motivo>}` e o cabeçalho é `WWW-Authenticate: Bearer`. Veja os motivos em Autenticação.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Com token OAuth: `Bearer error=\"invalid_token\"`, às vezes seguido de `resource_metadata=\"<url>\"`, o endereço dos metadados do recurso. Com a Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AuthError"
+            },
+            "examples": {
+              "oauthToken": {
+                "summary": "Token OAuth inválido, vencido ou revogado",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key recusada",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
