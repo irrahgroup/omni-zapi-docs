@@ -1,0 +1,66 @@
+---
+title: "Private reply"
+description: "Reply in the direct inbox to the person who commented on an Instagram post or a Facebook Page post"
+sidebarTitle: "Private reply"
+keywords: ["POST /v1/channels/{channelId}/comments/{commentId}/private-reply", "private reply", "comment", "comments:write"]
+openapi: "/en/comments/openapi.json POST /v1/channels/{channelId}/comments/{commentId}/private-reply"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="META_SOCIAL" lang="en" />
+
+## Overview
+
+Sends a text message in the direct inbox to the person who made the comment. The `commentId` is the `comment_id` received in the [`COMMENT_RECEIVED`](/en/comments/introduction#webhook-body) event.
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/comments/18000000000000001/private-reply" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Hi! I sent you the price here."}'
+```
+
+The response is the same as [sending a message](/en/messages/introduction):
+
+```json
+{ "messageId": "01A0C92D0C957FE98B73C8BA0CACF741" }
+```
+
+<Note>
+  Requires the `comments:write` permission. `messages:send` is not enough. Without it, the response is `403` with `scope` `comments:write`.
+</Note>
+
+## Rules
+
+| Field | Rule | Refusal |
+|---|---|---|
+| `commentId` (path) | Only digits and `_`, 1 to 64 characters (`^[0-9_]{1,64}$`). On Instagram, only digits; on the Page, `<post>_<comment>` | `400` `{"error": "invalid_request", "field": "commentId"}` |
+| `message` (body) | Text, required; cannot be empty or only spaces | `400` `{"error": "invalid_request", "field": "message"}` |
+
+Before sending, the API checks, in this order: the body, the credential and permission, the channel in your workspace, the workspace block and the fields above. None of these refusals sends the message.
+
+Meta's rules: up to 7 days after the comment, one private reply per comment and, on an Instagram live, only during the broadcast. See [Reply in the direct inbox](/en/comments/introduction#reply-in-the-direct-inbox).
+
+<Warning>
+  The `200` confirms that the API accepted the request, not that Meta delivered it. If Meta refuses later, no webhook notifies you.
+</Warning>
+
+## Resending without duplicates
+
+With an OAuth token, send the `Idempotency-Key` header, as when sending a message: repeating the same request with the same key within 24 hours returns the stored response, with `Idempotent-Replayed: true`, and the message is not sent again. With the Secret Key, the header is ignored. See [Resending without duplicates](/en/messages/introduction#resending-without-duplicates).
+
+## Errors
+
+| Status | Body | When |
+|---|---|---|
+| `400` | `{"error": "invalid_request", "field": "..."}` | `commentId` out of format, or `message` missing or empty |
+| `400` | `{"error": "Required request body is missing"}` | Missing body or not JSON |
+| `403` | `credential_scope_denied` with `scope` `comments:write`, or `insufficient_scope` on the OAuth token | The `comments:write` permission is missing |
+| `404` | `{"error": "instance not found"}` | Channel does not exist or belongs to another workspace |
+| `422` | `{"error": "You are blocked, contact support."}` | Workspace blocked |
+| `422` | `{"error": "instance subscription is not active"}` | Channel subscription inactive, as when sending a message |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `UNSUPPORTED_CHANNEL_TYPE` | The channel is neither Instagram nor Messenger |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `CHANNEL_DISCONNECTED` | Channel disconnected, as when sending a message |
+
+Refusals from the messaging service come in the same format as sending (`timestamp`, `code`, `subCode` and `message`). Handle them by `code` and `subCode`: `message` is for reading and may change. See [Send errors](/en/messages/introduction#send-errors).
