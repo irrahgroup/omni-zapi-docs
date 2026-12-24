@@ -18,7 +18,7 @@
     "/v1/channels/{channelId}/messages/{messageId}": {
       "put": {
         "summary": "Editar mensaje",
-        "description": "Cambia el texto de un mensaje de texto que tu canal ya envió, en los canales que permiten edición (WhatsApp Web y Telegram). El destinatario ve el texto nuevo en lugar del anterior, con la marca de editado de la aplicación. No se envía ningún mensaje nuevo. Consulta [Editar mensaje](/es/messages/edit-message). No disponible por ahora en WhatsApp Web: la llamada queda sin respuesta y se termina después de 120 segundos.",
+        "description": "Cambia el texto de un mensaje de texto que tu canal ya envió, en los canales que permiten edición (WhatsApp Web y Telegram). El destinatario ve el texto nuevo en lugar del anterior, con la marca de editado de la aplicación. No se envía ningún mensaje nuevo. Consulta [Editar mensaje](/es/messages/edit-message). No disponible por ahora en WhatsApp Web: la llamada queda sin respuesta y se termina después de 120 segundos. En WhatsApp Web, también edita o cancela un evento de grupo creado por la API (`content.type` `EVENT`), consulta [Enviar evento](/es/messages/send-event#editar-o-cancelar-un-evento).",
         "operationId": "editMessage",
         "tags": [
           "Mensajes"
@@ -52,11 +52,31 @@
               "schema": {
                 "$ref": "#/components/schemas/EditMessageRequest"
               },
-              "example": {
-                "content": {
-                  "type": "TEXT",
-                  "body": {
-                    "message": "Texto corregido"
+              "examples": {
+                "text": {
+                  "summary": "TEXT",
+                  "value": {
+                    "content": {
+                      "type": "TEXT",
+                      "body": {
+                        "message": "Texto corregido"
+                      }
+                    }
+                  }
+                },
+                "event": {
+                  "summary": "Cancelar evento",
+                  "value": {
+                    "content": {
+                      "type": "EVENT",
+                      "body": {
+                        "event": {
+                          "name": "Reunión de planificación",
+                          "dateTime": "2026-12-26T10:00:00",
+                          "canceled": true
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -65,7 +85,7 @@
         },
         "responses": {
           "200": {
-            "description": "Edición aceptada y enviada al canal. No garantiza que la aplicación del contacto ya muestre el texto nuevo: si el canal la rechaza después, el texto del contacto no cambia y la API no envía aviso de ese rechazo.",
+            "description": "Edición aceptada y enviada al canal. No garantiza que la aplicación del contacto ya muestre el texto nuevo: si el canal la rechaza después, el texto del contacto no cambia y la API no envía aviso de ese rechazo. En la edición de `EVENT`, el `messageId` es el del evento.",
             "content": {
               "application/json": {
                 "schema": {
@@ -78,7 +98,7 @@
             }
           },
           "400": {
-            "description": "Cuerpo ausente o vacío, `content.type` distinto de `TEXT` o `content.body.message` vacío.",
+            "description": "Cuerpo ausente o vacío, `content.type` distinto de `TEXT` o `content.body.message` vacío. En `EVENT`: `content.body.event` ausente, `name` o `dateTime` vacío, o `timeZone` fuera del formato `UTC-3`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -94,7 +114,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "El `messageId` no existe o no es de este canal.",
+            "description": "El `messageId` no existe o no es de este canal. En la edición de `EVENT`, el `subCode` es `MESSAGE_NOT_FOUND`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -104,7 +124,7 @@
             }
           },
           "422": {
-            "description": "Edición rechazada. Trátala por el `subCode`: `EDIT_NOT_SUPPORTED` (el canal no permite edición), `CHANNEL_DISCONNECTED` (el canal está desconectado), `MESSAGE_NOT_EDITABLE` (el mensaje no es texto, incluido el pie de foto de un medio, no fue enviado por tu canal, el canal aún no lo aceptó o falló en el envío) y `EDIT_WINDOW_EXPIRED` (pasó el plazo en que el canal acepta edición).",
+            "description": "Edición rechazada. Trátala por el `subCode`: `EDIT_NOT_SUPPORTED` (el canal no permite edición), `CHANNEL_DISCONNECTED` (el canal está desconectado), `MESSAGE_NOT_EDITABLE` (el mensaje no es texto, incluido el pie de foto de un medio, no fue enviado por tu canal, el canal aún no lo aceptó o falló en el envío) y `EDIT_WINDOW_EXPIRED` (pasó el plazo en que el canal acepta edición). En `EVENT` valen además `UNSUPPORTED_CHANNEL_TYPE` (el canal no es WhatsApp Web), `QUOTED_MESSAGE_OTHER_CHAT` (el `recipient` no es la conversación del evento) y `MESSAGE_WITHOUT_PROVIDER_ID` (WhatsApp aún no confirmó el evento). `MESSAGE_NOT_EDITABLE` también vale para un evento recibido o editado en el celular.",
             "content": {
               "application/json": {
                 "schema": {
@@ -184,14 +204,14 @@
         }
       },
       "Forbidden": {
-        "description": "IP fuera de la lista del workspace (ver [Restricción de IP](/es/security/ip-restriction)), o token OAuth sin el alcance `messages:send`. En el segundo caso, el cuerpo trae solo `error` y el encabezado es `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"messages:send\"`.",
+        "description": "IP fuera de la lista del workspace (ver [Restricción de IP](/es/security/ip-restriction)), o token OAuth sin el alcance `messages:write`. En el segundo caso, el cuerpo trae solo `error` y el encabezado es `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"messages:write\"`.",
         "headers": {
           "WWW-Authenticate": {
             "description": "`Bearer error=\"insufficient_scope\", scope=\"<alcance>\"`, con el alcance que falta.",
             "schema": {
               "type": "string"
             },
-            "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+            "example": "Bearer error=\"insufficient_scope\", scope=\"messages:write\""
           }
         },
         "content": {
@@ -279,20 +299,22 @@
             "properties": {
               "type": {
                 "type": "string",
-                "description": "Tipo del contenido. Solo se puede editar texto",
+                "description": "Tipo del contenido. `TEXT` cambia el texto; `EVENT` (WhatsApp Web) edita o cancela un evento de grupo creado por la API",
                 "enum": [
-                  "TEXT"
+                  "TEXT",
+                  "EVENT"
                 ]
               },
               "body": {
                 "type": "object",
-                "required": [
-                  "message"
-                ],
                 "properties": {
                   "message": {
                     "type": "string",
-                    "description": "Texto nuevo del mensaje"
+                    "description": "Texto nuevo del mensaje. Solo en `TEXT`"
+                  },
+                  "event": {
+                    "type": "object",
+                    "description": "El evento entero, solo en `EVENT`. Los campos son los de [Enviar evento](/es/messages/send-event#crear-un-evento); `canceled` igual a `true` cancela. El `timeZone` se ignora en la edición"
                   }
                 }
               }

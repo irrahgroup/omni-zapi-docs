@@ -854,6 +854,182 @@ O `referenceMessageId` traz o mesmo valor de `message.reference_id`, o `messageI
 }
 ```
 
+### EVENT — Evento de grupo
+
+Quando alguém cria, edita ou cancela um evento num grupo do WhatsApp Web, ou o seu canal faz isso, o webhook de mensagem traz o evento em `contents[0]`, com `type: "EVENT"`. Só o WhatsApp Web tem evento de grupo. Antes, o evento recebido era descartado e não chegava ao webhook.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `title` | string | Nome do evento |
+| `description` | string | Descrição do evento. Vem vazia (`""`) quando o evento não tem descrição |
+| `location` | object | Local do evento. `location.name` traz o nome. Não vem quando o evento não tem local |
+| `canceled` | boolean | Sempre presente. `true` quando o evento foi cancelado |
+| `schedule_time` | number | Data e hora do evento, em **segundos** desde 1970 (UTC) |
+| `join_link` | string | Link da chamada. Vem vazio (`""`) quando o evento não tem chamada |
+| `internal_information.group_id` | string | O grupo do evento |
+| `internal_information.group_name` | string | Nome do grupo, quando conhecido |
+| `external_information.is_group` | boolean | `true` para evento de grupo |
+| `external_information.from_me` | boolean | `true` quando o evento saiu do seu canal |
+| `external_information.is_edit` | boolean | `true` quando o webhook é a edição ou o cancelamento de um evento já enviado. Vem com o mesmo `internal_information.integration_id` do evento original. Não vem na criação |
+
+```json
+"contents": [
+  {
+    "@class": ".EventContent",
+    "identifier": "evt-1",
+    "type": "EVENT",
+    "title": "Reunião",
+    "description": "Planejamento",
+    "location": { "name": "Sala 2" },
+    "canceled": false,
+    "schedule_time": 1766703600,
+    "join_link": "https://call.whatsapp.com/video/abc",
+    "internal_information": {
+      "integration_id": "3EB0EVT",
+      "instance_id": "inst-1",
+      "group_id": "120363000000000000-group",
+      "group_name": "Equipe"
+    },
+    "external_information": {
+      "is_group": true,
+      "from_me": false,
+      "is_status_reply": false,
+      "webhook_type": "ReceivedCallback"
+    }
+  }
+]
+```
+
+O evento não traz `date_time`, `time_zone` nem `call_link_type`: são campos de envio. O horário chega só em `schedule_time`.
+
+### EVENT_RESPONSE — Resposta a evento de grupo
+
+Quando um participante responde a um evento ("vou" ou "não vou"), o webhook de mensagem traz a resposta em `contents[0]`, com `type: "EVENT_RESPONSE"`. Antes, a resposta a evento era descartada.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `response` | string | `GOING`, `NOT_GOING` ou `UNKNOWN`. Não vem quando o participante respondeu "talvez" |
+| `response_from` | string | Telefone de quem respondeu |
+| `time` | number | Momento da resposta, em **milissegundos** desde 1970 (UTC) |
+| `message_id_reply` | string | O `_id` do evento nesta API, o mesmo que você guardou no envio. Não vem quando o evento não foi encontrado |
+| `integration_id_reply` | string | O id do evento no WhatsApp |
+| `referenced_message.message_id` | string | O id do evento no WhatsApp |
+| `referenced_message.from_me` | boolean | `true` quando o evento é do seu canal |
+| `referenced_message.phone` | string | O grupo do evento |
+| `referenced_message.participant` | string | Quem criou o evento |
+
+```json
+"contents": [
+  {
+    "@class": ".EventResponseContent",
+    "identifier": "resp-1",
+    "type": "EVENT_RESPONSE",
+    "integration_id_reply": "3EB0EVT",
+    "message_id_reply": "omni-1",
+    "response": "GOING",
+    "response_from": "5511999999999",
+    "time": 1766703600000,
+    "referenced_message": {
+      "@class": ".ReferencedMessageContent",
+      "identifier": "ref-1",
+      "type": "REFERENCED_MESSAGE",
+      "message_id": "3EB0EVT",
+      "from_me": false,
+      "phone": "5511888888888",
+      "participant": "5511999999999"
+    },
+    "internal_information": {
+      "integration_id": "3EB0RESP",
+      "instance_id": "inst-1",
+      "group_id": "120363000000000000-group",
+      "integration_id_reply": "3EB0EVT"
+    },
+    "external_information": {
+      "is_group": true,
+      "from_me": false,
+      "is_status_reply": false,
+      "webhook_type": "ReceivedCallback"
+    }
+  }
+]
+```
+
+Para ligar a resposta ao evento, use `message_id_reply`, que traz o `_id` do evento nesta API. O `referenced_message.message_id` e o `integration_id_reply` trazem o id do WhatsApp, que só serve para quem já usa esse id. Se o evento não for encontrado, `message_id_reply` não vem, e o resto da resposta chega igual.
+
+#### No formato Z_API
+
+No formato `Z_API`, o evento e a resposta chegam nos callbacks de mensagem recebida e de mensagem enviada, nas duas marcas, com um bloco na raiz: `event` ou `eventResponse`.
+
+`event`:
+
+| Campo | Descrição |
+|---|---|
+| `name` | Nome do evento |
+| `description` | Descrição |
+| `canceled` | `true` quando cancelado |
+| `joinLink` | Link da chamada |
+| `scheduleTime` | Data e hora do evento, em segundos |
+| `location` | `{ "name": "..." }`, ou `{}` quando o evento não tem local |
+
+`eventResponse`:
+
+| Campo | Descrição |
+|---|---|
+| `response` | `GOING`, `NOT_GOING` ou `UNKNOWN`. Omitido quando o participante respondeu "talvez" |
+| `responseFrom` | Telefone de quem respondeu |
+| `time` | Momento da resposta, em milissegundos |
+| `referencedMessage` | `messageId`, `fromMe`, `phone` e `participant` (`null` quando não há) do evento respondido |
+
+Os campos que não vêm no evento ou na resposta são omitidos, exceto `location` e `referencedMessage.participant`.
+
+```json
+{
+  "type": "ReceivedCallback",
+  "isGroup": true,
+  "phone": "120363000000000000-group",
+  "participantPhone": "5544777777777",
+  "fromMe": false,
+  "event": {
+    "name": "Reunião",
+    "description": "Pauta do mês",
+    "canceled": false,
+    "joinLink": "https://call.whatsapp.com/video/abc",
+    "scheduleTime": 1767225600,
+    "location": { "name": "Sala 3" }
+  }
+}
+```
+
+```json
+{
+  "type": "ReceivedCallback",
+  "isGroup": true,
+  "phone": "120363000000000000-group",
+  "participantPhone": "5544777777777",
+  "isStatusReply": true,
+  "referenceMessageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "eventResponse": {
+    "response": "GOING",
+    "responseFrom": "5544999999999",
+    "time": 1766000000000,
+    "referencedMessage": {
+      "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+      "participant": "5544888888888"
+    }
+  }
+}
+```
+
+**Edição.** Uma edição do evento chega como um novo callback com `isEdit` igual a `true` e o `messageId` do **evento original**, o mesmo da criação. O cancelamento é uma edição com `canceled` igual a `true`.
+
+**Diferenças em relação à Z-API.**
+
+- `isStatusReply` e `referenceMessageId`: na resposta a evento, quando o evento é encontrado, `isStatusReply` vem `true` e `referenceMessageId` traz o `_id` do evento nesta API. Quando não é encontrado, `isStatusReply` vem `false` e `referenceMessageId` vem `null`. A Z-API manda `isStatusReply` `false` e não manda `referenceMessageId`.
+- `editMessageId`: não é enviado. Use `isEdit` e o `messageId`.
+- `referencedMessage.messageId`: traz o `_id` do evento nesta API. Se o evento não for encontrado, traz o id do WhatsApp.
+
+Uma criação ou resposta que o WhatsApp Web recusa depois do `200` chega como `DeliveryCallback` com `error`, como em [Falha de envio no formato `Z_API`](#falha-de-envio-no-formato-z_api-whatsapp-web). A edição recusada depois do `200` não gera esse aviso.
+
 ### UNSUPPORTED: Mensagem que a Meta não entrega (Meta Cloud API)
 
 Mensagens interativas (botões, listas, botões de ação e botão de copiar código) enviadas por outro WhatsApp para um canal Meta Cloud API chegam no webhook de mensagem recebida (`MESSAGE_RECEIVED`) com `type: "UNSUPPORTED"`. Quem não entrega esses tipos é a Meta: ela avisa com o erro `131051` ("Message type is currently not supported"), e a API repassa o aviso no lugar do conteúdo.
@@ -998,4 +1174,6 @@ Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a 
 | `INTERACTIVE_BUTTON` | `contents[0]` | `message`, `buttons[]`, `thumbnail` (se `mediaButtonType: "IMAGE"`) |
 | `INTERACTIVE_ACTION` | `contents[0]` | `message`, `buttons[]` com `type: "URL"\|"CALL"`, `header`, `footer` |
 | `FORM_RESPONSE` | `contents[0]` | `message`, `answers[]` com `field_id`, `label` e `values` |
+| `EVENT` | `contents[0]` | `title`, `schedule_time` (s), `canceled`, `location.name` |
+| `EVENT_RESPONSE` | `contents[0]` | `response`, `response_from`, `time` (ms), `message_id_reply` |
 | `UNSUPPORTED` | `contents[0]` | `message`, `is_unsupported`, `external_information.error_code` |

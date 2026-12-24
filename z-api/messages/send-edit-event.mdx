@@ -1,0 +1,105 @@
+---
+title: "Z-API · Editar evento"
+description: "Edite ou cancele um evento de grupo criado pela API"
+sidebarTitle: "Editar evento"
+keywords: ["send-edit-event", "editar evento", "cancelar evento", "eventMessageId"]
+openapi: "/pt/z-api/openapi.json POST /send-edit-event"
+---
+
+import { ZapiResponseText } from '/snippets/notes.mdx';
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-pt.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  Na API Omni: [Enviar evento](/messages/send-event#editar-ou-cancelar-um-evento).
+</Note>
+
+<ZapiChannels route="send-edit-event" lang="pt" />
+
+## Conceituação
+
+Método para editar ou cancelar um evento de grupo que o seu canal criou pela API. Funciona só em canal **WhatsApp Web**, e só em **grupo**.
+
+O corpo é o mesmo do [`send-event`](/z-api/messages/send-event), mais o `eventMessageId`. As três rotas de evento leem o mesmo corpo, e é o corpo que decide a operação: um `event` com `eventMessageId` edita, mesmo se chamado no `send-event`. Nesta rota, o `eventMessageId` é obrigatório.
+
+**Cancelar é editar com `canceled` igual a `true`.** Reenvie o evento completo (`name`, `dateTime` e os campos que ele já tinha) com `"canceled": true`. A API não completa o que faltar com o evento original.
+
+## Campos
+
+| Campo | Uso |
+|---|---|
+| `phone` | Obrigatório. Id do grupo onde o evento foi criado. |
+| `eventMessageId` | Obrigatório. O `messageId` que o envio do evento devolveu. Espaços nas pontas são removidos. |
+| `event` | Obrigatório. O evento inteiro, com os campos do [`send-event`](/z-api/messages/send-event#campos). |
+| `event.canceled` | `true` cancela o evento. |
+
+```json
+{
+  "phone": "120363000000000000-group",
+  "eventMessageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "event": {
+    "name": "Reunião de planejamento",
+    "description": "Pauta do mês",
+    "dateTime": "2026-12-26T10:00:00",
+    "location": { "name": "Sala 3" },
+    "canceled": false
+  }
+}
+```
+
+`editMessageId` e `editDocumentMessageId` são ignorados.
+
+## Resposta
+
+`200` com os ids da mensagem. Na edição e no cancelamento, `messageId` e `id` são os **do evento editado**, o mesmo `eventMessageId` que você mandou:
+
+```json
+{
+  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"
+}
+```
+
+Na Z-API, cada edição devolve um id novo. Aqui não: o id do evento continua o mesmo, e o webhook da edição traz esse mesmo id com `isEdit` igual a `true`. Não troque o `eventMessageId` guardado depois de editar.
+
+O `200` confirma que a edição foi aceita, não que o grupo já a mostra. Se o WhatsApp Web recusar a edição depois, a API **não envia aviso de falha**. Confira o evento no grupo antes de repetir.
+
+## Erros
+
+Os `400` seguem a ordem e os textos do [`send-event`](/z-api/messages/send-event#erros). Nesta rota há mais um, que vem depois da conferência do fuso:
+
+| Situação | `error` |
+|---|---|
+| `event` sem `eventMessageId` (ausente, vazio ou só com espaços) | `eventMessageId is required to edit an event` |
+
+Os outros canais recebem `422` `event route is not available for <tipo> channels; available only on Z-API (WhatsApp Web) instances`, como no `send-event`.
+
+A API recusa a edição na hora, com estas respostas:
+
+| Status | `error` | Quando |
+|---|---|---|
+| `404` | `failed to send message: event not found: check eventMessageId and send it to the conversation where the event was created` | O `eventMessageId` não existe, ou é de outro canal ou de outra conta |
+| `422` | `failed to send message: Only events created through the API can be edited` | O evento não foi criado pela API deste canal: foi recebido, ou foi editado no celular (veja [Limitações](#limitações)) |
+| `422` | `failed to send message: event belongs to another conversation: use the phone of the conversation where the event was created` | O `phone` não é o do grupo do evento |
+| `422` | `failed to send message: event not ready: the event has no provider id yet. Try again later` | O WhatsApp ainda não confirmou o evento. Espere a entrega e repita |
+| `422` | `failed to send message: Channel is disconnected: ...` | O canal está desconectado |
+
+<Info>
+  O `404` e os `422` com o motivo dependem da configuração do ambiente. Sem ela, a mesma recusa volta como `502` `{"error": "failed to send message"}`, sem o detalhe. Nos dois casos o evento não foi editado.
+</Info>
+
+## Limitações
+
+- **Só evento criado pela API.** Um evento que você recebeu no grupo não é editável. Um evento criado pela API que foi **editado no celular** deixa de ser editável pela API: as próximas edições recebem `422` `Only events created through the API can be edited`.
+- **O fuso é ignorado na edição.** A Z-API lê o `dateTime` da edição sem aplicar o `timeZone`: confira o horário do evento depois de editar.
+- **Só em grupo.** Fora de grupo, a API responde `200`, e a falha chega depois pelo webhook de entrega, com um texto que engana (`Event edit message was not sent because the phone is not from a group.`). Veja os textos em [Enviar evento](/z-api/messages/send-event#limitações).
+- **Edição recusada depois do `200` não gera aviso.** Nenhum webhook de falha chega.
+- **`dateTime` não é conferido** pela API. Uma data inválida falha depois do `200`, sem aviso.
+- **Tempo de resposta esgotado** também não gera aviso.
+
+<Note>
+  <ZapiResponseText lang="pt" />
+</Note>

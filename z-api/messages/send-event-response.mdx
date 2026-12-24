@@ -1,0 +1,98 @@
+---
+title: "Z-API · Responder evento"
+description: "Responda a um evento de grupo com vou ou não vou"
+sidebarTitle: "Responder evento"
+keywords: ["send-event-response", "responder evento", "GOING", "NOT_GOING", "eventResponse"]
+openapi: "/pt/z-api/openapi.json POST /send-event-response"
+---
+
+import { ZapiResponseText } from '/snippets/notes.mdx';
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-pt.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  Na API Omni: [Enviar evento](/messages/send-event#responder-a-um-evento).
+</Note>
+
+<ZapiChannels route="send-event-response" lang="pt" />
+
+## Conceituação
+
+Método para responder a um evento de grupo: **vou** (`GOING`) ou **não vou** (`NOT_GOING`). Funciona só em canal **WhatsApp Web**. Você responde a um evento que o grupo criou, e que o seu canal recebeu. O canal não responde ao evento que ele mesmo criou.
+
+As três rotas de evento leem o mesmo corpo, e é o corpo que decide a operação: um `eventResponse` sem `event` é uma resposta, em qualquer uma delas. Veja a tabela em [Enviar evento](/z-api/messages/send-event#conceituação).
+
+## Campos
+
+| Campo | Uso |
+|---|---|
+| `phone` | Obrigatório. Id do grupo onde o evento foi criado. |
+| `eventMessageId` | Obrigatório. O `messageId` do evento, como chegou no webhook da mensagem recebida. Espaços nas pontas são removidos. |
+| `eventResponse` | Obrigatório. `GOING` ou `NOT_GOING`. Letras minúsculas e espaços nas pontas são aceitos. |
+
+```json
+{
+  "phone": "120363000000000000-group",
+  "eventMessageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "eventResponse": "GOING"
+}
+```
+
+`editMessageId` e `editDocumentMessageId` são ignorados. O `eventResponse` e o `eventMessageId` também são lidos num formulário (`application/x-www-form-urlencoded`); só o objeto `event` não é.
+
+## Resposta
+
+`200` com os ids da **nova** mensagem de resposta:
+
+```json
+{
+  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+  "messageId": "019E6F1C1D3B7E5F9A2B3C4D5E6F7A81",
+  "id": "019E6F1C1D3B7E5F9A2B3C4D5E6F7A81"
+}
+```
+
+O `200` confirma que a resposta foi aceita, não que o grupo já a mostra.
+
+## Erros
+
+Os `400` vêm nesta ordem, e a primeira que valer é a que volta:
+
+| Situação | `error` |
+|---|---|
+| Nem `event` nem `eventResponse` | `event or eventResponse is required` |
+| `eventResponse` fora de `GOING` e `NOT_GOING` (um valor só com espaços cai aqui) | `Invalid value of parameter "eventResponse". Allowed values: GOING, NOT_GOING` |
+| `eventMessageId` ausente, vazio ou só com espaços | `eventMessageId is required for an event response` |
+
+Os outros canais recebem `422` `event route is not available for <tipo> channels; available only on Z-API (WhatsApp Web) instances`.
+
+A API recusa a resposta na hora, com estas respostas:
+
+| Status | `error` | Quando |
+|---|---|---|
+| `404` | `failed to send message: event not found: check eventMessageId and send it to the conversation where the event was created` | O `eventMessageId` não existe, ou é de outro canal ou de outra conta |
+| `422` | `failed to send message: The referenced message is not an event` | O `eventMessageId` é de uma mensagem que não é evento |
+| `422` | `failed to send message: event response not allowed: this channel created the event and cannot answer it` | O evento foi criado pelo seu canal |
+| `422` | `failed to send message: event belongs to another conversation: use the phone of the conversation where the event was created` | O `phone` não é o do grupo do evento |
+| `422` | `failed to send message: event not ready: the event has no provider id yet. Try again later` | O WhatsApp ainda não confirmou o evento. Espere a entrega e repita |
+| `422` | `failed to send message: Channel is disconnected: ...` | O canal está desconectado |
+
+<Info>
+  O `404` e os `422` com o motivo dependem da configuração do ambiente. Sem ela, a mesma recusa volta como `502` `{"error": "failed to send message"}`, sem o detalhe. Nos dois casos a resposta não foi enviada.
+</Info>
+
+## Limitações
+
+- **Só em grupo.** Fora de grupo, a API responde `200`, e a falha chega depois pelo webhook de entrega, com um texto que engana. Quando o evento não é encontrado, o texto é `message has not been edited because it has been more than 7 days`. Veja [Enviar evento](/z-api/messages/send-event#limitações).
+- **Resposta recusada pelo WhatsApp Web.** Quando o WhatsApp Web recusa a resposta na hora, o envio já respondeu `200`, e a mensagem recebe o status `Failed` com uma descrição fixa, por faixa de status:
+  - `4xx`: `event response was not sent: WhatsApp Web refused it (HTTP <status>: <error>). Check the event response and send again`. Sem o `<error>`, o texto traz só `(HTTP <status>)`.
+  - `429`: `event response was not sent: WhatsApp Web limited the sending rate (HTTP 429). Wait and send again`.
+  - `5xx`: `event response was not sent: WhatsApp Web failed (HTTP <status>). Send again later`.
+  - Evento sem id no WhatsApp Web: `event response was not sent: the event has no id at WhatsApp Web. Reply only to events sent or received by this instance`.
+- **Tempo de resposta esgotado não gera `Failed`.** Confira o grupo antes de repetir.
+
+<Note>
+  <ZapiResponseText lang="pt" />
+</Note>

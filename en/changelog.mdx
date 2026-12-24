@@ -11,6 +11,30 @@ This page records the {projectName} changes that alter what your integration rec
   Handle your integration by `status`, `error`, `code` and `subCode`. The `message` text is meant for humans and may change without notice.
 </Info>
 
+<Update label="December 23, 2026" description="Group events on WhatsApp Web: create, edit, cancel and answer, and the new EVENT and EVENT_RESPONSE webhooks">
+
+The changes below apply only to WhatsApp Web channels (Z-API instance). Other channels refuse the type with `422` and `UNSUPPORTED_CHANNEL_TYPE`.
+
+## Group events
+
+| | Before | After |
+|---|---|---|
+| `send-event`, `send-edit-event`, `send-event-response` in the Omni API | `422` with `send_route_not_supported` | Routes by type: `EVENT` (create, edit, cancel) and `EVENT_RESPONSE` (answer). See [Send event](/en/messages/send-event) |
+| `POST /send-event`, `/send-edit-event` and `/send-event-response` in Z-API compatibility | Not accepted | Accepted on WhatsApp Web, groups only. See [Send event](/en/z-api/messages/send-event), [Edit event](/en/z-api/messages/send-edit-event) and [Reply to event](/en/z-api/messages/send-event-response) |
+| `PUT /channels/{id}/messages/{messageId}` | `TEXT` only | Also `EVENT`, to edit or cancel an event created through the API. See [Edit message](/en/messages/edit-message#edit-an-event) |
+| OAuth app scope | — | Creating and answering an event: `messages:send`, they count toward the daily limit. Editing or canceling, through any door: `messages:write`, they do not count |
+| New errors | — | `MESSAGE_NOT_FOUND` (404, on edit and answer), `REFERENCED_MESSAGE_NOT_EVENT`, `EVENT_RESPONSE_NOT_ALLOWED` and, for events, `MESSAGE_NOT_EDITABLE`, `QUOTED_MESSAGE_OTHER_CHAT` and `MESSAGE_WITHOUT_PROVIDER_ID`. See [Errors](/en/errors) |
+| Webhook of a message received or sent from the phone | Events and event responses were discarded | They arrive as `EVENT` and `EVENT_RESPONSE`, and in the Z_API format with `event` and `eventResponse`. See [Payloads](/en/webhooks/payloads#event--group-event) |
+| Creation or answer refused by WhatsApp Web | No notice | The message gets the `Failed` status with a fixed description |
+
+### What to do
+
+- If your integration treated the `422` of `send-event`, `send-edit-event` or `send-event-response` as "unsupported", start sending. Outside WhatsApp Web, the `422` now carries `UNSUPPORTED_CHANNEL_TYPE`.
+- If your webhook has a closed list of types, include `EVENT` and `EVENT_RESPONSE`.
+- Keep the event `messageId`: it is what edits or cancels, and the edit returns the same one.
+
+</Update>
+
 <Update label="December 21, 2026" description="OAuth apps: step-by-step authorization, service account, logo, manifest, badges and email notices">
 
 The changes below went to production on December 21, 2026.
