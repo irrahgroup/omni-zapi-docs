@@ -31,3 +31,37 @@ Envía un sticker a un contacto. El campo `content.type` debe ser `STICKER` y el
 <Note>
   La ruta `POST /v1/channels/{channelId}/send-sticker` acepta el mismo cuerpo de esta página y da la misma respuesta. En ella, `content.type` es opcional y, si lo envías, debe ser `STICKER`. Con otro valor, la API responde `400` `{"error": "invalid_request", "field": "content.type", "message": "content.type must be STICKER on /send-sticker; leave it out, or send other types with POST /v1/channels/{id}/messages"}`, y el mensaje no se envía. Consulta [Rutas por tipo](/es/messages/introduction#rutas-por-tipo).
 </Note>
+
+## Sticker con sonido
+
+En WhatsApp Web, el sticker puede llevar un sonido, en `content.attachments[i].audio.url`. El contacto recibe el sticker con el sonido.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `content.attachments[i].audio.url` | string | Opcional. URL `http` o `https` del sonido, o Base64 con el prefijo del tipo, por ejemplo `data:audio/mpeg;base64,` |
+
+```json
+{
+  "recipient": { "identifier": "5511999999999" },
+  "content": {
+    "type": "STICKER",
+    "attachments": [
+      {
+        "url": "https://ejemplo.com/sticker.webp",
+        "audio": { "url": "https://ejemplo.com/sonido.mp3" }
+      }
+    ]
+  }
+}
+```
+
+Sin `audio`, o con `audio.url` vacío, el envío es el de siempre, sin sonido. En estos casos la API rechaza el envío y el mensaje no se envía:
+
+| Status | `code` | `subCode` | Cuándo |
+|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | `STICKER_AUDIO_WITHOUT_STICKER` | El adjunto tiene `audio`, pero no la `url` del sticker |
+| `400` | `VALIDATION_ERROR` | `STICKER_AUDIO_INVALID_SCHEME` | `audio.url` no es URL `http`/`https` ni Base64 con prefijo |
+| `400` | `VALIDATION_ERROR` | `STICKER_AUDIO_DESTINATION_NOT_ALLOWED` | El destinatario es un canal (newsletter) o el estado |
+| `422` | `BUSINESS_RULE_VIOLATION` | `STICKER_AUDIO_NOT_SUPPORTED` | El canal no es WhatsApp Web |
+
+Si Z-API rechaza el sticker con sonido después del `200`, por ejemplo porque el sonido supera su límite, la falla llega por el estado del mensaje. En el webhook con `payloadFormat` `Z_API`, llega como `DeliveryCallback` con `error` y `zaapId` `null`. Ve [Sticker rechazado por Z-API](/es/webhooks/payloads#sticker-rechazado-por-z-api).

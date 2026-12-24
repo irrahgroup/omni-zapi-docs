@@ -31,3 +31,37 @@ Envia um sticker (figurinha) para um contato. O campo `content.type` deve ser `S
 <Note>
   A rota `POST /v1/channels/{channelId}/send-sticker` aceita o mesmo corpo desta página e dá a mesma resposta. Nela, `content.type` é opcional e, se vier, tem de ser `STICKER`. Com outro valor, a API responde `400` `{"error": "invalid_request", "field": "content.type", "message": "content.type must be STICKER on /send-sticker; leave it out, or send other types with POST /v1/channels/{id}/messages"}`, e a mensagem não é enviada. Veja [Rotas por tipo](/messages/introduction#rotas-por-tipo).
 </Note>
+
+## Sticker com som
+
+No WhatsApp Web, o sticker pode levar um som, em `content.attachments[i].audio.url`. O contato recebe a figurinha com o som.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `content.attachments[i].audio.url` | string | Opcional. URL `http` ou `https` do som, ou Base64 com o prefixo do tipo, por exemplo `data:audio/mpeg;base64,` |
+
+```json
+{
+  "recipient": { "identifier": "5511999999999" },
+  "content": {
+    "type": "STICKER",
+    "attachments": [
+      {
+        "url": "https://exemplo.com/sticker.webp",
+        "audio": { "url": "https://exemplo.com/som.mp3" }
+      }
+    ]
+  }
+}
+```
+
+Sem `audio`, ou com `audio.url` vazio, o envio é o de sempre, sem som. Nestes casos a API recusa o envio e a mensagem não é enviada:
+
+| Status | `code` | `subCode` | Quando |
+|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | `STICKER_AUDIO_WITHOUT_STICKER` | O anexo tem `audio`, mas não tem a `url` do sticker |
+| `400` | `VALIDATION_ERROR` | `STICKER_AUDIO_INVALID_SCHEME` | `audio.url` não é URL `http`/`https` nem Base64 com prefixo |
+| `400` | `VALIDATION_ERROR` | `STICKER_AUDIO_DESTINATION_NOT_ALLOWED` | O destinatário é um canal (newsletter) ou o status |
+| `422` | `BUSINESS_RULE_VIOLATION` | `STICKER_AUDIO_NOT_SUPPORTED` | O canal não é WhatsApp Web |
+
+Se a Z-API recusar o sticker com som depois do `200`, por exemplo porque o som passa do limite dela, a falha chega pelo status da mensagem. No webhook com `payloadFormat` `Z_API`, ela chega como `DeliveryCallback` com `error` e `zaapId` `null`. Veja [Sticker recusado pela Z-API](/webhooks/payloads#sticker-recusado-pela-z-api).
