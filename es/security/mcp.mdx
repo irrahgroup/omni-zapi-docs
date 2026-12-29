@@ -113,16 +113,17 @@ La IA puede hacer lo que permiten los **Permisos máximos por el MCP**: nunca re
 | **Ver plantillas** | `templates_list`, `templates_get`, `templates_validate` |
 | **Ver flows** | `flows_list`, `flows_get`, `flows_validate` |
 | **Ver cobro y planes** | `plans_list`, `billing_summary` |
-| **Crear y modificar plantillas** | `templates_create`, `templates_update`, `templates_sync`, `templates_media_upload` |
-| **Crear y modificar flows (borrador)** | `flows_create`, `flows_update`, `flows_sync` |
+| **Crear y modificar plantillas** | `templates_create`, `templates_update`, `templates_sync`, `templates_media_upload`, `templates_delete` |
+| **Crear y modificar flows (borrador)** | `flows_create`, `flows_update`, `flows_sync`, `flows_publish`, `flows_deprecate`, `flows_delete` |
 | **Enviar mensajes y plantillas** | `messages_send_text`, `messages_send_media`, `messages_send_template` |
+| **Desconectar y eliminar canales** | `channels_disconnect` |
 
 Las herramientas de validación revisan una plantilla o un flow y devuelven los errores, sin crear, enviar ni sincronizar nada. Las que modifican:
 
 - `templates_create` crea una plantilla de WhatsApp, que después pasa por la revisión de Meta.
 - `templates_update` modifica una plantilla que todavía no fue aprobada, por ejemplo una rechazada o pausada. También necesita **Ver plantillas**.
 - `templates_media_upload` sube a Meta el contenido multimedia del encabezado de una plantilla, a partir de una URL `https` pública.
-- `flows_create` crea un flow como borrador, y `flows_update` modifica el nombre, las categorías o el JSON de un flow. El MCP nunca publica un flow: la publicación se hace en el panel.
+- `flows_create` crea un flow como borrador, y `flows_update` modifica el nombre, las categorías o el JSON de un flow. Crear no publica: la publicación se hace en el panel o con `flows_publish`.
 - `templates_sync` y `flows_sync` sincronizan con Meta las plantillas o los flows de una cuenta de WhatsApp.
 
 Las de envío mandan un mensaje desde un canal del workspace a un contacto, por la misma ruta de [envío de mensajes](/es/messages/introduction) de la API:
@@ -133,19 +134,25 @@ Las de envío mandan un mensaje desde un canal del workspace a un contacto, por 
 
 El envío cuenta en el **Límite de mensajes por día por conexión** de las reglas de las IAs. Si la IA leyó contenido de terceros, el envío pide tu confirmación antes de salir (mira [Contenido de terceros y confirmación](#contenido-de-terceros-y-confirmación)).
 
-El MCP no borra plantillas, no publica, no depreca ni borra flows y no desconecta canales.
+Las herramientas de abajo piden la confirmación de una persona cada vez, antes de cualquier efecto (consulta [Contenido de terceros y confirmación](#contenido-de-terceros-y-confirmación)):
+
+- `templates_delete` borra una plantilla por id. Meta borra solo la plantilla de ese idioma; los otros idiomas con el mismo nombre se mantienen. No se puede deshacer y, después de borrar una plantilla aprobada, Meta no acepta una plantilla nueva con el mismo nombre durante 30 días.
+- `flows_publish` publica un flow en borrador. No se puede deshacer: el flow publicado ya no se puede modificar ni borrar, solo deprecar.
+- `flows_deprecate` depreca un flow publicado, que ya no se puede enviar. No se puede deshacer.
+- `flows_delete` borra un flow en borrador. No se puede deshacer. Un flow publicado no se borra: deprécalo.
+- `channels_disconnect` desconecta un canal de cualquier tipo. En un canal de la API oficial de Meta, volver a conectarlo exige rehacer el registro en Meta.
 
 Cada llamada de la IA queda registrada en la [Auditoría](/es/security/audit), con el actor **IA conectada**.
 
 ## Quién puede habilitar modificaciones y envíos
 
-Marcar **Crear y modificar plantillas**, **Crear y modificar flows (borrador)** o **Enviar mensajes y plantillas** en las reglas no basta. La IA solo modifica o envía cuando se cumplen todas las condiciones de abajo:
+Marcar **Crear y modificar plantillas**, **Crear y modificar flows (borrador)**, **Desconectar y eliminar canales** o **Enviar mensajes y plantillas** en las reglas no basta. La IA solo modifica o envía cuando se cumplen todas las condiciones de abajo:
 
 | Condición | Qué significa |
 |---|---|
 | La IA está habilitada para escribir | Claude, incluido Claude Code, y las apps registradas y verificadas por la plataforma con ese permiso. Los demás clientes, como ChatGPT, VS Code, Cursor y n8n, solo escriben si están en **Clientes que pueden modificar**, en las reglas de las IAs. Fuera de esa lista, quedan solo con los permisos de consultar, aunque estén verificados o elegidos. |
-| Quien autoriza puede habilitarlo | La función de quien autoriza tiene que **permitir escritura a IAs** y hacer lo mismo en el panel (ver [Equipo y funciones](/es/security/team)). Para plantillas y flows, tiene que cambiar plantillas y flujos: Propietario, Administrador u Operador de canales. Para el envío, tiene que ver el token de los canales: Propietario, Administrador, Desarrollador u Operador de canales. La conexión de otra función queda solo con los permisos de consultar. |
-| Verificación en dos pasos, para plantillas y flows | Para habilitar **Crear y modificar plantillas** o **Crear y modificar flows (borrador)**, la persona necesita tener la [autenticación de dos factores](/es/security/two-factor) activada. |
+| Quien autoriza puede habilitarlo | La función de quien autoriza tiene que **permitir escritura a IAs** y hacer lo mismo en el panel (ver [Equipo y funciones](/es/security/team)). Para plantillas y flows, tiene que cambiar plantillas y flujos: Propietario, Administrador u Operador de canales. Para desconectar canales, tiene que cambiar canales: Propietario, Administrador u Operador de canales. Para el envío, tiene que ver el token de los canales: Propietario, Administrador, Desarrollador u Operador de canales. La conexión de otra función queda solo con los permisos de consultar. |
+| Verificación en dos pasos, para plantillas, flows y desconexión | Para habilitar **Crear y modificar plantillas**, **Crear y modificar flows (borrador)** o **Desconectar y eliminar canales**, la persona necesita tener la [autenticación de dos factores](/es/security/two-factor) activada. |
 | El workspace no tiene lista de IP | Con [lista de IP](/es/security/ip-restriction), el MCP no modifica ni envía nada en el workspace. |
 | El permiso está marcado | El permiso tiene que estar marcado en **Permisos máximos por el MCP**. |
 
@@ -167,18 +174,22 @@ Con la conexión marcada, el envío de mensajes pide la confirmación de una per
 
 El enlace vale **10 minutos** y para un único mensaje: la misma conexión, el mismo canal, el mismo destinatario y el mismo contenido. Si la IA cambia cualquier cosa, o si el enlace vence, recibe un enlace nuevo. Si ya confirmaste y no sabes si el mensaje salió, revísalo antes de pedir otro envío.
 
+Las herramientas que borran, publican, deprecan o desconectan (consulta [Qué puede hacer la IA](#qué-puede-hacer-la-ia)) piden la confirmación cada vez, con los mismos pasos: la IA recibe el enlace, revisas el pedido y confirmas, y la IA repite el pedido. El enlace vale los mismos 10 minutos y para el mismo pedido: la misma conexión, la misma acción y el mismo objetivo. Con la conexión marcada, estas herramientas se rechazan, sin enlace: haz la acción en el panel.
+
 La confirmación ocurre fuera de la conversación a propósito. La IA, y el texto de terceros que leyó, solo actúan dentro de la conversación. La confirmación exige tu inicio de sesión y tu identidad en el panel, y ninguno de los dos puede hacerlo por ti.
 
 <Tip>
-  Deja marcados en **Permisos máximos por el MCP** solo los permisos que usas. Si la IA solo necesita consultar, deja **Crear y modificar plantillas**, **Crear y modificar flows (borrador)** y **Enviar mensajes y plantillas** sin marcar. Una IA que solo consulta no modifica ni envía nada, aunque lea un texto con instrucciones.
+  Deja marcados en **Permisos máximos por el MCP** solo los permisos que usas. Si la IA solo necesita consultar, deja **Crear y modificar plantillas**, **Crear y modificar flows (borrador)**, **Desconectar y eliminar canales** y **Enviar mensajes y plantillas** sin marcar. Una IA que solo consulta no modifica ni envía nada, aunque lea un texto con instrucciones.
 </Tip>
 
 ### Qué muestra la página de confirmación
 
 La página muestra el pedido como {projectName} lo guardó, y no como la IA lo describió en la conversación:
 
-- qué IA lo pide, la acción (enviar texto, multimedia o plantilla) y el motivo de la confirmación;
-- el canal del envío y el destinatario;
+- qué IA lo pide, la acción y el motivo de la confirmación. La acción puede ser enviar texto, multimedia o plantilla; borrar una plantilla; publicar, deprecar o borrar un flow; o desconectar un canal;
+- en el envío, el canal y el destinatario;
+- al borrar una plantilla o actuar sobre un flow, la plantilla o el flow, por el nombre que tiene el panel, con el id. Si no se puede leer el nombre, la página muestra solo el id;
+- en la desconexión, el canal, con el nombre, el tipo y el número;
 - en el texto, el mensaje tal como va a salir;
 - en la multimedia, el tipo, la dirección, la leyenda y el nombre del archivo;
 - en la plantilla, el nombre, el idioma, los parámetros y el texto de la plantilla, con las partes completadas por la IA destacadas.

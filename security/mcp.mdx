@@ -113,16 +113,17 @@ A IA pode fazer o que as **Permissões máximas pelo MCP** deixam: ela nunca rec
 | **Ver templates** | `templates_list`, `templates_get`, `templates_validate` |
 | **Ver flows** | `flows_list`, `flows_get`, `flows_validate` |
 | **Ver cobrança e planos** | `plans_list`, `billing_summary` |
-| **Criar e alterar templates** | `templates_create`, `templates_update`, `templates_sync`, `templates_media_upload` |
-| **Criar e alterar flows (rascunho)** | `flows_create`, `flows_update`, `flows_sync` |
+| **Criar e alterar templates** | `templates_create`, `templates_update`, `templates_sync`, `templates_media_upload`, `templates_delete` |
+| **Criar e alterar flows (rascunho)** | `flows_create`, `flows_update`, `flows_sync`, `flows_publish`, `flows_deprecate`, `flows_delete` |
 | **Enviar mensagens e templates** | `messages_send_text`, `messages_send_media`, `messages_send_template` |
+| **Desconectar e excluir canais** | `channels_disconnect` |
 
 As ferramentas de validação conferem um template ou um flow e devolvem os erros, sem criar, enviar ou sincronizar nada. As de alteração:
 
 - `templates_create` cria um template do WhatsApp, que depois passa pela revisão da Meta.
 - `templates_update` altera um template que ainda não foi aprovado, por exemplo um rejeitado ou pausado. Ela também precisa de **Ver templates**.
 - `templates_media_upload` sobe para a Meta a mídia do cabeçalho de um template, a partir de uma URL `https` pública.
-- `flows_create` cria um flow como rascunho, e `flows_update` altera o nome, as categorias ou o JSON de um flow. O MCP nunca publica um flow: a publicação é feita no painel.
+- `flows_create` cria um flow como rascunho, e `flows_update` altera o nome, as categorias ou o JSON de um flow. Criar não publica: a publicação é feita no painel ou com `flows_publish`.
 - `templates_sync` e `flows_sync` sincronizam com a Meta os templates ou os flows de uma conta do WhatsApp.
 
 As de envio mandam uma mensagem de um canal do workspace para um contato, pela mesma rota de [envio de mensagens](/messages/introduction) da API:
@@ -133,19 +134,25 @@ As de envio mandam uma mensagem de um canal do workspace para um contato, pela m
 
 O envio conta no **Limite de mensagens por dia por conexão** das regras das IAs. Se a IA leu conteúdo de terceiro, o envio pede a sua confirmação antes de sair (veja [Conteúdo de terceiro e confirmação](#conteúdo-de-terceiro-e-confirmação)).
 
-O MCP não apaga templates, não publica, não descontinua nem apaga flows e não desconecta canais.
+As ferramentas abaixo pedem a confirmação de uma pessoa toda vez, antes de qualquer efeito (veja [Conteúdo de terceiro e confirmação](#conteúdo-de-terceiro-e-confirmação)):
+
+- `templates_delete` apaga um template pelo id. A Meta apaga só o template daquele idioma; os outros idiomas com o mesmo nome continuam. Não dá para desfazer, e, depois de apagar um template aprovado, a Meta não aceita um template novo com o mesmo nome por 30 dias.
+- `flows_publish` publica um flow em rascunho. Não dá para desfazer: o flow publicado não pode mais ser alterado nem apagado, só descontinuado.
+- `flows_deprecate` descontinua um flow publicado, que deixa de poder ser enviado. Não dá para desfazer.
+- `flows_delete` apaga um flow em rascunho. Não dá para desfazer. Um flow publicado não é apagado: descontinue.
+- `channels_disconnect` desconecta um canal, de qualquer tipo. Num canal da API oficial da Meta, conectar de novo exige refazer o cadastro na Meta.
 
 Cada chamada da IA fica registrada na [Auditoria](/security/audit), com o ator **IA conectada**.
 
 ## Quem pode liberar escrita e envio
 
-Marcar **Criar e alterar templates**, **Criar e alterar flows (rascunho)** ou **Enviar mensagens e templates** nas regras não basta. A IA só altera ou envia quando todas as condições abaixo valem:
+Marcar **Criar e alterar templates**, **Criar e alterar flows (rascunho)**, **Desconectar e excluir canais** ou **Enviar mensagens e templates** nas regras não basta. A IA só altera ou envia quando todas as condições abaixo valem:
 
 | Condição | O que significa |
 |---|---|
 | A IA está liberada para escrever | O Claude, inclusive o Claude Code, e os apps cadastrados e verificados pela plataforma com essa permissão. Os outros clientes, como ChatGPT, VS Code, Cursor e n8n, só escrevem se estiverem em **Clientes que podem escrever**, nas regras das IAs. Fora dessa lista, ficam só com as permissões de consultar, mesmo verificados ou escolhidos. |
-| Quem autoriza pode liberar | A função de quem autoriza precisa **liberar escrita para IAs** e fazer a mesma coisa no painel (veja [Time e funções](/security/team)). Para templates e flows, ela precisa alterar templates e flows: Proprietário, Administrador ou Operador de canais. Para o envio, ela precisa ver o token dos canais: Proprietário, Administrador, Desenvolvedor ou Operador de canais. A conexão de outra função fica só com as permissões de consultar. |
-| Verificação em duas etapas, para templates e flows | Para liberar **Criar e alterar templates** ou **Criar e alterar flows (rascunho)**, a pessoa precisa ter a [autenticação de dois fatores](/security/two-factor) ativa. |
+| Quem autoriza pode liberar | A função de quem autoriza precisa **liberar escrita para IAs** e fazer a mesma coisa no painel (veja [Time e funções](/security/team)). Para templates e flows, ela precisa alterar templates e flows: Proprietário, Administrador ou Operador de canais. Para desconectar canais, ela precisa alterar canais: Proprietário, Administrador ou Operador de canais. Para o envio, ela precisa ver o token dos canais: Proprietário, Administrador, Desenvolvedor ou Operador de canais. A conexão de outra função fica só com as permissões de consultar. |
+| Verificação em duas etapas, para templates, flows e desconexão | Para liberar **Criar e alterar templates**, **Criar e alterar flows (rascunho)** ou **Desconectar e excluir canais**, a pessoa precisa ter a [autenticação de dois fatores](/security/two-factor) ativa. |
 | O workspace não tem lista de IPs | Com [lista de IPs](/security/ip-restriction), o MCP não altera nem envia nada no workspace. |
 | A permissão está marcada | A permissão precisa estar marcada em **Permissões máximas pelo MCP**. |
 
@@ -167,18 +174,22 @@ Com a conexão marcada, o envio de mensagens pede a confirmação de uma pessoa:
 
 O link vale por **10 minutos** e para uma única mensagem: a mesma conexão, o mesmo canal, o mesmo destino e o mesmo conteúdo. Se a IA mudar qualquer coisa, ou se o link vencer, ela recebe um link novo. Se você já confirmou e não sabe se a mensagem saiu, confira antes de pedir outro envio.
 
+As ferramentas que apagam, publicam, descontinuam ou desconectam (veja [O que a IA pode fazer](#o-que-a-ia-pode-fazer)) pedem a confirmação toda vez, pelos mesmos passos: a IA recebe o link, você confere o pedido e confirma, e a IA repete o pedido. O link vale pelos mesmos 10 minutos e para o mesmo pedido: a mesma conexão, a mesma ação e o mesmo alvo. Com a conexão marcada, essas ferramentas são recusadas, sem link: faça a ação no painel.
+
 A confirmação acontece fora da conversa de propósito. A IA e o texto de terceiro que ela leu só agem dentro da conversa. A confirmação exige o seu login e a sua identidade no painel, e nenhum dos dois consegue fazer isso por você.
 
 <Tip>
-  Deixe marcadas nas **Permissões máximas pelo MCP** só as permissões que você usa. Se a IA só precisa consultar, deixe **Criar e alterar templates**, **Criar e alterar flows (rascunho)** e **Enviar mensagens e templates** desmarcadas. Uma IA que só consulta não altera nem envia nada, mesmo que leia um texto com instruções.
+  Deixe marcadas nas **Permissões máximas pelo MCP** só as permissões que você usa. Se a IA só precisa consultar, deixe **Criar e alterar templates**, **Criar e alterar flows (rascunho)**, **Desconectar e excluir canais** e **Enviar mensagens e templates** desmarcadas. Uma IA que só consulta não altera nem envia nada, mesmo que leia um texto com instruções.
 </Tip>
 
 ### O que a página de confirmação mostra
 
 A página mostra o pedido como o {projectName} o guardou, e não como a IA o descreveu na conversa:
 
-- qual IA pede, a ação (enviar texto, mídia ou template) e o motivo da confirmação;
-- o canal do envio e o destinatário;
+- qual IA pede, a ação e o motivo da confirmação. A ação pode ser enviar texto, mídia ou template; apagar um template; publicar, descontinuar ou apagar um flow; ou desconectar um canal;
+- no envio, o canal e o destinatário;
+- ao apagar um template ou mexer num flow, o template ou o flow, pelo nome que o painel tem, com o id. Se o nome não puder ser lido, a página mostra só o id;
+- na desconexão, o canal, com o nome, o tipo e o número;
 - no texto, a mensagem como ela vai sair;
 - na mídia, o tipo, o endereço, a legenda e o nome do arquivo;
 - no template, o nome, o idioma, os parâmetros e o texto do modelo, com os trechos preenchidos pela IA destacados.
