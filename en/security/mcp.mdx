@@ -113,16 +113,17 @@ The AI can do what the **Maximum permissions through the MCP** allow: it never g
 | **See templates** | `templates_list`, `templates_get`, `templates_validate` |
 | **See flows** | `flows_list`, `flows_get`, `flows_validate` |
 | **See billing and plans** | `plans_list`, `billing_summary` |
-| **Create and edit templates** | `templates_create`, `templates_update`, `templates_sync`, `templates_media_upload` |
-| **Create and edit flows (draft)** | `flows_create`, `flows_update`, `flows_sync` |
+| **Create and edit templates** | `templates_create`, `templates_update`, `templates_sync`, `templates_media_upload`, `templates_delete` |
+| **Create and edit flows (draft)** | `flows_create`, `flows_update`, `flows_sync`, `flows_publish`, `flows_deprecate`, `flows_delete` |
 | **Send messages and templates** | `messages_send_text`, `messages_send_media`, `messages_send_template` |
+| **Disconnect and delete channels** | `channels_disconnect` |
 
 The validation tools check a template or a flow and return the errors, without creating, sending or syncing anything. The tools that make changes:
 
 - `templates_create` creates a WhatsApp template, which then goes through Meta's review.
 - `templates_update` edits a template that is not approved yet, for example a rejected or paused one. It also needs **See templates**.
 - `templates_media_upload` uploads a template's header media to Meta, from a public `https` URL.
-- `flows_create` creates a flow as a draft, and `flows_update` edits the name, the categories or the JSON of a flow. MCP never publishes a flow: publishing is done in the dashboard.
+- `flows_create` creates a flow as a draft, and `flows_update` edits the name, the categories or the JSON of a flow. Creating doesn't publish: publishing is done in the dashboard or with `flows_publish`.
 - `templates_sync` and `flows_sync` sync the templates or the flows of a WhatsApp account with Meta.
 
 The sending tools send a message from a workspace channel to a contact, through the same [message sending](/en/messages/introduction) route as the API:
@@ -133,19 +134,25 @@ The sending tools send a message from a workspace channel to a contact, through 
 
 Sending counts toward the **Message limit per day per connection** in the AI rules. If the AI has read third-party content, sending asks for your confirmation before the message goes out (see [Third-party content and confirmation](#third-party-content-and-confirmation)).
 
-MCP doesn't delete templates, doesn't publish, deprecate or delete flows, and doesn't disconnect channels.
+The tools below ask for a person's confirmation every time, before any effect (see [Third-party content and confirmation](#third-party-content-and-confirmation)):
+
+- `templates_delete` deletes a template by id. Meta deletes only the template in that language; the other languages with the same name stay. It can't be undone, and after an approved template is deleted, Meta doesn't accept a new template with the same name for 30 days.
+- `flows_publish` publishes a draft flow. It can't be undone: a published flow can no longer be edited or deleted, only deprecated.
+- `flows_deprecate` deprecates a published flow, which can no longer be sent. It can't be undone.
+- `flows_delete` deletes a draft flow. It can't be undone. A published flow isn't deleted: deprecate it.
+- `channels_disconnect` disconnects a channel of any type. For a channel on Meta's official API, connecting it again means going through Meta onboarding again.
 
 Every AI call is recorded in the [Audit log](/en/security/audit), with the **Connected AI** actor.
 
 ## Who can allow changes and sending
 
-Checking **Create and edit templates**, **Create and edit flows (draft)** or **Send messages and templates** in the rules is not enough. The AI only makes changes or sends when all the conditions below hold:
+Checking **Create and edit templates**, **Create and edit flows (draft)**, **Disconnect and delete channels** or **Send messages and templates** in the rules is not enough. The AI only makes changes or sends when all the conditions below hold:
 
 | Condition | What it means |
 |---|---|
 | The AI is allowed to write | Claude, including Claude Code, and the apps registered and verified by the platform with that permission. Other clients, such as ChatGPT, VS Code, Cursor and n8n, only write if they are in **Clients that can make changes**, in the AI rules. Outside that list, they keep only the read permissions, even when verified or chosen. |
-| The person who authorizes can allow it | The role of the person who authorizes needs to **allow writes for AIs** and do the same thing in the dashboard (see [Team and roles](/en/security/team)). For templates and flows, the role needs to change templates and flows: Owner, Administrator or Channel operator. For sending, the role needs to see the channel token: Owner, Administrator, Developer or Channel operator. A connection made by any other role keeps only the read permissions. |
-| Two-step verification, for templates and flows | To allow **Create and edit templates** or **Create and edit flows (draft)**, the person needs [two-factor authentication](/en/security/two-factor) turned on. |
+| The person who authorizes can allow it | The role of the person who authorizes needs to **allow writes for AIs** and do the same thing in the dashboard (see [Team and roles](/en/security/team)). For templates and flows, the role needs to change templates and flows: Owner, Administrator or Channel operator. To disconnect channels, the role needs to change channels: Owner, Administrator or Channel operator. For sending, the role needs to see the channel token: Owner, Administrator, Developer or Channel operator. A connection made by any other role keeps only the read permissions. |
+| Two-step verification, for templates, flows and disconnecting | To allow **Create and edit templates**, **Create and edit flows (draft)** or **Disconnect and delete channels**, the person needs [two-factor authentication](/en/security/two-factor) turned on. |
 | The workspace has no IP list | With an [IP list](/en/security/ip-restriction), MCP changes and sends nothing in the workspace. |
 | The permission is checked | The permission needs to be checked in **Maximum permissions through the MCP**. |
 
@@ -167,18 +174,22 @@ While the connection is flagged, sending messages asks for a person's confirmati
 
 The link lasts **10 minutes** and covers a single message: the same connection, the same channel, the same recipient and the same content. If the AI changes anything, or if the link expires, it gets a new link. If you already confirmed and aren't sure the message went out, check before asking for another send.
 
+The tools that delete, publish, deprecate or disconnect (see [What the AI can do](#what-the-ai-can-do)) ask for confirmation every time, with the same steps: the AI gets the link, you check the request and confirm, and the AI repeats the request. The link lasts the same 10 minutes and is for the same request: the same connection, the same action and the same target. While the connection is flagged, these tools are refused, with no link: do the action in the dashboard.
+
 The confirmation happens outside the conversation on purpose. The AI, and the third-party text it read, only act inside the conversation. The confirmation needs your sign-in and your identity in the dashboard, and neither of them can do that for you.
 
 <Tip>
-  Keep checked in **Maximum permissions through the MCP** only the permissions you use. If the AI only needs to look things up, leave **Create and edit templates**, **Create and edit flows (draft)** and **Send messages and templates** unchecked. An AI that only reads changes and sends nothing, even if it reads text with instructions.
+  Keep checked in **Maximum permissions through the MCP** only the permissions you use. If the AI only needs to look things up, leave **Create and edit templates**, **Create and edit flows (draft)**, **Disconnect and delete channels** and **Send messages and templates** unchecked. An AI that only reads changes and sends nothing, even if it reads text with instructions.
 </Tip>
 
 ### What the confirmation page shows
 
 The page shows the request as {projectName} stored it, not as the AI described it in the conversation:
 
-- which AI is asking, the action (send a text, media or a template) and the reason for the confirmation;
-- the sending channel and the recipient;
+- which AI is asking, the action and the reason for the confirmation. The action can be sending a text, media or a template; deleting a template; publishing, deprecating or deleting a flow; or disconnecting a channel;
+- for a send, the channel and the recipient;
+- when deleting a template or acting on a flow, the template or the flow, by the name the dashboard has, with the id. If the name can't be read, the page shows only the id;
+- when disconnecting, the channel, with its name, type and number;
 - for a text, the message as it will go out;
 - for media, the type, the address, the caption and the file name;
 - for a template, the name, the language, the parameters and the template text, with the parts the AI filled in highlighted.
