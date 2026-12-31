@@ -1,0 +1,40 @@
+---
+title: "Channel chosen on connection"
+description: "The customer chooses the channel on the Omni Z-API authorization screen, and the app token only reaches that channel"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+The customer chooses the channel on the {projectName} authorization screen itself. You do not need to build a screen to list channels or call a subscription route: each app connection covers a single channel.
+
+<Steps>
+  <Step title="The customer clicks connect">
+    Your system shows {projectName} as a channel option and takes the customer to `/oauth2/authorize`.
+  </Step>
+  <Step title="The customer chooses the channel">
+    They sign in, choose the workspace and choose the channel the app will use.
+  </Step>
+  <Step title="You get the channel in the token">
+    The token response has `grant_id`, `workspace_id` and `instance_ids`, with the chosen channel. Store `instance_ids[0]` as the connection's channel.
+  </Step>
+  <Step title="Events start arriving">
+    If the app has an [events URL](/en/apps/events), that channel's events arrive there, with no per-customer setup.
+  </Step>
+</Steps>
+
+## What the token reaches
+
+The token only sees and acts on the connection's channel:
+
+- Channel, sending and channel webhook routes, on a channel outside the connection, respond `404`, with the same body as a channel from another workspace.
+- `GET /v1/channels` lists only the connection's channel, and `total` counts only that channel.
+- The connection does not read the global webhook or the account default (`GET /v1/webhooks`, `GET /v1/default-instance-webhooks` and reading each one by id): the response is `403` with `{"error": "forbidden"}`.
+- WhatsApp Business accounts, templates and flows follow only the token scopes, without the channel restriction.
+
+A connection made before channel choice existed keeps reaching the whole workspace until it is authorized again.
+
+## More than one channel
+
+To serve more than one channel of the same customer, the customer connects the app again and chooses another channel. Each channel becomes its own connection, with its own `grant_id`, token and refresh token. Store the tokens per connection.
+
+A channel has only one connection per app. If someone else in the workspace already connected the app on that channel, the authorization screen asks for another channel.

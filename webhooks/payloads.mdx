@@ -114,14 +114,19 @@ Em mensagem recebida de grupo, `sender.identifier` é o telefone de quem escreve
   Nos webhooks no formato Z-API, enviados aos canais da [Compatibilidade Z-API](/z-api/introduction), a mensagem recebida de grupo segue a estrutura da Z-API: `phone` e `chatName` identificam o grupo, `participantPhone` e `participantLid` identificam quem enviou, e o callback de status traz `isGroup: true`.
 </Note>
 
-## Resposta citada (Meta Cloud API)
+## Resposta citada
 
-Na mensagem enviada como [resposta citada](/messages/introduction#responder-citando-uma-mensagem), cada item de `contents` e de `attachments` traz a mensagem citada:
+Cada item de `contents` e de `attachments` traz a mensagem citada:
+
+- no Meta Cloud API, na mensagem enviada como [resposta citada](/messages/introduction#responder-citando-uma-mensagem);
+- no WhatsApp Web, em toda mensagem que cita outra, enviada ou recebida.
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| `message_id_reply` | string | `_id` da mensagem citada, mesmo quando a referência enviada foi o `identifier` de um conteúdo |
-| `integration_id_reply` | string | Id da mensagem citada na Meta (`wamid`) |
+| `message_id_reply` | string | `_id` da mensagem citada, mesmo quando a referência enviada foi o `identifier` de um conteúdo. No WhatsApp Web, pode não vir: quando a mensagem citada não está no histórico do canal, como uma mensagem de antes da conexão, vem só o `integration_id_reply` |
+| `integration_id_reply` | string | Id da mensagem citada no WhatsApp: no Meta Cloud API, o `wamid` |
+
+Na mensagem enviada como resposta citada no Meta Cloud API:
 
 ```json
 "contents": [
@@ -130,6 +135,20 @@ Na mensagem enviada como [resposta citada](/messages/introduction#responder-cita
     "message": "Temos sim, no tamanho M.",
     "message_id_reply": "01A0C92D0C957FE98B73C8BA0CACF741",
     "integration_id_reply": "wamid.HBgNNTUxMTk5OTk5OTk5ORUCABEYEkIxRUE3ODJFREM1MjU2OTdDMQA=",
+    "type": "TEXT"
+  }
+]
+```
+
+Na mensagem recebida no WhatsApp Web, o cliente citou uma mensagem da conversa:
+
+```json
+"contents": [
+  {
+    "@class": ".TextContent",
+    "message": "Pode ser no tamanho G?",
+    "message_id_reply": "4F2B7E9A1C3D5E6F708192A3B4C5D6E7",
+    "integration_id_reply": "3EB0AFBEEA29FFE7ED8A83",
     "type": "TEXT"
   }
 ]
@@ -934,6 +953,21 @@ Exemplo de status `RECEIVED` (mensagem entregue ao contato) num canal WhatsApp W
 }
 ```
 
+### Entregue na Meta Cloud API
+
+No canal Meta (`META_WHATSAPP`), a Meta avisa que a mensagem foi entregue (`delivered`), e a API repassa esse aviso aos **dois** grupos de eventos de status do webhook:
+
+| Grupo de eventos | O que chega |
+|---|---|
+| Ao alterar status (`MESSAGE_STATUS`, `RECEIVED_STATUS`) | `MessageStatusCallback` com o estado `RECEIVED`, como no WhatsApp Web. No formato `DEFAULT`, `contents[0].type` vem `MessageStatusCallback` e `contents[0].state.name` vem `RECEIVED`, na mesma estrutura do exemplo acima. No formato `Z_API`, o campo `status` vem `RECEIVED` |
+| Ao enviar (`MESSAGE_DELIVERY`, `RECEIVED_AND_DELIVERY`) | `DeliveryCallback`, como antes |
+
+<Warning>
+  Quem assina os dois grupos recebe o mesmo "entregue" duas vezes, uma em cada formato. Ligue o evento à mensagem pelo identificador dela (`_id` no formato `DEFAULT`, `messageId` no `Z_API`) e pelo estado, para não contar a entrega duas vezes.
+</Warning>
+
+O `RECEIVED` da Meta pode chegar depois do `READ`: a API repassa na ordem em que a Meta manda. Para status, só avance (veja [A ordem de chegada não é garantida](/webhooks/delivery#a-ordem-de-chegada-não-é-garantida)).
+
 ### Falha de envio no formato `Z_API` (WhatsApp Web)
 
 Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a API já aceitou (respondeu `200` com `messageId`) chega como `DeliveryCallback` com o campo `error` preenchido. O `DeliveryCallback` de sucesso não traz `error`. Use o `messageId` para ligar a falha ao envio. O webhook pode trazer outros campos além dos do exemplo, como `userId` e `parentUserId`.
@@ -945,7 +979,47 @@ Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a 
   "zaapId": "3999984263738042930CD6ECDE9VDWSA",
   "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
   "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
-  "error": "<descrição da falha>"
+  "error": "<descrição da falha>",
+  "errorCode": "GROUP_STATUS_NOT_PARTICIPANT"
+}
+```
+
+O `errorCode` vem junto de `error`, só quando a falha tem um código. Sem código, o campo é omitido. Os valores de falha de status de grupo são:
+
+| `errorCode` | Quando |
+|---|---|
+| `GROUP_STATUS_NOT_PARTICIPANT` | O canal não participa do grupo |
+| `GROUP_STATUS_ADMIN_ONLY` | O grupo só deixa os administradores publicarem, e o canal não é administrador |
+| `GROUP_STATUS_REJECTED` | O WhatsApp recusou a publicação no status do grupo |
+
+Outros códigos que o WhatsApp Web informa são repassados como vieram. Trate a integração pelo `errorCode`, não pelo texto de `error`.
+
+O `phone` do status sai como o canal o informou, sem o prefixo `55`:
+
+- no status do número, o `phone` é `status@broadcast`, no sucesso e na falha;
+- no status de grupo, o `phone` é o ID do grupo, sem o `55`, só na falha com `errorCode` `GROUP_STATUS_*`.
+
+Nas mensagens comuns, o `phone` não muda, inclusive nas de grupo.
+
+### Falha de envio no formato padrão (WhatsApp Web)
+
+No formato `DEFAULT`, a falha chega no status da mensagem, em `contents[0].state`. O campo `errorCode` traz o código, e é omitido quando a falha não tem código. Um `DeliveryCallback` que traz só o `errorCode`, sem `error`, também é uma falha: antes, ele era tratado como sucesso.
+
+```json
+{
+  "message": {
+    "_id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+    "contents": [
+      {
+        "type": "DeliveryCallback",
+        "state": {
+          "name": "ERROR",
+          "failedDescription": "<descrição da falha>",
+          "errorCode": "GROUP_STATUS_ADMIN_ONLY"
+        }
+      }
+    ]
+  }
 }
 ```
 
@@ -964,4 +1038,5 @@ Num webhook de canal com `payloadFormat` `Z_API`, a falha de uma mensagem que a 
 | `INTERACTIVE_BUTTON` | `contents[0]` | `message`, `buttons[]`, `thumbnail` (se `mediaButtonType: "IMAGE"`) |
 | `INTERACTIVE_ACTION` | `contents[0]` | `message`, `buttons[]` com `type: "URL"\|"CALL"`, `header`, `footer` |
 | `FORM_RESPONSE` | `contents[0]` | `message`, `answers[]` com `field_id`, `label` e `values` |
+| `NEWSLETTER_ADMIN_INVITE` | `contents[0]` | `newsletter_id`, `newsletter_name`, `text` (opcional), `invite_expiration` (opcional). Veja [Convite de admin de canal recebido](/webhooks/newsletter-admin-invite-received) |
 | `UNSUPPORTED` | `contents[0]` | `message`, `is_unsupported`, `external_information.error_code` |

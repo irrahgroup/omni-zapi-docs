@@ -1,0 +1,101 @@
+---
+title: "Gerenciar o app"
+description: "Logo do app, manifesto omni-app.json para exportar, importar e criar apps, e quem está conectado ao app"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Em [Meus apps](https://app.omni.z-api.io/app/developer-apps), além do cadastro e das [versões](/apps/introduction#versões-do-app), cada app tem a logo, o manifesto e o resumo de quem está conectado. Só quem gerencia os apps do workspace altera; quem só vê os apps consulta.
+
+## Logo do app
+
+A logo aparece na Loja de apps, em **Apps conectados**, nos pedidos de aprovação e na tela de autorização. Sem logo, aparece a inicial do nome.
+
+| Regra | Valor |
+|---|---|
+| Formato | PNG. O tipo é conferido pelo conteúdo do arquivo, e não pela extensão |
+| Proporção | Quadrada |
+| Tamanho | De 128 a 1.024 px |
+| Peso | Até 256 KB |
+
+- Envie o arquivo na seção **Logo do app**. Para tirar, use **Remover logo**.
+- A logo segue a [versão do app](/apps/introduction#versões-do-app): no app que usa rascunho, a logo nova vai para o rascunho e aparece quando você libera a versão. No app em teste que edita direto, vale na hora.
+- Há uma logo só. A ficha da loja não tem logo própria: a loja usa a logo do app.
+- Fora do seu workspace, a logo só aparece quando o app é publicado e verificado.
+- No app publicado e verificado, trocar ou remover a logo passa pela revisão da equipe. Veja [O que reabre a revisão](/apps/publish#o-que-reabre-a-revisão).
+
+## Manifesto `omni-app.json`
+
+O manifesto é o cadastro do app num arquivo JSON. Use para guardar o app no seu repositório, revisar mudanças e criar o mesmo app em outro workspace.
+
+```json omni-app.json
+{
+  "manifestVersion": 1,
+  "label": "v1.4",
+  "app": {
+    "name": "CRM Exemplo",
+    "confidential": true,
+    "grantTypes": ["authorization_code", "refresh_token"],
+    "redirectUris": ["https://crm.exemplo.com.br/oauth/omni/retorno"],
+    "scopes": ["channels:read", "messages:send", "messages:read"],
+    "publication": {
+      "publisherName": "Exemplo Sistemas",
+      "homepageUrl": "https://crm.exemplo.com.br",
+      "privacyUrl": "https://crm.exemplo.com.br/privacidade",
+      "supportEmail": "suporte@exemplo.com.br"
+    },
+    "events": {
+      "url": "https://crm.exemplo.com.br/omni/eventos",
+      "types": ["MESSAGE_RECEIVED", "MESSAGE_STATUS"]
+    }
+  }
+}
+```
+
+| Campo | Regra |
+|---|---|
+| `manifestVersion` | Obrigatório. Hoje, só `1` |
+| `label` | Opcional. Rótulo da versão, até 32 caracteres |
+| `app` | Obrigatório. A declaração inteira do app: campo ausente quer dizer "sem". Sem `events`, por exemplo, os eventos são removidos |
+| `app.name` | Obrigatório. As mesmas regras do nome no cadastro |
+| `app.confidential` | `true` para app confidencial. Sem ele, o app é público |
+| `app.grantTypes` | Sem ele, `authorization_code` e `refresh_token` |
+| `app.publication` | `publisherName`, `homepageUrl`, `privacyUrl` e `supportEmail` |
+| `app.events` | `url` e `types`, os dois obrigatórios quando o bloco existe |
+
+- O arquivo é UTF-8, com até 64 KB. Campo desconhecido, em qualquer nível, é recusado.
+- **Nunca entram no manifesto:** `client_id`, segredos, logo, ficha da loja, acesso pelo servidor, publicação e verificação.
+
+### Exportar
+
+Na seção **Manifesto do app**, clique em **Baixar manifesto** e escolha **No ar** ou **Rascunho**. Quem só vê os apps baixa o manifesto sem a URL de eventos.
+
+### Importar num app
+
+Em **Importar manifesto**, envie o arquivo `.json` ou cole o texto. **Conferir** valida sem gravar. **Importar no rascunho** troca o rascunho inteiro pelo manifesto e mostra o que muda. Nada vai ao ar até você [liberar a versão](/apps/introduction#versões-do-app). No app em teste que edita direto, a importação vale na hora.
+
+- A logo do app não muda.
+- `confidential` e `grantTypes` não mudam num app que já existe: diferentes do app, a importação é recusada.
+- Na primeira URL de eventos, o {projectName} mostra o segredo dos eventos (`whsec_`) uma vez só.
+
+### Criar um app a partir do manifesto
+
+Em **Meus apps**, use **Criar a partir de manifesto**. O app nasce com um `client_id` novo, **Em teste**, com as mesmas regras e limites de [Criar o app](/apps/introduction#criar-o-app), incluindo o código de verificação em duas etapas. O `client_secret` (app confidencial) e o segredo dos eventos aparecem uma vez só.
+
+### Erros do manifesto
+
+O painel mostra todos os problemas juntos, cada um com o caminho do campo (`app.redirectUris[0]`, por exemplo):
+
+| Código | Quando |
+|---|---|
+| `unsupported_version` | `manifestVersion` diferente de `1` |
+| `unknown_field` | Campo que o manifesto não tem |
+| `too_large` | Arquivo acima de 64 KB |
+| `immutable` | Na importação, `confidential` ou `grantTypes` diferente do app |
+| `reserved_name` | Nome com [marca reservada](/apps/publish#nomes-reservados) |
+
+Os outros erros repetem as regras do cadastro, campo a campo.
+
+## Quem está conectado
+
+No app, o cartão **Quem está conectado** mostra quantos workspaces conectaram o app. O seu workspace aparece como "O seu, para testar.". O cartão não mostra pessoas, telefones nem escopos dos clientes.

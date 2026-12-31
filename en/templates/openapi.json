@@ -190,6 +190,26 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateTemplateRequest"
+              },
+              "example": {
+                "name": "order_update",
+                "category": "UTILITY",
+                "language": "en_US",
+                "components": [
+                  {
+                    "type": "BODY",
+                    "text": "Hello {{1}}, your order {{2}} has been updated to {{3}}.",
+                    "example": {
+                      "body_text": [
+                        [
+                          "Ana",
+                          "ORD-1024",
+                          "in transit"
+                        ]
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -611,6 +631,9 @@
                     "example": "https://cdn.example.com/banner.jpg"
                   }
                 }
+              },
+              "example": {
+                "url": "https://cdn.example.com/banner.jpg"
               }
             }
           }
@@ -691,48 +714,7 @@
             "$ref": "#/components/responses/IntegrationTimeout"
           },
           "401": {
-            "description": "Secret Key rejected",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "Bearer"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "missing": {
-                    "value": {
-                      "error": "Authorization invalid",
-                      "message": "Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
-                    }
-                  },
-                  "publicKey": {
-                    "value": {
-                      "error": "Authorization invalid",
-                      "message": "Authorization invalid: this is the Public Key, which only works in the channel connection SDK. Send the workspace Secret Key as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
-                    }
-                  },
-                  "wrongFormat": {
-                    "value": {
-                      "error": "Authorization invalid",
-                      "message": "Authorization invalid: the value sent is not a Secret Key. Send the workspace Secret Key, generated under Security in the panel, as \"Authorization: Bearer <secret-key>\". The channel token is not accepted here. See https://developer.omni.z-api.io/en/authentication"
-                    }
-                  },
-                  "nonexistent": {
-                    "value": {
-                      "error": "Authorization invalid",
-                      "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
-                    }
-                  }
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -740,30 +722,36 @@
   },
   "components": {
     "responses": {
-      "MethodNotAllowed": {
-        "description": "Method not allowed.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": 405,
-              "message": "Method not allowed"
-            }
-          }
-        }
-      },
       "Unauthorized": {
-        "description": "Invalid or missing token.",
+        "description": "Credential rejected. With an invalid, expired or revoked OAuth token, the body is `{\"error\": \"invalid_token\"}` and the header is `WWW-Authenticate: Bearer error=\"invalid_token\"`. With the Secret Key, the body is `{\"error\": \"Authorization invalid\", \"message\": <reason>}` and the header is `WWW-Authenticate: Bearer`. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "With an OAuth token: `Bearer error=\"invalid_token\"`, sometimes followed by `resource_metadata=\"<url>\"`, the address of the resource metadata. With the Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/AuthError"
             },
-            "example": {
-              "error": 401,
-              "message": "Unauthorized"
+            "examples": {
+              "oauthToken": {
+                "summary": "Invalid, expired or revoked OAuth token",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rejected",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
             }
           }
         }
@@ -1230,19 +1218,6 @@
           }
         }
       },
-      "Error": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "integer",
-            "description": "Error code"
-          },
-          "message": {
-            "type": "string",
-            "description": "Error description"
-          }
-        }
-      },
       "TemplateMediaResponse": {
         "type": "object",
         "properties": {
@@ -1573,13 +1548,27 @@
             ]
           }
         }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Secret Key generated in the Omni Z-API Security panel"
+        "description": "Secret Key generated in the Omni Z-API dashboard, under Dev center → API & credentials"
       }
     }
   }

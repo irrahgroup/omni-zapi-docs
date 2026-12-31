@@ -1,0 +1,73 @@
+---
+title: "Z-API · Webhook de datos iniciales"
+description: "Define la URL que recibe los datos iniciales del número cuando se vincula WhatsApp Web"
+sidebarTitle: "Webhook de datos iniciales"
+keywords: ["update-webhook-init-data", "INITIAL_DATA", "datos iniciales"]
+openapi: "/es/z-api/openapi.json PUT /update-webhook-init-data"
+---
+
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-es.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  En la API Omni: [Datos iniciales](/es/webhooks/initial-data) y [Crear webhook](/es/webhooks/create-webhook).
+</Note>
+
+<ZapiChannels route="update-webhook-init-data" lang="es" />
+
+## Conceptualización
+
+Método que define la URL que recibe los datos iniciales (chats y mensajes del historial) cuando el número se vincula en WhatsApp Web. Envía la URL en `value`. La ruta (`/instances/`, `/devices/` o `/channels/`, seguida de `/{id}/token/{token}/`) y la autenticación son las de las otras rutas de la compatibilidad, consulta [Autenticación](/es/z-api/authentication).
+
+Es la única ruta `update-webhook-*` de Z-API que atiende Omni Z-API. Las demás siguen respondiendo `404`.
+
+```json
+{ "value": "https://ejemplo.com/datos-iniciales" }
+```
+
+La respuesta de éxito es `200` con `{ "value": true }`.
+
+<Warning>
+  Los datos iniciales son un recurso **contratado aparte**, habilitado por workspace por el soporte. Sin la habilitación, la ruta responde `422` con `this feature is not enabled in the workspace`. Consulta [Datos iniciales](/es/webhooks/initial-data).
+</Warning>
+
+### Qué guarda la ruta
+
+La URL se convierte en un webhook del canal que se suscribe solo a `INITIAL_DATA`. Si el canal no tenía uno, la ruta crea el webhook en el formato `Z_API` y sin firma. Si ya tenía, la ruta cambia solo la URL, habilita el webhook y mantiene formato, firma y autenticación. Aparece en la [lista de webhooks del canal](/es/webhooks/list-webhooks) y se puede cambiar allí. Este webhook **no** hace que el canal deje de usar el [webhook predeterminado](/es/webhooks/default-webhooks) para los demás eventos.
+
+### Borrar la URL
+
+Un `value` vacío (`""`), o solo con espacios (incluido el espacio de no separación), borra la URL y responde `200` con `{ "value": true }`, incluso con el recurso apagado en el workspace. En la práctica, la ruta **elimina el webhook del canal cuyos eventos son exactamente `INITIAL_DATA`, en el formato `Z_API`**, lo haya creado esta ruta o la [API de webhooks](/es/webhooks/create-webhook), junto con su firma. Si hay más de uno, se eliminan todos.
+
+### Orden de las comprobaciones
+
+La ruta comprueba en este orden y se detiene en la primera negativa:
+
+1. Canal y token: un id o token incorrecto responde `404`.
+2. Suscripción del canal activa.
+3. Tipo de canal: solo atiende WhatsApp Web.
+4. Cuerpo: un objeto JSON con `value` en texto.
+5. `value` vacío: borra la URL.
+6. Recurso habilitado en el workspace.
+7. Formato de la URL.
+
+Por eso, con el recurso apagado, una URL inválida como `abc` recibe el `422` de recurso no habilitado, y no el `400` de URL. El `400` de URL solo aparece con el recurso encendido.
+
+## Errores comunes
+
+Todos los errores tienen el formato `{"error": "<mensaje>"}`.
+
+| Estado | `error` | Cuándo |
+|---|---|---|
+| `400` | `specified value is not a valid http URL` | `value` no es una URL `http` o `https` válida, o apunta a una dirección que no es pública |
+| `400` | `invalid request body` | JSON inválido, o `value` ausente o que no es texto |
+| `400` | `request body is too large` | Cuerpo de más de 1 MiB |
+| `405` | `method not allowed: use PUT` | Otro método HTTP. El header `Allow` trae `PUT` |
+| `404` | `instance not found` | Id o token del canal incorrectos |
+| `422` | `this feature is not enabled in the workspace` | Recurso no habilitado en el workspace |
+| `422` | `this function does not exist for this channel type` | Canal que no es WhatsApp Web (WhatsApp Oficial, Instagram, Messenger y Telegram) |
+| `422` | `instance subscription is not active` | Suscripción del canal inactiva |
+| `502` | `failed to update the init data webhook` | Falló al guardar la URL. Inténtalo de nuevo |
+| `503` | `failed to update the init data webhook` | Falla temporal al comprobar la URL. Inténtalo de nuevo |

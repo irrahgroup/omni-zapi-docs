@@ -1,0 +1,73 @@
+---
+title: "Z-API · Webhook de dados iniciais"
+description: "Define a URL que recebe os dados iniciais do número quando o WhatsApp Web é pareado"
+sidebarTitle: "Webhook de dados iniciais"
+keywords: ["update-webhook-init-data", "INITIAL_DATA", "dados iniciais"]
+openapi: "/pt/z-api/openapi.json PUT /update-webhook-init-data"
+---
+
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-pt.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  Na API Omni: [Dados iniciais](/webhooks/initial-data) e [Criar webhook](/webhooks/create-webhook).
+</Note>
+
+<ZapiChannels route="update-webhook-init-data" lang="pt" />
+
+## Conceituação
+
+Método que define a URL que recebe os dados iniciais (chats e mensagens do histórico) quando o número é pareado no WhatsApp Web. Envie a URL em `value`. O caminho (`/instances/`, `/devices/` ou `/channels/`, seguido de `/{id}/token/{token}/`) e a autenticação são os das outras rotas da compatibilidade, veja [Autenticação](/z-api/authentication).
+
+É a única rota `update-webhook-*` da Z-API que o Omni Z-API atende. As demais continuam respondendo `404`.
+
+```json
+{ "value": "https://exemplo.com/dados-iniciais" }
+```
+
+A resposta de sucesso é `200` com `{ "value": true }`.
+
+<Warning>
+  Os dados iniciais são um recurso **contratado à parte**, habilitado por workspace pelo suporte. Sem a habilitação, a rota responde `422` com `this feature is not enabled in the workspace`. Veja [Dados iniciais](/webhooks/initial-data).
+</Warning>
+
+### O que a rota grava
+
+A URL vira um webhook do canal que assina só `INITIAL_DATA`. Se o canal não tinha um, a rota cria o webhook no formato `Z_API` e sem assinatura. Se já tinha, a rota troca só a URL, habilita o webhook e mantém formato, assinatura e autenticação. Ele aparece na [lista de webhooks do canal](/webhooks/list-webhooks) e pode ser alterado por lá. Esse webhook **não** faz o canal deixar de usar o [webhook padrão](/webhooks/default-webhooks) para os outros eventos.
+
+### Apagar a URL
+
+Um `value` vazio (`""`), ou só com espaços (inclusive espaço sem quebra), apaga a URL e responde `200` com `{ "value": true }`, mesmo com o recurso desligado no workspace. Na prática, a rota **remove o webhook do canal cujos eventos são exatamente `INITIAL_DATA`, no formato `Z_API`**, tenha ele sido criado por esta rota ou pela [API de webhooks](/webhooks/create-webhook), com a assinatura dele. Se houver mais de um assim, todos são removidos.
+
+### Ordem das checagens
+
+A rota confere nesta ordem e para na primeira recusa:
+
+1. Canal e token: id ou token errados respondem `404`.
+2. Assinatura do canal ativa.
+3. Tipo do canal: só o WhatsApp Web atende.
+4. Corpo: um objeto JSON com `value` em texto.
+5. `value` vazio: apaga a URL.
+6. Recurso habilitado no workspace.
+7. Formato da URL.
+
+Por isso, com o recurso desligado, uma URL inválida como `abc` recebe `422` de recurso não habilitado, e não o `400` de URL. O `400` de URL só aparece com o recurso ligado.
+
+## Erros comuns
+
+Todos os erros têm o formato `{"error": "<mensagem>"}`.
+
+| Status | `error` | Quando |
+|---|---|---|
+| `400` | `specified value is not a valid http URL` | `value` não é uma URL `http` ou `https` válida, ou aponta para um endereço que não é público |
+| `400` | `invalid request body` | JSON inválido, `value` ausente ou que não é texto |
+| `400` | `request body is too large` | Corpo acima de 1 MiB |
+| `405` | `method not allowed: use PUT` | Outro método HTTP. O header `Allow` traz `PUT` |
+| `404` | `instance not found` | Id ou token do canal errados |
+| `422` | `this feature is not enabled in the workspace` | Recurso não habilitado no workspace |
+| `422` | `this function does not exist for this channel type` | Canal que não é WhatsApp Web (WhatsApp Oficial, Instagram, Messenger e Telegram) |
+| `422` | `instance subscription is not active` | Assinatura do canal inativa |
+| `502` | `failed to update the init data webhook` | Falha ao gravar a URL. Tente de novo |
+| `503` | `failed to update the init data webhook` | Falha temporária ao conferir a URL. Tente de novo |

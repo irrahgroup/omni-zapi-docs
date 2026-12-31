@@ -252,11 +252,18 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "422": {
-            "description": "Workspace sin configuración activa, o un evento que el webhook de canal no admite",
+            "description": "Workspace sin configuración activa, o un evento que el webhook de canal no admite, o `INITIAL_DATA` sin el recurso habilitado en el workspace",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeatureNotEnabledError"
+                    }
+                  ]
                 },
                 "examples": {
                   "inactiveWorkspace": {
@@ -275,6 +282,13 @@
                     "summary": "Evento que el canal no emite",
                     "value": {
                       "error": "Events [PRESENCE_CHAT] are not supported by middleware META_WHATSAPP"
+                    }
+                  },
+                  "initialDataNotEnabled": {
+                    "summary": "Evento `INITIAL_DATA` en un canal WhatsApp Web sin el recurso habilitado en el workspace",
+                    "value": {
+                      "error": "feature_not_enabled",
+                      "message": "INITIAL_DATA is not enabled for this workspace. Contact support."
                     }
                   }
                 }
@@ -698,11 +712,18 @@
             }
           },
           "422": {
-            "description": "Workspace sin configuración activa, o un evento que el webhook de canal no admite",
+            "description": "Workspace sin configuración activa, o un evento que el webhook de canal no admite, o `INITIAL_DATA` sin el recurso habilitado en el workspace",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeatureNotEnabledError"
+                    }
+                  ]
                 },
                 "examples": {
                   "inactiveWorkspace": {
@@ -721,6 +742,13 @@
                     "summary": "Evento que el canal no emite",
                     "value": {
                       "error": "Events [PRESENCE_CHAT] are not supported by middleware META_WHATSAPP"
+                    }
+                  },
+                  "initialDataNotEnabled": {
+                    "summary": "Evento `INITIAL_DATA` en un canal WhatsApp Web sin el recurso habilitado en el workspace",
+                    "value": {
+                      "error": "feature_not_enabled",
+                      "message": "INITIAL_DATA is not enabled for this workspace. Contact support."
                     }
                   }
                 }
@@ -983,6 +1011,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "La clave de API no tiene el permiso `webhooks:read`. La clave principal, con acceso total, no recibe este rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialScopeDenied"
+                },
+                "example": {
+                  "error": "credential_scope_denied",
+                  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                  "scope": "webhooks:read"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Workspace sin configuración activa",
             "content": {
@@ -1138,6 +1181,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "La clave de API no tiene el permiso `webhooks:read`. La clave principal, con acceso total, no recibe este rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialScopeDenied"
+                },
+                "example": {
+                  "error": "credential_scope_denied",
+                  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                  "scope": "webhooks:read"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Entrega inexistente, fuera del período guardado o de otro workspace. El cuerpo es siempre el mismo texto genérico, que no dice si lo que faltó fue la entrega, el webhook o el workspace.",
             "content": {
@@ -1247,6 +1305,28 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "La clave de API no tiene el permiso `webhooks:write`, con el cuerpo de `credential_scope_denied`. O la entrega es de un evento de cobro o de la plataforma y la clave no tiene `billing:read`: en ese caso el cuerpo es `{\"error\": {\"type\": \"credential.scope.denied\"}}`. La clave principal, con acceso total, no recibe este rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CredentialScopeDenied"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WebhookCentralError"
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "credential_scope_denied",
+                  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                  "scope": "webhooks:write"
+                }
+              }
+            }
           },
           "404": {
             "description": "Entrega inexistente, fuera del período guardado, de otro workspace, de una app conectada (`source: \"APP\"`), o webhook eliminado. El cuerpo es siempre el mismo texto genérico, que no dice si lo que faltó fue la entrega, el webhook o el workspace.",
@@ -1384,6 +1464,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "La clave de API no tiene el permiso `webhooks:write`. La clave principal, con acceso total, no recibe este rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialScopeDenied"
+                },
+                "example": {
+                  "error": "credential_scope_denied",
+                  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                  "scope": "webhooks:write"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Webhook inexistente o de otro workspace. El cuerpo es siempre el mismo texto genérico, que no dice si lo que faltó fue la entrega, el webhook o el workspace.",
             "content": {
@@ -1491,6 +1586,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "La clave de API no tiene el permiso `webhooks:read`. La clave principal, con acceso total, no recibe este rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialScopeDenied"
+                },
+                "example": {
+                  "error": "credential_scope_denied",
+                  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                  "scope": "webhooks:read"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Workspace sin configuración activa",
             "content": {
@@ -1571,6 +1681,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "La clave de API no tiene el permiso `webhooks:write`. La clave principal, con acceso total, no recibe este rechazo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialScopeDenied"
+                },
+                "example": {
+                  "error": "credential_scope_denied",
+                  "message": "Secret key scope does not allow this route: this API key does not have the permission this route needs. The workspace Owner can change the key permissions under Security > API keys in the panel at https://app.omni.z-api.io, or use a key that has it. See https://developer.omni.z-api.io/en/authentication",
+                  "scope": "webhooks:write"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Webhook inexistente o de otro workspace. El cuerpo es siempre el mismo texto genérico, que no dice si lo que faltó fue la entrega, el webhook o el workspace.",
             "content": {
@@ -1618,15 +1743,35 @@
   "components": {
     "responses": {
       "Unauthorized": {
-        "description": "Token no válido o ausente.",
+        "description": "Credencial rechazada. Con un token OAuth no válido, vencido o revocado, el cuerpo es `{\"error\": \"invalid_token\"}` y el encabezado es `WWW-Authenticate: Bearer error=\"invalid_token\"`. Con la Secret Key, el cuerpo es `{\"error\": \"Authorization invalid\", \"message\": <motivo>}` y el encabezado es `WWW-Authenticate: Bearer`. Consulta los motivos en Autenticación.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Con token OAuth: `Bearer error=\"invalid_token\"`, a veces seguido de `resource_metadata=\"<url>\"`, la dirección de los metadatos del recurso. Con la Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/AuthError"
             },
-            "example": {
-              "error": 401,
-              "message": "Unauthorized"
+            "examples": {
+              "oauthToken": {
+                "summary": "Token OAuth no válido, vencido o revocado",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rechazada",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
             }
           }
         }
@@ -1652,7 +1797,7 @@
           },
           "events": {
             "type": "array",
-            "description": "Tipos de evento que se van a recibir. Es obligatorio al menos uno. El nombre se acepta en mayúsculas o minúsculas; un nombre inexistente, nulo o en blanco devuelve `400`.",
+            "description": "Tipos de evento que se van a recibir. Es obligatorio al menos uno. El nombre se acepta en mayúsculas o minúsculas; un nombre inexistente, nulo o en blanco devuelve `400`. En un canal WhatsApp Web, `INITIAL_DATA` solo se acepta con el recurso de datos iniciales habilitado en el workspace (consulta [Datos iniciales](/es/webhooks/initial-data)); sin el recurso, la respuesta es `422` con `feature_not_enabled`.",
             "items": {
               "type": "string",
               "enum": [
@@ -1716,7 +1861,7 @@
           },
           "events": {
             "type": "array",
-            "description": "Nueva lista de eventos. Sustituye los eventos que la API conoce; un evento guardado que la API todavía no conoce se mantiene. No puede estar vacía (`400`).",
+            "description": "Nueva lista de eventos. Sustituye los eventos que la API conoce; un evento guardado que la API todavía no conoce se mantiene. No puede estar vacía (`400`). En un canal WhatsApp Web, `INITIAL_DATA` solo se acepta con el recurso de datos iniciales habilitado en el workspace (consulta [Datos iniciales](/es/webhooks/initial-data)); sin el recurso, la respuesta es `422` con `feature_not_enabled`.",
             "items": {
               "type": "string",
               "enum": [
@@ -2338,7 +2483,7 @@
           },
           "bodyHidden": {
             "type": "boolean",
-            "description": "`true` cuando los cuerpos no vienen en la respuesta"
+            "description": "`true` cuando los cuerpos no vienen en la respuesta: entrega a una app conectada, clave de API sin `webhooks:write`, o evento de cobro o de la plataforma con una clave de API sin `billing:read`"
           },
           "source": {
             "type": "string",
@@ -2422,6 +2567,10 @@
             ],
             "format": "date-time",
             "description": "Cuándo la entrega más antigua que falta sale del historial. `null` cuando no falta ninguna"
+          },
+          "skippedScope": {
+            "type": "integer",
+            "description": "Entregas de evento de cobro o de la plataforma que quedaron fuera porque la clave de API no tiene `billing:read`. Solo viene cuando es mayor que cero"
           }
         }
       },
@@ -2531,6 +2680,32 @@
             ],
             "format": "date-time",
             "description": "Después de una reactivación, el inicio de la secuencia de fallos que cerró"
+          },
+          "deliveryTier": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "El nivel de entrega del webhook cuando está en medio o lento. `null` en el nivel normal. Consulta [Cómo funciona la entrega de webhooks](/es/webhooks/how-delivery-works#niveles-de-entrega)",
+            "properties": {
+              "tier": {
+                "type": "string",
+                "enum": [
+                  "MEDIUM",
+                  "SLOW"
+                ],
+                "description": "El nivel: `MEDIUM` (medio) o `SLOW` (lento)"
+              },
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Desde cuándo el webhook está en ese nivel"
+              },
+              "avgLatencyMs": {
+                "type": "integer",
+                "description": "Tiempo promedio de respuesta de tu endpoint, en milisegundos, medido cuando el webhook cambió de nivel"
+              }
+            }
           }
         }
       },
@@ -2549,13 +2724,63 @@
             "description": "Estado de cada webhook del workspace"
           }
         }
+      },
+      "CredentialScopeDenied": {
+        "type": "object",
+        "description": "Rechazo de una clave de API sin el permiso que la ruta exige.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Siempre `credential_scope_denied`"
+          },
+          "message": {
+            "type": "string",
+            "description": "Texto para lectura humana. Puede cambiar"
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El permiso que le faltó a la clave"
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "FeatureNotEnabledError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Código estable del error",
+            "example": "feature_not_enabled"
+          },
+          "message": {
+            "type": "string",
+            "description": "Texto del error, en inglés",
+            "example": "INITIAL_DATA is not enabled for this workspace. Contact support."
+          }
+        }
       }
     },
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Secret Key generada en el panel de Seguridad de Omni Z-API"
+        "description": "Secret Key generada en el panel de Omni Z-API, en Centro del dev → API y credenciales"
       }
     }
   }

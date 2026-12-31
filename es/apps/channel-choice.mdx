@@ -1,0 +1,40 @@
+---
+title: "Canal elegido en la conexión"
+description: "El cliente elige el canal en la pantalla de autorización de Omni Z-API, y el token de la app solo alcanza ese canal"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+El cliente elige el canal en la propia pantalla de autorización de {projectName}. No necesitas armar una pantalla para listar canales ni llamar a una ruta de suscripción: cada conexión de la app es de un solo canal.
+
+<Steps>
+  <Step title="El cliente hace clic en conectar">
+    Tu sistema muestra {projectName} como opción de canal y lleva al cliente a `/oauth2/authorize`.
+  </Step>
+  <Step title="El cliente elige el canal">
+    Inicia sesión, elige el workspace y elige el canal que la app va a usar.
+  </Step>
+  <Step title="Recibes el canal en el token">
+    La respuesta del token trae `grant_id`, `workspace_id` e `instance_ids`, con el canal elegido. Guarda `instance_ids[0]` como el canal de la conexión.
+  </Step>
+  <Step title="Los eventos empiezan a llegar">
+    Si la app tiene [URL de eventos](/es/apps/events), los eventos de ese canal llegan a ella, sin configuración por cliente.
+  </Step>
+</Steps>
+
+## Qué alcanza el token
+
+El token solo ve y solo actúa en el canal de la conexión:
+
+- Las rutas de canal, de envío y de webhooks del canal, en un canal fuera de la conexión, responden `404`, con el mismo cuerpo que un canal de otro workspace.
+- `GET /v1/channels` lista solo el canal de la conexión, y el `total` cuenta solo ese.
+- La conexión no lee el webhook global ni el predeterminado de la cuenta (`GET /v1/webhooks`, `GET /v1/default-instance-webhooks` y la lectura de cada uno por id): la respuesta es `403` con `{"error": "forbidden"}`.
+- Las cuentas de WhatsApp Business, las plantillas y los flows siguen solo los scopes del token, sin el recorte del canal.
+
+Una conexión hecha antes de la elección de canal sigue alcanzando el workspace entero hasta que se autorice de nuevo.
+
+## Más de un canal
+
+Para atender más de un canal del mismo cliente, el cliente conecta la app de nuevo y elige otro canal. Cada canal se convierte en una conexión propia, con su `grant_id`, su token y su refresh. Guarda los tokens por conexión.
+
+Un canal tiene una sola conexión por app. Si otra persona del workspace ya conectó la app en ese canal, la pantalla de autorización pide otro canal.

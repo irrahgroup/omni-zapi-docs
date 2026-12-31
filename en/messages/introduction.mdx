@@ -78,6 +78,52 @@ Each row is a `content.type` value and leads to the type page. They all use the 
 
 <ChannelMatrix family="messages" lang="en" />
 
+{/* agent-text:start — gerado por scripts/agent-text.mjs; não edite à mão */}
+<Visibility for="agents">
+
+**Text and media**
+
+| Resource | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Text](/en/messages/send-text) `TEXT` | Yes | Yes | Yes | Yes | Yes |
+| [Image](/en/messages/send-image) `IMAGE` | Yes | Yes | Yes | Yes | Yes |
+| [Audio](/en/messages/send-audio) `AUDIO` | Yes | Yes | Yes | Yes | Yes |
+| [Video](/en/messages/send-video) `VIDEO` | Yes | Yes | Yes | Yes | Yes |
+| [Document](/en/messages/send-document) `DOCUMENT` | Yes | Yes | Partial | Yes | Partial |
+| [Sticker](/en/messages/send-sticker) `STICKER` | Yes | Yes | Partial | Partial | Yes |
+| [Location](/en/messages/send-location) `LOCATION` | Yes | Yes | No | No | Yes |
+| [Contact](/en/messages/send-contact) `CONTACT` | Yes | Yes | No | No | Yes |
+
+**Interactive**
+
+| Resource | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Text with buttons](/en/messages/send-interactive-button) `INTERACTIVE_BUTTON` | Yes | Yes | Yes | Yes | Yes |
+| [Action buttons](/en/messages/send-interactive-action) `INTERACTIVE_ACTION` | Yes | Yes | Partial | Yes | Partial |
+| [Option list](/en/messages/send-interactive-list) `INTERACTIVE_LIST` | Yes | Yes | No | No | No |
+| [Request location](/en/messages/send-location-request) `LOCATION_REQUEST` | In development | In development | In development | In development | In development |
+| [Form (Flow)](/en/messages/send-flow) `INTERACTIVE_FLOW` | Yes | No | No | No | No |
+
+**Store and orders**
+
+| Resource | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Catalog](/en/messages/send-catalog) `CATALOG` | Yes | No | No | No | No |
+| [Product](/en/messages/send-product) `PRODUCT` | Yes | No | No | No | No |
+| [Multi-product](/en/messages/send-product-list) `PRODUCT_LIST` | Yes | No | No | No | No |
+| [Order details](/en/messages/send-order-details) `ORDER_DETAILS` | In development | In development | In development | In development | In development |
+| [Order status](/en/messages/send-order-status) `ORDER_STATUS` | In development | In development | In development | In development | In development |
+
+**Message actions**
+
+| Resource | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Reaction](/en/messages/send-reaction) `REACTION` | Yes | Yes | Yes | Not confirmed | No |
+| [Edit message](/en/messages/edit-message) `PUT` | No | Yes | No | No | Yes |
+
+</Visibility>
+{/* agent-text:end */}
+
 The conditions of each channel, such as documents on Instagram, and what to send instead are in [What each channel accepts](/en/channels/message-support).
 
 ## Routes by type
@@ -107,6 +153,9 @@ The body is always the one of this API. If your integration uses the Z-API body,
 | `send-button-actions` | `INTERACTIVE_ACTION` | [Send action buttons](/en/messages/send-interactive-action) |
 | `send-button-otp` | `INTERACTIVE_OTP` | [Send code with button (OTP)](/en/messages/send-button-otp) |
 | `send-carousel` | `INTERACTIVE_CAROUSEL` | [Send carousel](/en/messages/send-carousel) |
+| `send-text-status` | `TEXT_STATUS` | [WhatsApp status](#whatsapp-status) |
+| `send-image-status` | `IMAGE_STATUS` | [WhatsApp status](#whatsapp-status) |
+| `send-video-status` | `VIDEO_STATUS` | [WhatsApp status](#whatsapp-status) |
 
 - On `send-document/{extension}`, the `{extension}` segment is ignored: the extension goes in the `extension` field of each attachment, as in `/messages`.
 - `send-template` accepts only Meta Cloud API (WhatsApp Official) channels. On any other channel, the API responds `422` `{"error": "operation not supported for this instance"}`.
@@ -122,7 +171,7 @@ When the body does not fit the route, the API responds `400` with `"error": "inv
 <Note>
   The routes below have no equivalent type in this API. They respond `422`, with any credential or none, and nothing is sent:
 
-  `send-link-list`, `send-option-multi-list`, `send-button-pix`, `send-remove-reaction`, `send-poll`, `send-poll-vote`, `send-call`, `send-chat-expiration`, `send-text-status`, `send-image-status`, `send-video-status`, `send-order`, `send-request-payment`, `send-event`, `send-edit-event`, `send-event-response`, `send-comment`, `send-catalog`, `send-product` and `send-newsletter-admin-invite`.
+  `send-link-list`, `send-option-multi-list`, `send-button-pix`, `send-remove-reaction`, `send-poll`, `send-poll-vote`, `send-call`, `send-chat-expiration`, `send-order`, `send-request-payment`, `send-event`, `send-edit-event`, `send-event-response`, `send-comment`, `send-catalog` and `send-product`.
 
   ```json
   {
@@ -132,7 +181,45 @@ When the body does not fit the route, the API responds `400` with `"error": "inv
   ```
 
   In `message`, each route carries its own name. To send, use `POST /v1/channels/{channelId}/messages` with one of the [available types](#available-types).
+
+  The `send-newsletter-admin-invite` route also responds `422` `send_route_not_supported`, but `message` points to the invite route: `/send-newsletter-admin-invite is not supported on this route; send the invite with POST /v1/channels/{id}/newsletters/{newsletterId}/admin-invites`. To invite an admin, use [Invite admin](/en/newsletters/invite-admin).
 </Note>
+
+## WhatsApp status
+
+On a **WhatsApp Web** channel, `POST /v1/channels/{channelId}/send-text-status`, `send-image-status` and `send-video-status` post a WhatsApp status. The same goes for `POST /v1/channels/{channelId}/messages` with `content.type` `TEXT_STATUS`, `IMAGE_STATUS` or `VIDEO_STATUS`. These three routes used to respond `422` `send_route_not_supported`.
+
+The body is this API's own, and `recipient` is optional. The image and video caption goes in `content.attachments[0].caption`.
+
+| `recipient.identifier` | Where it posts |
+|---|---|
+| Missing, empty, digits only or any value without `-` and without `@g.us` | The status of the channel's number |
+| `120363019502650977-group`, `5511999999999-1600000000-group` or `5511999999999-1600000000` | The group status. The legacy format, without `-group`, gets the suffix |
+| Any other value with `-` or `@g.us` | `400` `Invalid group id` |
+
+```json
+{
+  "recipient": { "identifier": "120363019502650977-group" },
+  "content": {
+    "type": "IMAGE_STATUS",
+    "attachments": [
+      { "url": "https://example.com/image.jpg", "caption": "This week's news" }
+    ]
+  }
+}
+```
+
+The response is `200` with `{"messageId": "..."}`. The `200` only confirms that the request was accepted: a later failure, such as a group where the channel cannot post, arrives through the [webhook](/en/webhooks/payloads#send-failure-in-the-z_api-format-whatsapp-web).
+
+| Status | When |
+|---|---|
+| `400` | `Invalid group id`, or a missing or invalid content field, with the field name in the message |
+| `400` | `VALIDATION_ERROR` with `subCode` `MEDIA_TOO_LARGE`: video above 11,457,600 bytes. The message cites the limit. A regular video keeps the 16 MB limit |
+| `422` | `BUSINESS_RULE_VIOLATION` with `subCode` `STATUS_NOT_SUPPORTED`: the channel is not WhatsApp Web |
+
+To post to a group status, the channel must be a member of the group and, if only admins can post, be an admin.
+
+These routes require the `messages:send` scope, count toward the daily send cap and, with a connected-app token, require the `Idempotency-Key` header. See [Connected app OAuth token](/en/authentication#connected-app-oauth-token). For Z-API compatibility, see [Send status](/en/z-api/messages/send-status).
 
 ## API response
 
@@ -152,7 +239,7 @@ The `messageId` is a 32-character uppercase hexadecimal string. Store this value
 
 ## Replying with a quote
 
-On the Meta Cloud API channel, a message can go out as a reply to another message in the conversation. In the customer's WhatsApp, it shows the excerpt of the original message on top. Send the reference of the quoted message in `content.messageIdReply`:
+On the Meta Cloud API and WhatsApp Web channels, a message can go out as a reply to another message in the conversation. In the customer's WhatsApp, it shows the excerpt of the original message on top. Send the reference of the quoted message in `content.messageIdReply`:
 
 ```json
 {
@@ -175,13 +262,28 @@ The reference can be:
 - the webhook's `message._id`, of a received or sent message;
 - the `identifier` of an item in the webhook's `contents` or `attachments`.
 
-The quoted message must belong to the same channel and to the conversation with the same contact as the `recipient`. For Brazilian numbers, the contact with and without the ninth digit counts as the same.
+The quoted message must belong to the same channel and the same conversation as the `recipient`:
 
-The types that go out quoted are `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` and `INTERACTIVE_FLOW`. The other types, such as `TEMPLATE`, `REACTION` and `CONTACT`, do not go out quoted.
+- **Meta Cloud API:** the conversation with the same contact. For Brazilian numbers, the contact with and without the ninth digit counts as the same.
+- **WhatsApp Web, in a group:** a group message is quoted only in the same group, with the group id in the `recipient`.
+- **WhatsApp Web, in a one-to-one conversation:** the contact appears by phone number or by LID (ending in `@lid`). Between phone numbers, the ninth-digit rule applies; between LIDs, they must be equal.
 
-The API finds the quoted message's Meta id on its own. Do not send `content.integrationIdReply`: together with `messageIdReply`, it is ignored; on its own, it makes the API refuse the send.
+<Warning>
+  On WhatsApp Web, when the `recipient` is a phone number and the quoted message only has the contact's LID, or the other way around, the API cannot tell whether it is the same contact and accepts the quote. In that case, check yourself that the quoted message belongs to the conversation with the `recipient`.
+</Warning>
 
-On the other channels, quoted replies are not supported: the API does not check `content.messageIdReply` and does not guarantee the quote.
+The types that go out quoted depend on the channel:
+
+| Channel | Types |
+|---|---|
+| Meta Cloud API | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION`, `INTERACTIVE_LIST` and `INTERACTIVE_FLOW` |
+| WhatsApp Web | `TEXT`, `LINK`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `INTERACTIVE_BUTTON`, `INTERACTIVE_ACTION` and `INTERACTIVE_LIST` |
+
+The other types, such as `TEMPLATE`, `REACTION` and `CONTACT`, do not go out quoted.
+
+The API finds the quoted message's WhatsApp id on its own. Do not send `content.integrationIdReply`: together with `messageIdReply`, it is ignored; on its own, it makes the API refuse the send.
+
+On Instagram, Messenger and Telegram, quoted replies are not supported: the API does not check `content.messageIdReply` and does not guarantee the quote.
 
 ### When the API refuses the quote
 
@@ -192,8 +294,8 @@ The refusal happens before sending: the message is not sent, gets no `messageId`
 | `400` | — | `content.messageIdReply` empty or only spaces, or `content.integrationIdReply` without `content.messageIdReply`. The `code` is `VALIDATION_ERROR`, and the field comes in `message`: `"Field 'content.messageIdReply': ..."` |
 | `422` | `REPLY_NOT_SUPPORTED` | The message type does not go out quoted |
 | `422` | `QUOTED_MESSAGE_NOT_FOUND` | No message in this channel has that reference |
-| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | The quoted message belongs to a conversation with another contact |
-| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | Meta refused to send the quoted message, so there is no message to quote on WhatsApp |
+| `422` | `QUOTED_MESSAGE_OTHER_CHAT` | The quoted message belongs to another conversation |
+| `422` | `QUOTED_MESSAGE_NOT_ACCEPTED` | Sending the quoted message failed, so there is no message to quote on WhatsApp |
 
 In the `422` refusals, the `code` is `BUSINESS_RULE_VIOLATION`.
 
@@ -204,6 +306,23 @@ In the `422` refusals, the `code` is `BUSINESS_RULE_VIOLATION`.
 <Note>
   Meta delivers the reply without the quoted excerpt when the original message was deleted or is old, usually more than 30 days. The API does not refuse the quote because of the message's age.
 </Note>
+
+## Resending without duplicates
+
+When a send call times out or fails with a network error, you do not know whether the message went out. Repeating the call can send the message twice.
+
+- **With an OAuth token** (from a [connected app](/en/apps/introduction) or a [service account](/en/apps/service-account)): send the `Idempotency-Key` header, with 8 to 128 characters among letters, digits, `.`, `_`, `:` and `-`. Repeating the same request with the same key within 24 hours returns the stored response, with the `Idempotent-Replayed: true` header, and the message is not sent again. The repeat does not count toward the daily send limit.
+- **With the Secret Key:** `Idempotency-Key` is ignored, and every repeated call is a new send. There is no protection against duplicate sends. If your system must retry sends automatically, use an OAuth token.
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $OAUTH_TOKEN" \
+  -H "Idempotency-Key: order-1024-confirmation" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},"content":{"type":"TEXT","body":{"message":"Order confirmed"}}}'
+```
+
+The same key with a different body answers `422` `idempotency_key_reused`, and a repeat while the first request is still running answers `409` `idempotency_in_progress`. See them all in [Apps errors](/en/apps/reference#errors) and in [Errors](/en/errors).
 
 ## Send errors
 
@@ -237,20 +356,24 @@ Some types are refused right away on some channels. The message is not created a
 
 | Channel | Types | Response |
 |---|---|---|
-| Instagram | `CONTACT`, `CONTACT_ARRAY` and `LOCATION` | `422`, with `[UNSUPPORTED_CHANNEL_TYPE]` in the `message` |
-| Telegram | `INTERACTIVE_LIST` | `422`, with `[UNSUPPORTED_CHANNEL_TYPE]` in the `message` |
-| All but Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, with `[UNSUPPORTED_CHANNEL_TYPE]` in the `message` |
+| Meta Cloud API | `INTERACTIVE_OTP` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Instagram | `CONTACT`, `CONTACT_ARRAY` and `LOCATION` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| Telegram | `INTERACTIVE_LIST` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
+| All but Meta Cloud API | `INTERACTIVE_CAROUSEL` | `422`, with `subCode` `UNSUPPORTED_CHANNEL_TYPE` |
 | All but Meta Cloud API and Messenger | `TEMPLATE` | `422`, with `subCode` `TEMPLATE_NOT_SUPPORTED` |
 
-The `code` is always `BUSINESS_RULE_VIOLATION`. With `[UNSUPPORTED_CHANNEL_TYPE]`, the response has no `subCode`: the code comes at the start of the `message`.
+The `code` is always `BUSINESS_RULE_VIOLATION`. Handle the refusal by the `subCode`. With `UNSUPPORTED_CHANNEL_TYPE`, the `message` also starts with `[UNSUPPORTED_CHANNEL_TYPE]`, but its text may change.
 
 ```json
 {
   "timestamp": "2026-10-22T14:00:00.123Z",
   "code": "BUSINESS_RULE_VIOLATION",
+  "subCode": "UNSUPPORTED_CHANNEL_TYPE",
   "message": "[UNSUPPORTED_CHANNEL_TYPE] O canal META_INSTAGRAM nao suporta mensagens do tipo LOCATION"
 }
 ```
+
+On Meta Cloud API, an access code (OTP) with a button only exists inside an authentication template. To send a code through this channel, use an [access code template](/en/templates/models/authentication).
 
 See [what each channel accepts](/en/channels/message-support).
 
@@ -281,14 +404,56 @@ The message is not sent. Fix the parameter and repeat the call. On a `POSITIONAL
 }
 ```
 
+### Media by URL
+
+When the attachment goes by URL (`attachments[].url`), the `url` must be:
+
+- `https`, on port 443;
+- public: an internal network address is refused;
+- the final address of the file: the API does not follow redirects.
+
+What happens with a URL that does not work depends on the channel.
+
+#### Meta Cloud API
+
+The API downloads the media during the request and refuses right away, including on coexistence channels. The message is not sent, and the response never carries the URL you sent.
+
+| Status | `code` | `subCode` | When | What to do |
+|---|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | `MEDIA_URL_UNREACHABLE` | The origin answered with a 4xx error. The `message` ends with the origin status, like `Media URL returned HTTP 403` | Fix the URL or allow access to the file. Repeating the call does not help |
+| `400` | `VALIDATION_ERROR` | `MEDIA_INVALID_URL` | URL not allowed: internal network address, redirect, no `https`, or a port other than 443 | Send the final address of the file, in `https` on port 443 |
+| `400` | `VALIDATION_ERROR` | `MEDIA_TOO_LARGE` | File above the input limit. The `message` carries the limit in bytes and, when the size is known before the download, also the file size | Send a smaller file |
+| `502` | `INTEGRATION_ERROR` | `MEDIA_DOWNLOAD_FAILED` | Temporary download failure: origin with a 5xx error, timeout, DNS or network failure. The `message` is the fixed `"Message sending failed"` | Try again |
+
+```json
+{
+  "timestamp": "2026-12-08T14:00:00.123Z",
+  "code": "VALIDATION_ERROR",
+  "subCode": "MEDIA_URL_UNREACHABLE",
+  "message": "Media URL returned HTTP 403"
+}
+```
+
+The input limits are 16 MB for video and 100 MB for the other types. The file the API hands to Meta, after conversion, follows Meta's limits: image 5 MB, audio 16 MB, document 100 MB, and sticker 100 KB (static) or 500 KB (animated).
+
+The messages mix English and Portuguese and may change. Handle the error by `code` and `subCode`, never by the `message` text.
+
+#### WhatsApp Web and other channels
+
+WhatsApp Web accepts the send with `200` and a `messageId` even when the URL is unreachable. The failure arrives later, through the message status. For a URL that answered 403, the failure was handled as an unsupported format, not as a download error: the reported cause may not point to the URL.
+
+Instagram, Messenger and Telegram also accept the send and report the failure later, through the webhook. See [channel webhooks](/en/webhooks/channel-webhooks) and [what each channel accepts](/en/channels/message-support#media-url-that-cannot-be-reached).
+
 ### Other errors
 
 | Status | `code` | When |
 |---|---|---|
 | `400` | `VALIDATION_ERROR` | The body does not fit the message type: a `content.type` that does not exist or a missing required field. The field comes in `message`, like `"Field 'content.type': invalid value"` |
 | `422` | `BUSINESS_RULE_VIOLATION` | Another send rule refused the message. Without `subCode`, the reason is only in `message` |
-| `502` | — | Failure on our side while processing the send. The body carries `"error": "integration_unavailable"`, or `code` with the fixed `message` `"Message sending failed"` |
+| `502` | `INTEGRATION_ERROR` | Failure on our side while processing the send. The body carries `code` `INTEGRATION_ERROR` with the fixed `message` `"Message sending failed"`, or `"error": "integration_unavailable"`. With `subCode` `MEDIA_DOWNLOAD_FAILED`, the media by URL could not be downloaded because of a temporary failure: try again. See [Media by URL](#media-by-url) |
 
 <Note>
   Refusals made before the message moves on to sending, such as an invalid Secret Key or an inactive subscription, come in another format, with only the `error` field.
 </Note>
+
+All documented codes, with what to do for each, are in [Errors](/en/errors). Limits are in [Limits](/en/limits).

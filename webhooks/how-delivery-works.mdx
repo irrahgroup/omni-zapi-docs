@@ -1,0 +1,170 @@
+---
+title: "Como funciona a entrega de webhooks"
+sidebarTitle: "Como funciona a entrega"
+description: "O caminho de um evento até o seu endpoint: sucesso e falha, novas tentativas, suspensão, níveis de entrega e ordem"
+keywords: ["webhook", "entrega", "nível de entrega", "deliveryTier", "suspensão", "novas tentativas"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Esta página é a visão geral da entrega de webhooks no {projectName}. Cada seção resume uma parte e aponta para a página com os detalhes.
+
+Vale para todos os tipos de webhook — [de canal](/webhooks/channel-webhooks), [de template](/webhooks/template-webhooks) e [padrão](/webhooks/default-webhooks) — nos formatos padrão e Z-API.
+
+## O caminho de um evento até o seu endpoint
+
+1. **Algo acontece.** Por exemplo, uma mensagem chega, o status de uma mensagem muda ou um canal se desconecta.
+2. **O {projectName} cria uma entrega para cada webhook que deve receber o evento.** Cada entrega tem o seu `x-webhook-delivery-id`.
+3. **O {projectName} envia um `POST` para a URL do webhook**, no formato do webhook, com os [headers de cada entrega](/webhooks/delivery#headers-de-cada-entrega) e, se o webhook tem `signing: true`, a [assinatura HMAC](/webhooks/signature).
+4. **O seu endpoint responde.** A resposta decide se a entrega deu certo, se haverá nova tentativa e, pelo tempo que levou, em que [nível de entrega](#níveis-de-entrega) o webhook fica.
+5. **Cada tentativa fica registrada** na [central de entregas](/webhooks/deliveries), onde você vê o que o seu endpoint respondeu e reenvia o que falhou.
+
+## O que conta como sucesso e como falha
+
+| Resposta do seu endpoint | Resultado |
+|---|---|
+| `2xx` em até 5 segundos | Sucesso. |
+| Sem resposta em 5 s, erro de conexão, `408`, `429` ou `5xx` | Falha, com nova tentativa. |
+| Qualquer outro `4xx` | Falha, sem nova tentativa: o seu endpoint recusou o evento. |
+| `3xx` | O {projectName} segue o redirecionamento, e vale a resposta do último endereço. |
+
+Lentidão e falha são coisas diferentes. Um `2xx` em 4 segundos é sucesso, mas pode mudar o [nível de entrega](#níveis-de-entrega) do webhook. Uma falha segue as novas tentativas, em qualquer nível.
+
+Os detalhes, inclusive dos redirecionamentos, estão em [Entrega e novas tentativas](/webhooks/delivery).
+
+## Novas tentativas e vencimento
+
+Depois de uma falha, o evento é enviado de novo. Cada espera conta a partir da tentativa anterior:
+
+| Tentativa | 1ª | 2ª | 3ª | 4ª | 5ª | 6ª | 7ª |
+|---|---|---|---|---|---|---|---|
+| Espera | imediata | 1 min | 5 min | 30 min | 2 h | 6 h | 12 h |
+
+- São até 7 tentativas, dentro de **23 horas** a partir do evento.
+- Uma entrega que não acontece dentro das 23 horas vence. Ela não é mais enviada e aparece na central com o status `EXPIRED`.
+- Para enviar de novo o que não chegou, use [Reenviar as entregas que falharam](/webhooks/resend-deliveries), enquanto as entregas estão guardadas na central (pelo número de dias do seu plano).
+
+## Suspensão e reativação
+
+Quando um webhook falha em sequência, o {projectName} manda até três avisos por e-mail. Veja quando cada um sai em [Aviso por e-mail quando o webhook falha](/webhooks/delivery#aviso-por-e-mail-quando-o-webhook-falha).
+
+O 3º aviso suspende o webhook. Ele só sai quando, além das condições do aviso, valem as duas abaixo:
+
+- o webhook está há pelo menos **72 horas sem nenhum sucesso**, ou há pelo menos **24 horas** quando todas as falhas da sequência foram `401`, `403`, `404` ou `410`;
+- o webhook teve uma falha nas últimas 24 horas.
+
+Uma única entrega com `2xx` encerra a sequência de falhas. Um webhook que acerta uma entrega de vez em quando não é suspenso.
+
+**Com o webhook suspenso:**
+
+- Os eventos novos não são enviados. Eles ficam registrados na central, com o status `NOT_SENT`, pelo número de dias do seu plano.
+- Em [Ver a saúde dos webhooks](/webhooks/webhooks-health), o webhook aparece com `state` `SUSPENDED`.
+- Os envios não voltam sozinhos.
+
+**Para voltar a receber:**
+
+1. Corrija o seu endpoint.
+2. Reative o webhook pelo botão **Reativar** do painel ou pela rota [Reativar webhook](/webhooks/reactivate-webhook).
+3. A reativação não reenvia o que ficou para trás. Para isso, use [Reenviar as entregas que falharam](/webhooks/resend-deliveries) depois de reativar.
+
+## Níveis de entrega
+
+### Por que existem
+
+Um endpoint que demora a responder atrasa as entregas que estão na fila dele. Para que um endpoint lento não atrase os outros, cada webhook fica em um de três níveis de entrega: **normal**, **médio** ou **lento**.
+
+Cada nível tem a sua própria fila. Um webhook no médio ou no lento não atrasa os webhooks do normal, inclusive os outros webhooks do seu workspace.
+
+Todo webhook começa no normal.
+
+### Quando o webhook muda de nível
+
+O {projectName} mede o tempo de resposta do seu endpoint minuto a minuto. Entra na conta toda resposta, de qualquer status HTTP. Um envio sem resposta em 5 segundos entra com 5 segundos. Erro de conexão não entra na conta: ele segue as novas tentativas.
+
+| O webhook vai para | Quando, num mesmo minuto |
+|---|---|
+| Médio | O tempo médio de resposta passa de **1 segundo**. |
+| Lento | O tempo médio de resposta passa de **3 segundos**, ou **3 envios** ficam sem resposta em 5 segundos. |
+
+- Um minuto com poucos envios não muda o nível.
+- O webhook pode ir do normal direto para o lento.
+
+### Quando o webhook volta
+
+O webhook volta **direto ao normal**, do médio ou do lento, quando as três condições abaixo valem ao mesmo tempo:
+
+- ele está há pelo menos 10 minutos no nível atual;
+- nos últimos 10 minutos, o tempo médio de resposta ficou em até 1 segundo, em cada minuto e na média dos 10 minutos juntos, e nenhum minuto teve 3 envios sem resposta;
+- as entregas que já estavam na fila do médio e do lento foram feitas.
+
+Do lento, o webhook também pode subir para o médio: depois de 10 minutos no lento com o tempo médio entre 1 e 3 segundos, sem 3 envios sem resposta num minuto, e com a fila do nível vazia.
+
+Ao trocar a URL do webhook, pelo painel ou pela API, ele volta ao normal assim que as entregas que já estavam no nível forem feitas, sem esperar os 10 minutos. Se o novo endereço também for lento, o webhook muda de nível de novo, pela mesma regra.
+
+### O que muda para você
+
+- **As entregas podem chegar com mais atraso** enquanto o webhook está no médio ou no lento.
+- **O conteúdo não muda.** O corpo, os headers e a assinatura são os mesmos de qualquer entrega.
+- **As falhas seguem as mesmas regras.** As novas tentativas, o prazo de 23 horas e a suspensão não mudam com o nível.
+- **A ordem se mantém na mudança de nível.** As entregas de um mesmo contato para o webhook seguem na mesma ordem quando ele muda de nível.
+- **O prazo de 23 horas também vale na fila do nível.** Uma entrega que espera mais que isso não é feita e aparece na central como `EXPIRED`, mesmo sem nenhuma tentativa antes.
+
+### Como ver o nível
+
+**No painel**, a lista de webhooks mostra um selo no webhook que está fora do normal: "Entrega em nível médio" ou "Entrega em nível lento", com o tempo médio de resposta do seu endpoint e desde quando ele está nesse nível.
+
+**Na API**, cada webhook de [Ver a saúde dos webhooks](/webhooks/webhooks-health) traz o campo `deliveryTier`:
+
+```json
+{
+  "webhookId": "...",
+  "state": "ACTIVE",
+  "deliveryTier": {
+    "tier": "MEDIUM",
+    "since": "2026-12-16T12:31:00Z",
+    "avgLatencyMs": 1480
+  }
+}
+```
+
+| Campo | O que traz |
+|---|---|
+| `tier` | `MEDIUM` (médio) ou `SLOW` (lento) |
+| `since` | Desde quando o webhook está nesse nível |
+| `avgLatencyMs` | O tempo médio de resposta do seu endpoint, em milissegundos, medido quando o webhook mudou de nível |
+
+No nível normal, `deliveryTier` vem `null`. O nível não muda o `state`: um webhook pode estar `ACTIVE` e no médio ao mesmo tempo.
+
+Quando o webhook volta ao normal, o selo some do painel e `deliveryTier` volta a `null`. Não há aviso nem e-mail na volta.
+
+### Aviso por e-mail no nível lento
+
+O médio só aparece no painel e na API. O lento também manda e-mail, em dois casos:
+
+- quando o webhook entra no lento;
+- quando há entrega do webhook esperando há mais de 1 hora na fila do lento.
+
+O e-mail diz quanto tempo o seu endpoint está levando para responder e o que fazer. Ele vai para os membros do workspace com a permissão `webhooks:write`, o que inclui sempre o Proprietário.
+
+Sai **no máximo 1 e-mail a cada 24 horas por webhook**, somando os dois casos.
+
+### Como evitar os níveis médio e lento
+
+Responda `2xx` assim que receber o evento, em bem menos de 1 segundo, e faça o processamento depois. Veja [Boas práticas](#boas-práticas).
+
+## Ordem das mensagens e dos status
+
+Os eventos saem na ordem em que acontecem, e os status de uma mesma mensagem saem em ordem. Mesmo assim, a ordem de chegada não é garantida: uma entrega que falhou é enviada de novo minutos ou horas depois, enquanto as seguintes continuam chegando.
+
+Ordene pelo horário do evento, que vem no corpo, e não pela hora de chegada. Para status, só avance: ignore um status mais antigo do que o que você já gravou.
+
+As regras completas e o campo do horário em cada formato estão em [A ordem de chegada não é garantida](/webhooks/delivery#a-ordem-de-chegada-não-é-garantida).
+
+## Boas práticas
+
+- **Responda `2xx` rápido.** Receba o evento, guarde e responda. Uma resposta em mais de 5 segundos é falha, e uma resposta acima de 1 segundo em média leva o webhook ao [nível médio](#níveis-de-entrega).
+- **Processe de forma assíncrona.** Ponha o evento numa fila sua e processe fora da requisição.
+- **Deduplique pelo `x-webhook-delivery-id`.** A mesma entrega pode chegar mais de uma vez. Veja [Deduplique pelo `x-webhook-delivery-id`](/webhooks/delivery#deduplique-pelo-x-webhook-delivery-id).
+- **Valide a assinatura.** Com `signing: true`, confira a [assinatura HMAC](/webhooks/signature) de cada requisição.
+- **Cadastre a URL final**, sem redirecionamento.
+- **Acompanhe a saúde dos webhooks** pelo painel ou por [Ver a saúde dos webhooks](/webhooks/webhooks-health), e reenvie o que falhou pela [central de entregas](/webhooks/deliveries).

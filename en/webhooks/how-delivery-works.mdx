@@ -1,0 +1,170 @@
+---
+title: "How webhook delivery works"
+sidebarTitle: "How delivery works"
+description: "The path of an event to your endpoint: success and failure, retries, suspension, delivery tiers and order"
+keywords: ["webhook", "delivery", "delivery tier", "deliveryTier", "suspension", "retries"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+This page is the overview of webhook delivery in {projectName}. Each section sums up one part and points to the page with the details.
+
+It applies to every webhook type — [channel](/en/webhooks/channel-webhooks), [template](/en/webhooks/template-webhooks) and [default](/en/webhooks/default-webhooks) — in both the default and the Z-API formats.
+
+## The path of an event to your endpoint
+
+1. **Something happens.** For example, a message arrives, a message status changes or a channel disconnects.
+2. **{projectName} creates one delivery for each webhook that should receive the event.** Each delivery has its own `x-webhook-delivery-id`.
+3. **{projectName} sends a `POST` to the webhook URL**, in the webhook format, with the [headers on each delivery](/en/webhooks/delivery#headers-on-each-delivery) and, if the webhook has `signing: true`, the [HMAC signature](/en/webhooks/signature).
+4. **Your endpoint responds.** The response decides whether the delivery succeeded, whether there will be a retry and, by how long it took, which [delivery tier](#delivery-tiers) the webhook is in.
+5. **Each attempt is recorded** in the [delivery center](/en/webhooks/deliveries), where you see what your endpoint answered and resend what failed.
+
+## What counts as success and as failure
+
+| Your endpoint's response | Result |
+|---|---|
+| `2xx` within 5 seconds | Success. |
+| No response within 5 s, connection error, `408`, `429` or `5xx` | Failure, with a retry. |
+| Any other `4xx` | Failure, with no retry: your endpoint refused the event. |
+| `3xx` | {projectName} follows the redirect, and the response from the last address counts. |
+
+Slowness and failure are different things. A `2xx` in 4 seconds is a success, but it can change the webhook's [delivery tier](#delivery-tiers). A failure follows the retries, in any tier.
+
+The details, including redirects, are in [Delivery and retries](/en/webhooks/delivery).
+
+## Retries and expiration
+
+After a failure, the event is sent again. Each wait counts from the previous attempt:
+
+| Attempt | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th |
+|---|---|---|---|---|---|---|---|
+| Wait | immediate | 1 min | 5 min | 30 min | 2 h | 6 h | 12 h |
+
+- There are up to 7 attempts, within **23 hours** of the event.
+- A delivery that does not happen within the 23 hours expires. It is no longer sent and shows in the delivery center with the status `EXPIRED`.
+- To send again what did not arrive, use [Resend failed deliveries](/en/webhooks/resend-deliveries), while the deliveries are kept in the delivery center (for the number of days of your plan).
+
+## Suspension and reactivation
+
+When a webhook fails in a row, {projectName} sends up to three email notices. See when each one goes out in [Email notice when the webhook fails](/en/webhooks/delivery#email-notice-when-the-webhook-fails).
+
+The 3rd notice suspends the webhook. It only goes out when, besides the notice conditions, both of these hold:
+
+- the webhook has gone at least **72 hours without any success**, or at least **24 hours** when every failure in the sequence was `401`, `403`, `404` or `410`;
+- the webhook had a failure in the last 24 hours.
+
+A single delivery with `2xx` ends the failure sequence. A webhook that gets a delivery right every now and then is not suspended.
+
+**While the webhook is suspended:**
+
+- New events are not sent. They are recorded in the delivery center, with the status `NOT_SENT`, for the number of days of your plan.
+- In [Get webhook health](/en/webhooks/webhooks-health), the webhook shows with `state` `SUSPENDED`.
+- Sending does not resume on its own.
+
+**To receive again:**
+
+1. Fix your endpoint.
+2. Reactivate the webhook with the **Reactivate** button in the dashboard or with the [Reactivate webhook](/en/webhooks/reactivate-webhook) route.
+3. Reactivation does not resend what was left behind. For that, use [Resend failed deliveries](/en/webhooks/resend-deliveries) after reactivating.
+
+## Delivery tiers
+
+### Why they exist
+
+An endpoint that is slow to respond delays the deliveries waiting in its queue. So that a slow endpoint does not delay the others, each webhook is in one of three delivery tiers: **normal**, **medium** or **slow**.
+
+Each tier has its own queue. A webhook in medium or slow does not delay the webhooks in normal, including the other webhooks in your workspace.
+
+Every webhook starts in normal.
+
+### When the webhook changes tier
+
+{projectName} measures your endpoint's response time minute by minute. Every response counts, with any HTTP status. A send with no response within 5 seconds counts as 5 seconds. A connection error does not count: it follows the retries.
+
+| The webhook goes to | When, within the same minute |
+|---|---|
+| Medium | The average response time goes above **1 second**. |
+| Slow | The average response time goes above **3 seconds**, or **3 sends** get no response within 5 seconds. |
+
+- A minute with few sends does not change the tier.
+- The webhook can go from normal straight to slow.
+
+### When the webhook comes back
+
+The webhook goes **straight back to normal**, from medium or slow, when all three conditions hold at the same time:
+
+- it has been at least 10 minutes in the current tier;
+- in the last 10 minutes, the average response time stayed at or below 1 second, in each minute and in the average of the 10 minutes together, and no minute had 3 sends with no response;
+- the deliveries already in the medium and slow queues have been made.
+
+From slow, the webhook can also move up to medium: after 10 minutes in slow with the average time between 1 and 3 seconds, without 3 sends with no response in a minute, and with the tier queue empty.
+
+When you change the webhook URL, in the dashboard or through the API, it goes back to normal as soon as the deliveries already in the tier have been made, without waiting the 10 minutes. If the new address is slow too, the webhook changes tier again, by the same rule.
+
+### What changes for you
+
+- **Deliveries may arrive later** while the webhook is in medium or slow.
+- **The content does not change.** The body, headers and signature are the same as in any delivery.
+- **Failures follow the same rules.** Retries, the 23-hour deadline and suspension do not change with the tier.
+- **Order is kept when the tier changes.** Deliveries of the same contact to the webhook keep the same order when it changes tier.
+- **The 23-hour deadline also applies in the tier queue.** A delivery that waits longer than that is not made and shows in the delivery center as `EXPIRED`, even with no attempt before.
+
+### How to see the tier
+
+**In the dashboard**, the webhook list shows a badge on a webhook that is out of normal: "Medium delivery tier" or "Slow delivery tier", with your endpoint's average response time and since when it is in that tier.
+
+**In the API**, each webhook in [Get webhook health](/en/webhooks/webhooks-health) has the `deliveryTier` field:
+
+```json
+{
+  "webhookId": "...",
+  "state": "ACTIVE",
+  "deliveryTier": {
+    "tier": "MEDIUM",
+    "since": "2026-12-16T12:31:00Z",
+    "avgLatencyMs": 1480
+  }
+}
+```
+
+| Field | What it has |
+|---|---|
+| `tier` | `MEDIUM` or `SLOW` |
+| `since` | Since when the webhook is in this tier |
+| `avgLatencyMs` | Your endpoint's average response time, in milliseconds, measured when the webhook changed tier |
+
+In the normal tier, `deliveryTier` is `null`. The tier does not change the `state`: a webhook can be `ACTIVE` and in medium at the same time.
+
+When the webhook goes back to normal, the badge disappears from the dashboard and `deliveryTier` goes back to `null`. There is no notice or email when it comes back.
+
+### Email notice in the slow tier
+
+Medium only shows in the dashboard and in the API. Slow also sends an email, in two cases:
+
+- when the webhook enters slow;
+- when a delivery of the webhook has been waiting more than 1 hour in the slow queue.
+
+The email says how long your endpoint is taking to respond and what to do. It goes to the workspace members with the `webhooks:write` permission, which always includes the Owner.
+
+**At most 1 email every 24 hours per webhook** goes out, counting both cases together.
+
+### How to avoid the medium and slow tiers
+
+Respond `2xx` as soon as you receive the event, well under 1 second, and do the processing afterwards. See [Best practices](#best-practices).
+
+## Order of messages and statuses
+
+Events are sent in the order they happen, and the statuses of the same message are sent in order. Even so, arrival order is not guaranteed: a delivery that failed is sent again minutes or hours later, while the following ones keep arriving.
+
+Order by the event time in the body, not by arrival time. For statuses, only move forward: ignore a status older than the one you already stored.
+
+The full rules and the time field in each format are in [Arrival order is not guaranteed](/en/webhooks/delivery#arrival-order-is-not-guaranteed).
+
+## Best practices
+
+- **Respond `2xx` fast.** Receive the event, store it and respond. A response after 5 seconds is a failure, and an average response above 1 second takes the webhook to the [medium tier](#delivery-tiers).
+- **Process asynchronously.** Put the event in a queue of your own and process it outside the request.
+- **Deduplicate by `x-webhook-delivery-id`.** The same delivery can arrive more than once. See [Deduplicate by `x-webhook-delivery-id`](/en/webhooks/delivery#deduplicate-by-x-webhook-delivery-id).
+- **Validate the signature.** With `signing: true`, check the [HMAC signature](/en/webhooks/signature) of each request.
+- **Register the final URL**, with no redirect.
+- **Track webhook health** in the dashboard or with [Get webhook health](/en/webhooks/webhooks-health), and resend what failed through the [delivery center](/en/webhooks/deliveries).

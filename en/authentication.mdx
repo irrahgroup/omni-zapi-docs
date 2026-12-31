@@ -7,7 +7,17 @@ import { projectName, frontendUrl } from '/snippets/variables.mdx';
 
 ## API Credentials
 
-{projectName} uses a key pair: **Public Key** and **Secret Key**. Both are generated in the **Security** menu of the dashboard: [Security](https://app.omni.z-api.io/app/security).
+{projectName} uses a key pair: **Public Key** and **Secret Key**. Both are on the same dashboard screen.
+
+### Where to find the keys
+
+1. In the dashboard menu, open **Dev center → [API & credentials](https://app.omni.z-api.io/app/security)**.
+2. Open the **API Keys** tab. It lists the workspace keys, and the Public Key appears under the **Primary key**.
+3. To generate another key, click **Create key**. Copy the secret right away: it is not shown again.
+
+<Note>
+  In the dashboard, the **Secret Key** is called **API key**. You can have more than one: see [Multiple keys](#multiple-keys).
+</Note>
 
 ---
 
@@ -52,9 +62,20 @@ In the panel, the Secret Key is shown as **API Key**. It is shown in full only w
 
 ## Secret Key access and expiration
 
-When you generate the Secret Key under **Security → API Credentials**, you choose its access and expiration. Only the workspace Owner and Administrators generate the key (see the [team roles](/en/security/team)).
+When you create a key or change its secret under **Dev center → API & credentials → API Keys**, you choose the access and the expiration. Only the workspace Owner and Administrators manage the keys (see the [team roles](/en/security/team)), and each of them can only select the permissions their own role has.
 
-To change the access or the expiration, generate another key with **Generate new API Key**. The current key stops working immediately, and the new one starts with the access and expiration you chose. A key that never went through this choice has full access and does not expire. The Owner gets an email when a new key is generated and when the person who generated the key leaves the workspace.
+A key that never went through this choice has full access and does not expire. The Owner gets an email when a new key is generated and when the person who generated the key leaves the workspace.
+
+### Multiple keys
+
+The workspace can have up to 10 active keys, counting the **Primary key**. Give each integration its own key, with only the permissions it needs.
+
+- **Create key:** give it a name, the expiration and the permissions. The secret is shown in full only once.
+- **Rename and change permissions:** changes the name and the permissions, and the secret stays the same. The expiration does not change here.
+- **Generate new API Key:** changes the key secret. The current secret stops working immediately, and the new one starts with the access and expiration you chose. The expiration counts from the change.
+- **Revoke:** the key stops working immediately and cannot be reactivated. Webhooks it created keep receiving. The **Primary key** cannot be revoked: change its secret instead.
+
+With 10 active keys, revoke one to create another.
 
 ### Full or restricted access
 
@@ -67,11 +88,11 @@ When a permission is missing, the API responds `403`. See [Missing permission](#
 
 | Permission | In the panel | What it allows |
 |---|---|---|
-| `channels:read` | View channels | List and get channels, see the WhatsApp Web status and device, get the capabilities of groups, contacts and message actions, read groups and contacts, and check whether a number exists. On the compatible route, also the instance data (`/me`), the profile picture, the queue count, catalogs, products and business profile |
-| `channels:write` | Connect and operate channels | Create, connect and activate channels, generate the QR Code, and add, remove and report contacts. On the compatible route, also manage groups and accept invites, clear the queue, block contacts and change catalog, product and profile |
+| `channels:read` | View channels | List and get channels, see the WhatsApp Web status and device, get the capabilities of groups, contacts and message actions, read groups and contacts, and check whether a number exists. On the compatible route, also the instance data (`/me`), the profile picture, the queue count, catalogs, products and business profile. Also the reads of newsletters, communities, labels, broadcast lists and privacy on WhatsApp Web, on the Omni API and on the compatible route. On the Omni API, also [get the call settings](/en/channels/get-call-settings) of WhatsApp Web |
+| `channels:write` | Connect and operate channels | Create, connect and activate channels, generate the QR Code, and add, remove and report contacts. On the compatible route, also manage groups and accept invites, clear the queue, block contacts and change catalog, product and profile. Also the writes of those same WhatsApp Web families and the chat note. On the Omni API, also [update the call settings](/en/channels/update-call-settings) of WhatsApp Web |
 | `channels:delete` | Disconnect and delete channels | Disconnect, deactivate and delete channels |
 | `channel_tokens:read` | View channel token | Allows no route. Without it, the `token` is left out when creating, listing and getting a channel |
-| `messages:send` | Send messages | Send, edit, delete, forward, pin and unpin messages, and pick an option. On the compatible route, also reply and mark as read |
+| `messages:send` | Send messages | Send, edit, delete, forward, pin and unpin messages, and pick an option. On the compatible route, also reply and mark as read. Also the WhatsApp Web chat actions: modify, clear and delete the chat |
 | `messages:read` | Read messages | Only on the compatible route: chats (`/chats`) and the message queue (`GET` and `POST /queue`) |
 | `templates:read` | View templates | List, get and validate templates, and list the WhatsApp Business accounts (`GET /whatsapp/businesses`) |
 | `templates:write` | Manage templates | Create, edit, sync and delete templates, and upload template media |
@@ -90,6 +111,15 @@ When generating, choose **No expiration**, **30 days**, **90 days** or **365 day
 - An expired key stops being accepted within 15 minutes. From then on, the Omni API responds `401` as for a nonexistent key, and the compatible route responds `422`.
 - On the routes to subscribe, cancel and delete a channel, the delivery center and reactivating a webhook, an expired key is refused as soon as it expires, with `401` and `{"error": {"type": "credential.expired"}}`.
 - To use the API again, generate a new API Key.
+
+### Key details
+
+Under **Dev center → API & credentials → API Keys**, each key shows:
+
+- **Created by:** who generated or rotated the current secret, or **Platform team**. If that person left the workspace, the name comes with the **left the workspace** tag, and a deleted account shows as **deleted account**, also with the **left the workspace** tag. Without that record, it shows **unknown**.
+- **Last used:** the date and time of the last recorded use, or **no recorded use**. Every call authenticated with the key counts, including sending messages and the compatible route, even if the call is then refused by the [IP restriction](/en/security/ip-restriction) or for lack of permission. The record is updated at most once an hour and goes back to **no recorded use** when the secret is rotated.
+- **Expiration:** **no expiration**, in how many days the key expires, or **expired**.
+- **Access:** **Full** or the permissions of the restricted key.
 
 ---
 
@@ -126,11 +156,70 @@ When the Secret Key has restricted access and lacks the route's permission, the 
 }
 ```
 
-To grant the permission, the Owner or an Administrator generates a new key under **Security → API Credentials**, with the permission selected. The current key stops working immediately.
+To grant the permission, the Owner or an Administrator selects it in **Rename and change permissions**, under **Dev center → API & credentials → API Keys**. The secret stays the same.
 
 `scope` holds the missing permission. When the route accepts more than one, the first comes back: on `GET /whatsapp/businesses`, which accepts `templates:read` or `flows:read`, it is `templates:read`. On a route that no permission allows, `scope` is `null`. The permission is checked after the Secret Key and the [IP restriction](/en/security/ip-restriction).
 
 A connected app's OAuth token follows the app's scopes, not the Secret Key permissions.
+
+## Connected app OAuth token
+
+<Note>
+  To integrate your system through an OAuth app (setup in My apps, authorization, channel choice, events and publishing), see [OAuth apps](/en/apps/introduction). For your server to use the API of its own workspace with no person signing in, see [Service account](/en/apps/service-account).
+</Note>
+
+A [connected app](/en/apps/introduction) calls the Omni API with an OAuth token in the `Authorization: Bearer <token>` header, instead of the Secret Key. Token refusals follow the OAuth standard: the body has only `error`, and the header repeats the reason.
+
+| Status | When | Body | Header |
+|---|---|---|---|
+| `401` | Invalid, expired or revoked token | `{"error": "invalid_token"}` | `WWW-Authenticate: Bearer error="invalid_token"` |
+| `403` | The token lacks the scope the route requires | `{"error": "insufficient_scope"}` | `WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>"` |
+| `429` | The connection reached its daily send limit | `{"error": "send_limit_exceeded"}` | `Retry-After: <seconds>` |
+
+Handle the error by `error`.
+
+- **`401`:** when the API host is configured as a protected resource, the header also has `resource_metadata="<url>"`, the address of the resource metadata.
+- **`403`:** the header `scope` is the missing scope. [Create channel](/en/channels/create-channel) (`POST /v1/channels`) does not accept an OAuth token: it responds `403` with `scope="channels:write"`. Create the channel with the Secret Key.
+
+### Daily send limit
+
+Each OAuth connection has a daily send limit on the message sending routes. The day is counted in UTC.
+
+- Every authorized attempt counts, even if the send fails later.
+- Above the limit, the response is `429` with `{"error": "send_limit_exceeded"}`. `Retry-After` has the seconds until 00:00 UTC, when the counter resets.
+- The Secret Key has no such limit.
+
+### Resending without duplicates
+
+With an OAuth token, write routes accept the `Idempotency-Key` header: repeating the same request with the same key within 24 hours returns the stored response. With the Secret Key, the header is ignored and there is no protection against duplicate sends. See [Resending without duplicates](/en/messages/introduction#resending-without-duplicates).
+
+### Revocation
+
+The app revokes its own token at `POST /oauth2/revoke`, with an `application/x-www-form-urlencoded` body and the access token or the refresh token in the `token` parameter.
+
+- **Confidential app:** sends the `client_id` and `client_secret` in Basic authentication. The response is `200`.
+- **Public app** (no `client_secret`): sends the `client_id` in the body, along with the `token`, without the `Authorization` header. The response is `200`. The authorization server metadata lists `none` in `revocation_endpoint_auth_methods_supported`.
+- **Unknown token or another app's token:** the response is also `200`, and nothing is revoked.
+- **Reach:** revoking a token revokes the whole connection, not just that token. The refresh token starts responding `400` with `{"error": "invalid_grant"}`. The exception is a token from before a new authorization, in the next item.
+- **Token from before a new authorization:** when the customer authorizes the app again on the same connection, for example to grant a new scope, the connection stays the same, with the same `grant_id`, and the app gets new tokens. Revoking a token from before that new authorization revokes only its authorization: that authorization's access token and refresh token, even if the app sends only the access token. The connection and the new tokens keep working, without the customer having to authorize again, and the app does not get the `APP_CONNECTION_REVOKED` event. This holds while there is a newer authorization still valid: if its code expired without being exchanged, or its tokens expired or were revoked, revoking the old token revokes the whole connection. The response is `200` in both cases and does not say which one happened.
+- **Token already issued:** the revoked access token stops working within a few seconds, including one from before a new authorization. Every Omni API route checks the connection status, which is cached for at most 5 seconds; after that, the response is `401` with `{"error": "invalid_token"}`. The scope is checked before the connection status: without the route's scope, the revoked token gets `403` with `insufficient_scope`. On the [MCP server](/en/security/mcp), the access token from before a new authorization also stops working within 5 seconds.
+- **`401`:** the `client_id` does not exist, or it belongs to a confidential app and came without the `client_secret`. The body is `{"error": "invalid_client"}`. A public app also gets `401` when it sends the parameters in the query string or any credential, such as an `Authorization` header.
+- **`429`:** more than 30 revocations per minute from the same IP, without Basic authentication. The body is `{"error": "temporarily_unavailable"}`, and `Retry-After` is `60`.
+
+Public app revocation example:
+
+```bash
+curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "client_id=YOUR_CLIENT_ID" \
+  --data-urlencode "token=YOUR_TOKEN"
+```
+
+Whoever authorized the app can also revoke the access in the panel, under **Apps →** [Connected apps](https://app.omni.z-api.io/app/apps).
+
+## Errors and limits
+
+Error codes for the whole API, with what to do for each, are in [Errors](/en/errors). Limits are in [Limits](/en/limits).
 
 ## Summary
 

@@ -72,13 +72,13 @@ A API devolve `qrcode`, a imagem do QR Code, e `connected`, que é `true` quando
 
 ## Erro de assinatura no QR Code
 
-Quando o número ainda não tem assinatura ativa, o pedido do QR Code é recusado com `422`. O corpo mantém o envelope `error` do provedor, com `errors[0].name` igual a `NEED_SIGN_ZAPI`, e traz, depois dele, um `message` com a causa provável e o que fazer:
+Quando o canal não tem assinatura ativa (sem assinatura registrada, ou com o status `PENDING` ou `CANCELED`), o pedido do QR Code é recusado com `422` e nenhum QR Code é devolvido. A recusa vale para `GET /v1/channels/{id}/zapi/qr-code` e para `GET /v1/channels/{id}/zapi/qr-code/image`. O `error` tem o formato do envelope de erro do provedor: `status` 424, `timestamp` e `errors[0].name` igual a `NEED_SIGN_ZAPI`. Depois dele, o corpo traz um `message` com o que fazer:
 
 ```json
 {
   "error": {
-    "timestamp": "2026-11-17T10:00:00Z",
     "status": 424,
+    "timestamp": "2026-12-02T14:00:00Z",
     "errors": [
       {
         "code": "307",
@@ -88,9 +88,13 @@ Quando o número ainda não tem assinatura ativa, o pedido do QR Code é recusad
       }
     ]
   },
-  "message": "Z-API signature required: Z-API refused to generate the QR code for this WhatsApp Web channel. The usual cause is a channel without an active subscription: activate it in the panel at https://app.omni.z-api.io (ENTERPRISE accounts can also call GET /v1/channels/{channelId}/subscribe after the checkout) and request the QR code again. If the subscription is already active, try again in a few minutes and contact support if it keeps failing. See https://developer.omni.z-api.io/en/connect/whatsapp-web"
+  "message": "Z-API signature required: this WhatsApp Web channel has no active subscription. Activate it in the panel at https://app.omni.z-api.io (ENTERPRISE accounts: GET /v1/channels/{channelId}/subscribe) and request the QR code again. See https://developer.omni.z-api.io/en/connect/whatsapp-web"
 }
 ```
+
+Para liberar o QR Code, ative a assinatura do canal: pelo painel ou, em contas ENTERPRISE, pela [assinatura do canal](/channels/subscribe-channel). Depois, peça o QR Code de novo.
+
+O mesmo formato de `error` vale quando a Z-API recusa o QR Code de um canal cuja assinatura já foi verificada.
 
 ## O que muda no WhatsApp Web
 
@@ -105,3 +109,16 @@ Quando o número ainda não tem assinatura ativa, o pedido do QR Code é recusad
 <Note>
   Precisa de recursos que só a API Oficial tem — templates, Flows, janela de 24h, menor risco de bloqueio? Veja [Meta WhatsApp](/connect/meta-whatsapp).
 </Note>
+
+## WhatsApp Web não habilitado no workspace
+
+Se o workspace não tem o WhatsApp Web habilitado, o pedido do QR Code (`GET /v1/channels/{channelId}/zapi/qr-code` e `GET /v1/channels/{channelId}/zapi/qr-code/image`) é recusado com `422`:
+
+```json
+{
+  "error": "channel_type_not_enabled",
+  "message": "Z_API_WHATSAPP channel is not enabled for this workspace. Contact support."
+}
+```
+
+Quem habilita o WhatsApp Web no workspace é o suporte. Reconheça a recusa pelo campo `error`, que é estável.

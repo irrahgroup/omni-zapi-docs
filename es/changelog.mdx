@@ -11,7 +11,255 @@ Esta página registra los cambios de {projectName} que alteran lo que recibe su 
   Trate su integración por `status`, `error`, `code` y `subCode`. El texto de `message` es para lectura humana y puede cambiar sin aviso.
 </Info>
 
-<Update label="<DATA-DO-DEPLOY>" description="Parámetro inválido en template NAMED">
+<Update label="29/12/2026" description="Datos iniciales (INITIAL_DATA) en WhatsApp Web y la ruta update-webhook-init-data">
+
+El cambio de abajo entró en producción el 29/12/2026.
+
+## Datos iniciales en WhatsApp Web
+
+En un canal WhatsApp Web, pasa a recibir en su webhook los chats y los mensajes del historial que llegan después de una nueva vinculación del número. Es un recurso contratado aparte, habilitado por workspace por el soporte. Consulte [Datos iniciales](/es/webhooks/initial-data).
+
+| | Antes | Después |
+|---|---|---|
+| Evento `INITIAL_DATA` en el webhook de canal WhatsApp Web | `422` `Events [INITIAL_DATA] are not supported by middleware Z_API_WHATSAPP` | Aceptado con el recurso habilitado. Sin él, `422` `feature_not_enabled` |
+| [`PUT /update-webhook-init-data`](/es/z-api/instance/update-webhook-init-data) en la compatibilidad Z-API | `404` | `200` con `{"value": true}` |
+| Cuerpo entregado en el formato `Z_API` | — | `{ "chats": [...], "messages": [...] }`, como lo envía Z-API |
+| Cuerpo entregado en el formato `DEFAULT` | — | Evento `INITIAL_DATA` con `chats` y `messages` |
+| Webhook de canal solo con `INITIAL_DATA` | — | No hace que el canal deje de usar el webhook predeterminado para los demás eventos |
+
+Los datos iniciales pueden llegar en varios `POST`, y la misma parte puede llegar más de una vez. El formato `CHATWOOT` no recibe el evento.
+
+### Qué hacer
+
+- Si quiere recibir los datos iniciales, pida la habilitación al soporte y suscríbase a `INITIAL_DATA` en el webhook del canal, o llame a `update-webhook-init-data`.
+- Acepte varios envíos y repeticiones.
+- Si su canal fue migrado de Z-API, solo recibe los datos iniciales si el recurso ya estaba habilitado en el workspace en el momento de la migración. Habilitarlo después no lo activa en los canales ya migrados: hable con el soporte. Consulte las [limitaciones](/es/webhooks/initial-data#limitaciones).
+
+</Update>
+
+<Update label="28/12/2026" description="Invitación de admin de canal de WhatsApp: envío por la ruta compatible con Z-API y por la API nueva, y webhook de la invitación recibida">
+
+Los cambios de abajo entraron en producción el 28/12/2026.
+
+## Invitación de admin de canal (newsletter)
+
+En un canal WhatsApp Web, ahora puedes invitar a un contacto a administrar un canal de WhatsApp y recibir en el webhook las invitaciones que recibe tu número.
+
+| | Antes | Después |
+|---|---|---|
+| Ruta compatible con Z-API [`POST /send-newsletter-admin-invite`](/es/z-api/newsletter/send-newsletter-admin-invite) | `422` en todo canal: `instance middleware is not META_WHATSAPP` en WhatsApp Web y `message has no content this route can send` en los demás | En WhatsApp Web, envía la invitación y devuelve la respuesta de Z-API tal como vino. En los demás canales, `422` `newsletter admin invite is not available for <TIPO> channels: ...`. Un cuerpo que no es JSON responde `400` `invalid request body` |
+| API Omni | — | [`POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites`](/es/newsletters/invite-admin), con `contact` y `caption`, que responde `200` con el `messageId`. La operación `INVITE_NEWSLETTER_ADMIN` aparece en las [capacidades](/es/newsletters/capabilities) |
+| Ruta `send-newsletter-admin-invite` de la [API de mensajes](/es/messages/introduction) | `422` `send_route_not_supported`, con `message` indicando `POST /v1/channels/{id}/messages` | El mismo `422`, con `message` indicando la ruta de la invitación |
+| Webhook de mensaje recibido | La invitación no llegaba | Llega como `NEWSLETTER_ADMIN_INVITE` en el formato `DEFAULT` y como `newsletterAdminInvite` en `Z_API`. Consulta [Invitación de admin de canal recibida](/es/webhooks/newsletter-admin-invite-received) |
+
+Las dos rutas de envío piden el permiso `messages:send` de una Secret Key con acceso restringido.
+
+### Qué hacer
+
+- En la ruta compatible, envía el cuerpo en JSON y lee el cuerpo de la respuesta: `200` con `{"value": false}` significa que la invitación no se envió.
+- Si tu integración trata el `422` antiguo de la ruta compatible, pasa a tratar la respuesta de Z-API.
+- Si recibes webhooks de un canal WhatsApp Web, trata el tipo nuevo o ignóralo.
+
+</Update>
+
+<Update label="28/12/2026" description="Estado de WhatsApp en el número y en grupo, y errorCode en el webhook de entrega">
+
+El cambio de abajo entró en producción el 28/12/2026.
+
+## Estado de WhatsApp en el número y en grupo
+
+En un canal WhatsApp Web, puedes publicar texto, imagen y vídeo en el estado del número o de un grupo.
+
+| | Antes | Después |
+|---|---|---|
+| `send-text-status`, `send-image-status` y `send-video-status` en la [compatibilidad Z-API](/es/z-api/messages/send-status) | `422` | `200` con `zaapId`, `messageId` e `id` |
+| `send-*-status` y `content.type` `TEXT_STATUS`, `IMAGE_STATUS` y `VIDEO_STATUS` en la API Omni, consulta [Estado de WhatsApp](/es/messages/introduction#estado-de-whatsapp) | `422` `send_route_not_supported` | `200` con `messageId` |
+| `phone` o `recipient.identifier` con un valor con `-` o `@g.us` que no es ID de grupo | — | `400` `Invalid group id` |
+| Vídeo de estado por encima de 11.457.600 bytes | — | `400`: `Size limit 10mb` en la compatibilidad, `MEDIA_TOO_LARGE` en la API Omni |
+| En otro canal que no sea WhatsApp Web | `422` | `422`, sin cambio |
+
+El `200` solo confirma que el pedido fue aceptado. La falla posterior al aceptar llega por el webhook de entrega.
+
+## Webhook de entrega: `errorCode` en la falla de estado de grupo
+
+| | Antes | Después |
+|---|---|---|
+| `DeliveryCallback` de falla en el formato `Z_API` | Solo `error` | `errorCode` junto a `error`, cuando la falla tiene código: `GROUP_STATUS_NOT_PARTICIPANT`, `GROUP_STATUS_ADMIN_ONLY` o `GROUP_STATUS_REJECTED` |
+| `phone` de estado del número | Con el prefijo `55` | `status@broadcast`, sin prefijo |
+| `phone` de grupo en la falla `GROUP_STATUS_*` | Con el prefijo `55` | El ID del grupo, sin prefijo |
+| Formato estándar | Sin el código | `contents[0].state.errorCode`, cuando la falla tiene código |
+| `DeliveryCallback` solo con `errorCode` en el formato estándar | Éxito | Falla |
+
+El mensaje común de grupo no cambia.
+
+### Qué hacer
+
+- Si tratas la falla de un estado por `error`, pasa a tratarla por `errorCode`.
+- Si comparas el `phone` de un estado, acepta `status@broadcast` y el ID de grupo sin `55`.
+- Acepta el campo nuevo `errorCode` en un parser estricto.
+
+Consulta [Falla de envío en el formato `Z_API`](/es/webhooks/payloads#falla-de-envío-en-el-formato-z_api-whatsapp-web).
+
+</Update>
+
+<Update label="21/12/2026" description="Apps OAuth: autorización en pasos, cuenta de servicio, logo, manifiesto, sellos y avisos por correo">
+
+Los cambios de abajo entraron en producción el 21/12/2026.
+
+## Apps OAuth: nuevos recursos
+
+| | Antes | Después |
+|---|---|---|
+| Pantalla de autorización | Una sola pantalla | Cuatro pasos: workspace, canal, permisos y revisión, con el logo y los sellos de la app. Los parámetros del pedido y del retorno no cambian |
+| Scope por encima del techo de las Reglas de apps | Descartado en la autorización | Queda guardado en la conexión y pasa a valer, sin nueva autorización, cuando el techo sube. El `scope` del refresh sigue la política, dentro de lo que pidió la app |
+| Access token | Sin `app_id`, `installation_id` ni `gty` | También las claims `app_id`, `installation_id` (igual a `grant_id`) y `gty` |
+| Token emitido antes de una suspensión de la app | — | Sigue rechazado después de que la app se reactiva. Renuévalo |
+| Cuenta de servicio | — | `grant_type=client_credentials` con credencial `svc_`, para que tu servidor use la API de su propio workspace sin inicio de sesión. Los metadatos pasan a listar `client_credentials` |
+| App en prueba nunca publicada | Todo cambio iba al borrador y pedía **Liberar versión** | Los cambios valen en el momento. Después de la primera publicación, el borrador vuelve a valer |
+| Logo de la app | — | PNG cuadrado, de 128 a 1.024 px, hasta 256 KB. En la app verificada, cambiar el logo pasa por la revisión |
+| Manifiesto | — | Exportar, importar y crear apps con el archivo `omni-app.json` |
+| Sellos y nombres | — | Sellos **Oficial** y **Desarrollado por**. Un nombre de app o de editor con marca reservada se rechaza |
+| Tienda de apps | — | Pestaña **De tu workspace**, con tus apps en prueba y las publicadas solo por enlace |
+| Avisos por correo | — | Quien gestiona las apps del workspace recibe un correo cuando una app se conecta, se desconecta, está por expirar o expiró |
+
+### Qué hacer
+
+- Si tu parser del access token es estricto, acepta las claims nuevas.
+- No cuentes con un `scope` fijo durante la vida de la conexión: lee el `scope` de cada renovación.
+- Para el nombre de la app o del editor, evita las [marcas reservadas](/es/apps/publish#nombres-reservados).
+
+Consulta [Cuenta de servicio](/es/apps/service-account), [Gestionar la app](/es/apps/manage) y [Autorización y token](/es/apps/authorization).
+
+</Update>
+
+<Update label="21/12/2026" description="Apps OAuth: Mis apps, canal elegido en la conexión, eventos de la app y Tienda de apps">
+
+Los cambios de abajo entraron en producción el 21/12/2026.
+
+## Apps OAuth desde el panel
+
+Antes, el equipo de {projectName} registraba las apps OAuth, y la conexión alcanzaba todos los canales del workspace. Ahora el workspace que participa en el programa de desarrolladores crea y publica sus propias apps.
+
+| | Antes | Después |
+|---|---|---|
+| Registro de la app | Por el equipo de {projectName} | En **Mis apps**, en el panel, con versiones y **Liberar versión** |
+| Canal de la conexión | Todos los canales del workspace | Un canal, elegido en la pantalla de autorización. Cada canal es una conexión |
+| Respuesta del token | Solo los campos estándar de OAuth | También `grant_id`, `workspace_id` e `instance_ids`; el access token trae la claim `instance_ids` |
+| Eventos | — | Una URL de eventos en la app, firmada, con los eventos del canal de cada conexión y los eventos de ciclo de vida `APP_CONNECTION_*` |
+| Configuración pendiente | — | `POST /oauth2/setup` avisa que la conexión todavía necesita un paso en tu app |
+| Publicación | — | Envío a revisión del equipo, con publicación en la Tienda de apps o solo por enlace |
+
+Una conexión hecha antes del 21/12/2026 sigue alcanzando el workspace entero hasta que se autorice de nuevo.
+
+### Qué hacer
+
+- Lee el canal de la conexión en `instance_ids` en la respuesta del token y trata el `404` en un canal fuera de la conexión.
+- Si tu parser de la respuesta del token es estricto, acepta los campos nuevos.
+- Para recibir eventos, configura la URL de eventos de la app y verifica la firma.
+
+Consulta [Apps OAuth](/es/apps/introduction).
+</Update>
+
+<Update label="17/12/2026" description="IAs (MCP): confirmación de una persona en el envío después de leer contenido de terceros">
+
+El cambio de abajo entró en producción el 17/12/2026.
+
+## Envío por el MCP después de leer contenido de terceros: confirmación en el panel
+
+Cuando la IA lee contenido que no escribió el workspace, como el contenido de una plantilla o un mensaje de error de Meta, la conexión queda marcada por 24 horas.
+
+| | Antes | Después |
+|---|---|---|
+| IA con la conexión marcada llama a una herramienta de envío | El envío se rechazaba | La IA recibe un enlace de confirmación. Quien autorizó la IA abre el enlace en el panel, confirma su identidad, y la IA repite el envío, que sale una vez |
+| Validez del enlace | — | 10 minutos, para el mismo mensaje |
+
+Desde el 18/12/2026, la IA que repite el envío con un enlace vencido recibe un enlace nuevo, en lugar de un error.
+
+### Qué hacer
+
+- Si tu IA muestra un enlace de confirmación, revisa que se abra en `app.omni.z-api.io` antes de confirmar.
+- Si la IA solo necesita consultar, deja sin marcar los permisos de modificar y de enviar en las reglas de las IAs.
+
+Mira [Contenido de terceros y confirmación](/es/security/mcp#contenido-de-terceros-y-confirmación).
+
+</Update>
+
+<Update label="16/12/2026" description="Niveles de entrega de webhooks y status en el formato por defecto en la cola de su propio mensaje">
+
+Los cambios de abajo entraron en producción el 16/12/2026.
+
+## Niveles de entrega de webhooks: un endpoint lento no atrasa a los demás
+
+Cada webhook pasó a estar en un nivel de entrega. Un webhook cuyo endpoint tarda en responder va a una cola propia y deja de atrasar las entregas de los otros webhooks.
+
+| | Antes | Después |
+|---|---|---|
+| Endpoint con tiempo promedio de respuesta por encima de 1 segundo en un minuto | Sus entregas compartían la cola con las de los otros webhooks y podían atrasarlas | El webhook pasa al nivel **medio**, con cola propia. Sus entregas pueden llegar con más retraso, y las de los otros webhooks no lo esperan |
+| Vuelta | — | El webhook vuelve al normal después de 10 minutos saludable, con la cola del nivel vacía |
+| `GET /v1/webhooks/health` | Sin el nivel | Campo nuevo `deliveryTier` en cada webhook: `null` en el normal, o `tier`, `since` y `avgLatencyMs` en el medio. La respuesta de [Reactivar webhook](/es/webhooks/reactivate-webhook) también trae el campo, siempre `null` |
+| Panel | Sin el nivel | Etiqueta "Entrega en nivel medio" en la lista de webhooks |
+
+Por ahora, solo el nivel medio está activo. El webhook que cumple la regla del nivel lento queda en el medio, y el correo del nivel lento no se envía.
+
+En la cola del nivel, el plazo de 23 horas desde el evento sigue valiendo. Una entrega que espera más que eso no se envía y aparece en la central con el status `EXPIRED`, aun sin ningún intento antes.
+
+El cuerpo, los headers, la firma, los nuevos intentos y la suspensión no cambian.
+
+### Qué hacer
+
+- Responde `2xx` en cuanto recibas el evento, en bastante menos de 1 segundo, y procesa después.
+- Si lees `GET /v1/webhooks/health` con un parser estricto, acepta el campo nuevo `deliveryTier`.
+- Si tratas el `EXPIRED` de la central, no cuentes con un intento anterior.
+
+Consulta [Cómo funciona la entrega de webhooks](/es/webhooks/how-delivery-works#niveles-de-entrega) y [Ver la salud de los webhooks](/es/webhooks/webhooks-health).
+
+## Status en el formato por defecto: entregados en la cola de su propio mensaje
+
+El cambio del 15/12 para el formato `Z_API` pasó a valer también para los status en el formato por defecto.
+
+| | Antes | Después |
+|---|---|---|
+| Status de mensajes diferentes del mismo contacto, al mismo webhook | Entregados uno tras otro, en la cola del contacto | Entregados en paralelo, cada uno en la cola de su propio mensaje |
+| Status del mismo mensaje | En orden | En orden |
+| Status de un mensaje que todavía se está entregando al mismo webhook | En la cola del contacto, después del mensaje | Espera a su propio mensaje |
+
+El orden de llegada entre mensajes diferentes no está garantizado, como antes.
+
+### Qué hacer
+
+- Ordena por la hora del evento, que viene en el cuerpo, y no por la hora de llegada.
+- Para los status, solo avanza: ignora un status más antiguo que el que ya guardaste.
+
+Consulta [El orden de llegada no está garantizado](/es/webhooks/delivery#el-orden-de-llegada-no-está-garantizado).
+
+</Update>
+
+<Update label="15/12/2026" description="Status en el formato Z_API en la cola de su propio mensaje">
+
+El cambio de abajo entró en producción el 15/12/2026.
+
+## Status en el formato `Z_API`: entregados en la cola de su propio mensaje
+
+Vale para el `MessageStatusCallback` con un id en `data.ids`.
+
+| | Antes | Después |
+|---|---|---|
+| Status de mensajes diferentes del mismo contacto, al mismo webhook | Entregados uno tras otro, en la cola del contacto | Entregados en paralelo, cada uno en la cola de su propio mensaje |
+| Status del mismo mensaje | En orden | En orden |
+| Status de un mensaje que todavía se está entregando al mismo webhook | En la cola del contacto, después del mensaje | Espera a su propio mensaje |
+
+Así, en una ráfaga de status de un mismo contacto, el status de un mensaje ya no espera los status de los otros. El orden de llegada entre mensajes diferentes no está garantizado, como antes.
+
+### Qué hacer
+
+- Ordena por la hora del evento, que viene en el cuerpo, y no por la hora de llegada.
+- Para los status, solo avanza: ignora un status más antiguo que el que ya guardaste.
+
+Consulta [El orden de llegada no está garantizado](/es/webhooks/delivery#el-orden-de-llegada-no-está-garantizado).
+
+</Update>
+
+<Update label="13/12/2026" description="Parámetro inválido en template NAMED">
 
 En un template con `parameter_format` `NAMED`, el envío con un parámetro de texto inválido pasa a ser rechazado antes de llegar a Meta. El cambio vale para la API Omni y para la ruta compatible Z-API.
 
@@ -25,6 +273,92 @@ En un template con `parameter_format` `NAMED`, el envío con un parámetro de te
 ### Qué hacer
 
 En un template `NAMED`, envíe `parameter_name` con el nombre de la variable y `text` con valor en cada parámetro de texto. Vea [Variables del template](/es/messages/send-template#variables-del-template).
+
+</Update>
+
+<Update label="08/12/2026" description="Errores de multimedia por URL en la Meta Cloud API">
+
+El cambio de abajo entró en producción el 08/12/2026.
+
+## Envío de multimedia por URL: la Meta Cloud API informa el motivo cuando la URL no sirve
+
+Al enviar multimedia por URL en un canal Meta Cloud API (`META_WHATSAPP`, incluso en coexistencia), la API descarga el archivo durante la solicitud. Cuando la URL es el problema, la respuesta ahora dice el motivo. El mensaje no se envía, y el cuerpo nunca trae la URL enviada.
+
+| | Antes | Después |
+|---|---|---|
+| Cualquier fallo de descarga | `502` `INTEGRATION_ERROR` con `subCode` `MEDIA_PROCESSING_FAILED` y `message` `"Message sending failed"` | Cuando la URL es el problema: `400` `VALIDATION_ERROR` con `subCode` `MEDIA_URL_UNREACHABLE`, `MEDIA_INVALID_URL` o `MEDIA_TOO_LARGE` |
+| Fallo pasajero (origen con error 5xx, tiempo agotado, DNS, red) | El mismo `502` | `502` `INTEGRATION_ERROR` con `subCode` `MEDIA_DOWNLOAD_FAILED` |
+
+El cambio es solo de la Meta Cloud API. En WhatsApp Web y en los demás canales, la API acepta el envío con `200` y el fallo llega después, por el estado del mensaje.
+
+### Qué hacer
+
+- Ante un `400`, corrija la URL en lugar de repetir la llamada: la misma URL falla de nuevo. La URL debe ser `https`, pública y la dirección final del archivo, sin redirección.
+- Ante un `502` con `MEDIA_DOWNLOAD_FAILED`, puede intentar de nuevo.
+- Si su integración trataba el `502` con `MEDIA_PROCESSING_FAILED` en este caso, trate también los `400` de arriba y `MEDIA_DOWNLOAD_FAILED`.
+- Trate el error por `code` y `subCode`. El `message` mezcla inglés y portugués y puede cambiar.
+
+Consulte [Multimedia por URL](/es/messages/introduction#multimedia-por-url).
+
+</Update>
+
+<Update label="04/12/2026" description="IAs (MCP): envío de mensajes y área propia en el panel">
+
+Los cambios de abajo entraron en producción el 04/12/2026.
+
+## Envío de mensajes por el MCP
+
+| | Antes | Después |
+|---|---|---|
+| Herramientas de envío | Ninguna: el MCP no enviaba mensajes | `messages_send_text`, `messages_send_media` y `messages_send_template`, con el permiso **Enviar mensajes y plantillas** |
+| Quién habilita el envío | — | Quien puede permitir escritura a IAs y ve el token de los canales, con el cliente habilitado para escribir y sin lista de IP en el workspace |
+| Límite diario | — | El envío cuenta en el **Límite de mensajes por día por conexión** de las reglas de las IAs |
+
+## IAs en un área propia del panel
+
+Las IA salieron de Apps conectadas y pasaron al área **IAs**, con las pantallas **IAs conectadas**, **Conectar una IA** y **Reglas de las IAs**. Las reglas y las conexiones no cambiaron.
+
+### Qué hacer
+
+- Nada, si tu IA solo consulta. Para enviar, marca **Enviar mensajes y plantillas** en las reglas de las IAs y autoriza la IA de nuevo.
+
+Mira [Conectar una IA (MCP)](/es/security/mcp).
+
+</Update>
+
+<Update label="03/12/2026" description="Paridad con Z-API en WhatsApp Web, API nueva de newsletters, comunidades y etiquetas, edición de mensajes y estado entregado de Meta">
+
+Los cambios de abajo entraron en producción el 03/12/2026.
+
+## Paridad con Z-API en WhatsApp Web: 47 rutas en la ruta compatible
+
+La [ruta compatible Z-API](/es/z-api/introduction) pasó a atender, **solo en canales WhatsApp Web** (`Z_API_WHATSAPP`), las familias que figuraban como "Aún no" en [Limitaciones](/es/z-api/limitations):
+
+- [Canales (newsletter)](/es/z-api/newsletter/introduction), [comunidades](/es/z-api/communities/introduction), [etiquetas](/es/z-api/tags/introduction), [listas de difusión](/es/z-api/broadcast/introduction) y [privacidad](/es/z-api/privacy/introduction).
+- [Modificar chat y notas](/es/z-api/chats/introduction).
+
+En los demás tipos de canal, las rutas responden `422`. Con una Secret Key de acceso restringido, cada ruta pide el permiso indicado en su página. Consulta los avisos de limitación de cada familia: eliminar y limpiar valen solo en el dispositivo, {projectName} guarda el historial, y vincular grupos a comunidades en masa puede causar un bloqueo.
+
+## API nueva: newsletters, comunidades, etiquetas, listas de difusión, privacidad y chats
+
+Seis grupos nuevos en `/v1/channels/{channelId}/...`, en el formato de Omni, solo en WhatsApp Web: [Newsletters](/es/newsletters/introduction), [Comunidades](/es/communities/introduction), [Etiquetas](/es/labels/introduction), [Listas de difusión](/es/broadcast-lists/introduction), [Privacidad](/es/privacy/introduction) y [Chats](/es/chats/introduction). Las apps OAuth y el MCP solo consultan las capacidades de cada grupo.
+
+## Editar un mensaje por la ruta compatible
+
+El `editMessageId` de `send-text` pasó a editar un mensaje de texto en canales WhatsApp Web, hasta 15 minutos después del envío. Antes, se rechazaba con `422`. **No disponible por ahora:** la edición no responde en producción, y la llamada termina en `504` después de 60 segundos. La corrección está en curso: no uses `editMessageId` hasta que este aviso salga. Consulta [Editar un mensaje](/es/z-api/messages/send-text#editar-un-mensaje).
+
+## Estado entregado de Meta en el webhook "al cambiar el estado"
+
+En canales Meta, el `delivered` de Meta pasó a llegar también en "al cambiar el estado" (`MESSAGE_STATUS`), como `MessageStatusCallback` con `RECEIVED` (en el formato `Z_API`, `status` es `RECEIVED`). Sigue llegando en "al enviar" como `DeliveryCallback`.
+
+| | Antes | Después |
+|---|---|---|
+| Al cambiar el estado | Sin `RECEIVED` | Con `RECEIVED` |
+| Al enviar | `DeliveryCallback` | `DeliveryCallback`, igual |
+
+### Qué hacer
+
+Quien se suscribe a los dos grupos recibe el mismo "entregado" dos veces: une el evento al mensaje por su identificador y por el estado. El `RECEIVED` puede llegar después del `READ`. Consulta [Entregado en la Meta Cloud API](/es/webhooks/payloads#entregado-en-la-meta-cloud-api).
 
 </Update>
 

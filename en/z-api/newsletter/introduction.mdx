@@ -1,0 +1,117 @@
+---
+title: "Z-API · Introduction to newsletters"
+sidebarTitle: "Introduction to newsletters"
+description: "The 19 Z-API newsletter routes (WhatsApp channels), on WhatsApp Web only"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiChannelMatrix } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-en.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  In the Omni API: [Newsletters](/en/newsletters/introduction).
+</Note>
+
+## Overview
+
+This section documents the 19 newsletter routes of Z-API that {projectName} serves in Z-API Compatibility: list, search, create and change newsletters, invite and manage who administers them, follow, mute and delete. The path (`/instances/` or `/channels/`, followed by `/{id}/token/{token}/` and the route), the parameters, the body and the response format are Z-API's. The only change in your application is still the base URL and the authentication header.
+
+The newsletter routes work only on **WhatsApp Web** channels. On the other channels, including **WhatsApp Official** (Meta's official API), they answer `422`.
+
+The response is the one Z-API gave, with the same status and the same body. The statuses and examples on each page follow the Z-API documentation.
+
+## Availability by channel
+
+<ZapiChannelMatrix family="newsletter" lang="en" />
+
+{/* agent-text:start — gerado por scripts/agent-text.mjs; não edite à mão */}
+<Visibility for="agents">
+
+**Query**
+
+| Route | WhatsApp Web | WhatsApp Official | Other channels |
+|---|---|---|---|
+| [`GET /newsletter`](/en/z-api/newsletter/newsletter-list) | Yes | No | No |
+| [`GET /newsletter/metadata/{newsletterId}`](/en/z-api/newsletter/newsletter-metadata) | Yes | No | No |
+| [`GET /newsletter/subscribers/{newsletterId}`](/en/z-api/newsletter/newsletter-subscribers) | Yes | No | No |
+| [`POST /search-newsletter`](/en/z-api/newsletter/search-newsletter) | Yes | No | No |
+
+**Create and edit**
+
+| Route | WhatsApp Web | WhatsApp Official | Other channels |
+|---|---|---|---|
+| [`POST /create-newsletter`](/en/z-api/newsletter/create-newsletter) | Yes | No | No |
+| [`POST /update-newsletter-name`](/en/z-api/newsletter/update-newsletter-name) | Yes | No | No |
+| [`POST /update-newsletter-description`](/en/z-api/newsletter/update-newsletter-description) | Yes | No | No |
+| [`POST /update-newsletter-picture`](/en/z-api/newsletter/update-newsletter-picture) | Yes | No | No |
+| [`POST /newsletter/settings/{newsletterId}`](/en/z-api/newsletter/update-newsletter-config) | Yes | No | No |
+| [`DELETE /delete-newsletter`](/en/z-api/newsletter/delete-newsletter) | Yes | No | No |
+
+**Admins**
+
+| Route | WhatsApp Web | WhatsApp Official | Other channels |
+|---|---|---|---|
+| [`POST /newsletter/accept-admin-invite/{newsletterId}`](/en/z-api/newsletter/accept-newsletter-admin-invite) | Yes | No | No |
+| [`POST /newsletter/remove-admin/{newsletterId}`](/en/z-api/newsletter/newsletter-remove-admin) | Yes | No | No |
+| [`POST /send-newsletter-admin-invite`](/en/z-api/newsletter/send-newsletter-admin-invite) | Yes | No | No |
+| [`POST /newsletter/revoke-admin-invite/{newsletterId}`](/en/z-api/newsletter/newsletter-revoke-admin-invite) | Yes | No | No |
+| [`POST /newsletter/transfer-ownership/{newsletterId}`](/en/z-api/newsletter/transfer-newsletter-ownership) | Yes | No | No |
+
+**Follow and mute**
+
+| Route | WhatsApp Web | WhatsApp Official | Other channels |
+|---|---|---|---|
+| [`PUT /follow-newsletter`](/en/z-api/newsletter/follow-newsletter) | Yes | No | No |
+| [`PUT /unfollow-newsletter`](/en/z-api/newsletter/unfollow-newsletter) | Yes | No | No |
+| [`PUT /mute-newsletter`](/en/z-api/newsletter/mute-newsletter) | Yes | No | No |
+| [`PUT /unmute-newsletter`](/en/z-api/newsletter/unmute-newsletter) | Yes | No | No |
+
+</Visibility>
+{/* agent-text:end */}
+
+On channels that are not WhatsApp Web, the routes answer:
+
+```json
+{ "error": "newsletter route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances" }
+```
+
+`<TYPE>` is the channel type, such as `META_WHATSAPP`. A channel without a type gets `newsletter route is not available for this channel type; available only on Z-API (WhatsApp Web) instances`.
+
+## What a newsletter is
+
+Newsletter is the technical name of what WhatsApp calls a channel: a broadcast where admins publish and followers receive. Do not confuse it with the {projectName} channel, which is the integration of your number. In this section, "newsletter" is always the WhatsApp channel.
+
+## Newsletter ID
+
+The ID always ends with `@newsletter`, such as `999999999999999999@newsletter`.
+
+- Get the ID from [List newsletters](/en/z-api/newsletter/newsletter-list) or from the response of [Create newsletter](/en/z-api/newsletter/create-newsletter) and use the value as you received it.
+- On routes with `{newsletterId}` in the path, the value has 1 to 128 visible characters, without `/`, `\`, `?`, `#` or `%`. Otherwise, the route answers `400` with `invalid path parameter`.
+
+## Limits
+
+The body accepts up to 1 MiB. On [Update newsletter picture](/en/z-api/newsletter/update-newsletter-picture), it accepts up to 10 MiB.
+
+## API key permission
+
+A Secret Key with restricted access needs `channels:read` for the routes that only query ([List newsletters](/en/z-api/newsletter/newsletter-list), [Newsletter metadata](/en/z-api/newsletter/newsletter-metadata), [List newsletter followers](/en/z-api/newsletter/newsletter-subscribers), [Search newsletters](/en/z-api/newsletter/search-newsletter)), `messages:send` for [Send admin invite](/en/z-api/newsletter/send-newsletter-admin-invite) and `channels:write` for the others. Without the permission, the API answers `403` with `credential.scope.denied`. See [Authentication](/en/authentication#permissions).
+
+## Common errors
+
+All {projectName} errors have the format `{"error": "<message>"}`. The ones that apply to the routes in this section:
+
+| Status | `error` | When |
+|---|---|---|
+| `404` | `instance not found` | Wrong channel id or token. Authentication is in [Authentication](/en/z-api/authentication). |
+| `403` | `Secret key scope does not allow this route` | The key has restricted access and lacks the route permission. |
+| `422` | `instance subscription is not active` | The channel subscription is not active. |
+| `422` | `newsletter route is not available for <TYPE> channels; available only on Z-API (WhatsApp Web) instances` | Channel that is not WhatsApp Web. [Send admin invite](/en/z-api/newsletter/send-newsletter-admin-invite) has its own message. |
+| `400` | `invalid path parameter` | Empty path parameter, longer than 128 characters or with an invalid character (`/`, `\`, `?`, `#` or `%`). |
+| `400` | `request body is too large` | The body exceeds the route limit: 1 MiB; 10 MiB on Update newsletter picture. |
+| `400` | `invalid request body` | The request body could not be read. |
+| `502` | `failed to reach the Z-API instance` | The WhatsApp Web channel did not answer. |
+| `502` | `the Z-API instance answer is too large: use page and pageSize` | The response is too large for the relay. Where the route has `page` and `pageSize`, use both. |
+
+When Z-API refuses the operation, its status and body come through as they came, in the Z-API format.
