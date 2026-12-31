@@ -11,9 +11,9 @@ Esta página registra as mudanças do {projectName} que alteram o que a sua inte
   Trate a sua integração por `status`, `error`, `code` e `subCode`. O texto de `message` é para leitura humana e pode mudar sem aviso.
 </Info>
 
-<Update label="Data a definir" description="Status do WhatsApp no número e em grupo, e errorCode no webhook de entrega">
+<Update label="28/12/2026" description="Status do WhatsApp no número e em grupo, e errorCode no webhook de entrega">
 
-A mudança abaixo vale a partir da data em que entrar em produção. Esta entrada será datada antes de ser publicada.
+A mudança abaixo entrou em produção em 28/12/2026.
 
 ## Status do WhatsApp no número e em grupo
 
@@ -48,6 +48,88 @@ A mensagem comum de grupo não muda.
 - Aceite o campo novo `errorCode` num parser estrito.
 
 Veja [Falha de envio no formato `Z_API`](/webhooks/payloads#falha-de-envio-no-formato-z_api-whatsapp-web).
+
+</Update>
+
+<Update label="21/12/2026" description="Apps OAuth: autorização em passos, conta de serviço, logo, manifesto, selos e avisos por e-mail">
+
+As mudanças abaixo entraram em produção em 21/12/2026.
+
+## Apps OAuth: novos recursos
+
+| | Antes | Depois |
+|---|---|---|
+| Tela de autorização | Uma tela só | Quatro passos: workspace, canal, permissões e revisão, com a logo e os selos do app. Os parâmetros do pedido e do retorno não mudam |
+| Escopo acima do teto das Regras de apps | Descartado na autorização | Fica guardado na conexão e passa a valer, sem nova autorização, quando o teto sobe. O `scope` do refresh segue a política, dentro do que o app pediu |
+| Access token | Sem `app_id`, `installation_id` e `gty` | Também as claims `app_id`, `installation_id` (igual a `grant_id`) e `gty` |
+| Token emitido antes de uma suspensão do app | — | Continua recusado depois de o app ser reativado. Renove pelo refresh |
+| Conta de serviço | — | `grant_type=client_credentials` com credencial `svc_`, para o seu servidor usar a API do próprio workspace sem login. Os metadados passam a listar `client_credentials` |
+| App em teste nunca publicado | Toda alteração ia para o rascunho e pedia **Liberar versão** | As alterações valem na hora. Depois da primeira publicação, o rascunho volta a valer |
+| Logo do app | — | PNG quadrado, de 128 a 1.024 px, até 256 KB. No app verificado, trocar a logo passa pela revisão |
+| Manifesto | — | Exportar, importar e criar apps pelo arquivo `omni-app.json` |
+| Selos e nomes | — | Selos **Oficial** e **Desenvolvido por**. Nome do app ou do editor com marca reservada é recusado |
+| Loja de apps | — | Aba **Do seu workspace**, com os seus apps em teste e publicados só por link |
+| Avisos por e-mail | — | Quem gerencia os apps do workspace recebe e-mail quando um app é conectado, desconectado, está para expirar ou expirou |
+
+### O que fazer
+
+- Se o seu parser do access token é estrito, aceite as claims novas.
+- Não conte com o `scope` fixo durante a vida da conexão: leia o `scope` de cada renovação.
+- Para o nome do app ou do editor, evite as [marcas reservadas](/apps/publish#nomes-reservados).
+
+Veja [Conta de serviço](/apps/service-account), [Gerenciar o app](/apps/manage) e [Autorização e token](/apps/authorization).
+
+</Update>
+
+<Update label="21/12/2026" description="Apps OAuth: Meus apps, canal escolhido na conexão, eventos do app e Loja de apps">
+
+As mudanças abaixo entraram em produção em 21/12/2026.
+
+## Apps OAuth pelo painel
+
+Antes, os apps OAuth eram cadastrados pela equipe do {projectName}, e a conexão alcançava todos os canais do workspace. Agora o workspace que participa do programa de desenvolvedores cria e publica os próprios apps.
+
+| | Antes | Depois |
+|---|---|---|
+| Cadastro do app | Pela equipe do {projectName} | Em **Meus apps**, no painel, com versões e **Liberar versão** |
+| Canal da conexão | Todos os canais do workspace | Um canal, escolhido na tela de autorização. Cada canal é uma conexão |
+| Resposta do token | Só os campos padrão do OAuth | Também `grant_id`, `workspace_id` e `instance_ids`; o access token traz a claim `instance_ids` |
+| Eventos | — | Uma URL de eventos no app, assinada, com os eventos do canal de cada conexão e os eventos de ciclo de vida `APP_CONNECTION_*` |
+| Configuração pendente | — | `POST /oauth2/setup` avisa que a conexão ainda precisa de um passo no seu app |
+| Publicação | — | Envio para revisão da equipe, com publicação na Loja de apps ou só por link |
+
+Uma conexão feita antes de 21/12/2026 continua alcançando o workspace inteiro até ser autorizada de novo.
+
+### O que fazer
+
+- Leia o canal da conexão em `instance_ids` na resposta do token e trate `404` num canal fora da conexão.
+- Se o seu parser da resposta do token é estrito, aceite os campos novos.
+- Para receber eventos, configure a URL de eventos do app e confira a assinatura.
+
+Veja [Apps OAuth](/apps/introduction).
+</Update>
+
+<Update label="17/12/2026" description="IAs (MCP): confirmação por pessoa no envio depois de ler conteúdo de terceiro">
+
+A mudança abaixo entrou em produção em 17/12/2026.
+
+## Envio pelo MCP depois de ler conteúdo de terceiro: confirmação no painel
+
+Quando a IA lê conteúdo que não foi escrito pelo workspace, como o conteúdo de um template ou uma mensagem de erro da Meta, a conexão fica marcada por 24 horas.
+
+| | Antes | Depois |
+|---|---|---|
+| IA com a conexão marcada chama uma ferramenta de envio | O envio era recusado | A IA recebe um link de confirmação. Quem autorizou a IA abre o link no painel, confirma a identidade, e a IA repete o envio, que sai uma vez |
+| Validade do link | — | 10 minutos, para a mesma mensagem |
+
+Desde 18/12/2026, a IA que repete o envio com um link vencido recebe um link novo, em vez de um erro.
+
+### O que fazer
+
+- Se a sua IA mostrar um link de confirmação, confira que ele abre em `app.omni.z-api.io` antes de confirmar.
+- Se a IA só precisa consultar, deixe as permissões de alterar e de enviar desmarcadas nas regras das IAs.
+
+Veja [Conteúdo de terceiro e confirmação](/security/mcp#conteúdo-de-terceiro-e-confirmação).
 
 </Update>
 
@@ -149,6 +231,30 @@ A mudança é só da Meta Cloud API. No WhatsApp Web e nos demais canais, a API 
 - Trate o erro por `code` e `subCode`. O `message` mistura inglês e português e pode mudar.
 
 Veja [Mídia por URL](/messages/introduction#mídia-por-url).
+
+</Update>
+
+<Update label="04/12/2026" description="IAs (MCP): envio de mensagens e área própria no painel">
+
+As mudanças abaixo entraram em produção em 04/12/2026.
+
+## Envio de mensagens pelo MCP
+
+| | Antes | Depois |
+|---|---|---|
+| Ferramentas de envio | Nenhuma: o MCP não enviava mensagens | `messages_send_text`, `messages_send_media` e `messages_send_template`, com a permissão **Enviar mensagens e templates** |
+| Quem libera o envio | — | Quem pode liberar escrita para IAs e vê o token dos canais, com o cliente liberado para escrever e sem lista de IPs no workspace |
+| Limite diário | — | O envio conta no **Limite de mensagens por dia por conexão** das regras das IAs |
+
+## IAs numa área própria do painel
+
+As IAs saíram de Apps conectados e foram para a área **IAs**, com as telas **IAs conectadas**, **Conectar uma IA** e **Regras das IAs**. As regras e as conexões não mudaram.
+
+### O que fazer
+
+- Nada, se a sua IA só consulta. Para enviar, marque **Enviar mensagens e templates** nas regras das IAs e autorize a IA de novo.
+
+Veja [Conectar uma IA (MCP)](/security/mcp).
 
 </Update>
 

@@ -1,0 +1,60 @@
+---
+title: "Setup pending"
+description: "Tell Omni Z-API that the connection still needs a step in your app, with the link for the customer to continue"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Use it when your app still needs a step after authorization: choosing an inbox, entering a key, finishing a sign-up. Without this notice, the connection already shows as active in **Connected apps** while the customer is still on your setup screen.
+
+<Steps>
+  <Step title="Report that it is pending">
+    After exchanging the code for the token, call `POST https://auth.omni.z-api.io/oauth2/setup` with `status=pending` and the link for the customer to continue.
+  </Step>
+  <Step title="The customer sees the notice">
+    In {projectName}, the connection shows the **Setup pending** badge and the **Continue setup** button, which opens your link in another tab. Only the person who authorized sees the button.
+  </Step>
+  <Step title="Report that it is done">
+    When the customer finishes, call the same route with `status=complete`. The badge goes away.
+  </Step>
+</Steps>
+
+<CodeGroup>
+
+```bash Report pending
+curl -X POST https://auth.omni.z-api.io/oauth2/setup \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  --data-urlencode "token=$REFRESH_TOKEN" \
+  --data-urlencode "status=pending" \
+  --data-urlencode "continue_uri=https://crm.exemplo.com.br/omni/configurar?conexao=abc123" \
+  --data-urlencode "expires_in=1800"
+```
+
+```bash Complete
+curl -X POST https://auth.omni.z-api.io/oauth2/setup \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  --data-urlencode "token=$REFRESH_TOKEN" \
+  --data-urlencode "status=complete"
+```
+
+</CodeGroup>
+
+## Rules
+
+- The caller is your server, with HTTP Basic (`client_id` and `client_secret`). A public app, without a secret, does not use this route: it gets `401`.
+- `token`: the connection's access token or refresh token. It must belong to your app and to an active connection.
+- `continue_uri`: required with `pending`. `https`, up to 2,048 characters, no fragment, and on the same host as one of the app's redirect URIs.
+- `expires_in`: optional, from 60 to 86,400 seconds. Without it, 30 minutes.
+- The pending state is only a notice: the token and the events keep working, so your setup step can use them. After the deadline, the badge goes away and the connection stays active. If your app gives up on the setup, revoke the token.
+- Repeating `pending` replaces the link and the deadline. Repeating `complete` responds `204`.
+- Up to 60 notices per minute per app.
+
+## Responses
+
+| Status | Body | When |
+|---|---|---|
+| `204` | — | Notice saved (`pending`) or pending state closed (`complete`) |
+| `400` | `{"error": "invalid_request"}` | `token` or `status` missing; `continue_uri` or `expires_in` outside the rules; link host different from the app's redirect URIs |
+| `400` | `{"error": "invalid_token"}` | Unknown token, from another app, or from a connection that is not active |
+| `401` | `{"error": "invalid_client"}` | No Basic, wrong secret, or public app |
+| `429` | `{"error": "temporarily_unavailable"}` | More than 60 notices in the minute. Comes with `Retry-After: 60` |

@@ -1,0 +1,101 @@
+---
+title: "Gestionar la app"
+description: "Logo de la app, manifiesto omni-app.json para exportar, importar y crear apps, y quién está conectado a la app"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+En [Mis apps](https://app.omni.z-api.io/app/developer-apps), además del registro y de las [versiones](/es/apps/introduction#versiones-de-la-app), cada app tiene el logo, el manifiesto y el resumen de quién está conectado. Solo quien gestiona las apps del workspace modifica; quien solo ve las apps consulta.
+
+## Logo de la app
+
+El logo aparece en la Tienda de apps, en **Apps conectadas**, en los pedidos de aprobación y en la pantalla de autorización. Sin logo, aparece la inicial del nombre.
+
+| Regla | Valor |
+|---|---|
+| Formato | PNG. El tipo se verifica por el contenido del archivo, no por la extensión |
+| Proporción | Cuadrada |
+| Tamaño | De 128 a 1.024 px |
+| Peso | Hasta 256 KB |
+
+- Envía el archivo en la sección **Logo de la app**. Para quitarlo, usa **Quitar logo**.
+- El logo sigue la [versión de la app](/es/apps/introduction#versiones-de-la-app): en la app que usa borrador, el logo nuevo va al borrador y aparece cuando liberas la versión. En la app en prueba que edita directamente, vale en el momento.
+- Hay un solo logo. La ficha de la tienda no tiene logo propio: la tienda usa el logo de la app.
+- Fuera de tu workspace, el logo solo aparece cuando la app está publicada y verificada.
+- En la app publicada y verificada, cambiar o quitar el logo pasa por la revisión del equipo. Consulta [Qué reabre la revisión](/es/apps/publish#qué-reabre-la-revisión).
+
+## Manifiesto `omni-app.json`
+
+El manifiesto es el registro de la app en un archivo JSON. Úsalo para guardar la app en tu repositorio, revisar cambios y crear la misma app en otro workspace.
+
+```json omni-app.json
+{
+  "manifestVersion": 1,
+  "label": "v1.4",
+  "app": {
+    "name": "CRM Exemplo",
+    "confidential": true,
+    "grantTypes": ["authorization_code", "refresh_token"],
+    "redirectUris": ["https://crm.exemplo.com.br/oauth/omni/retorno"],
+    "scopes": ["channels:read", "messages:send", "messages:read"],
+    "publication": {
+      "publisherName": "Exemplo Sistemas",
+      "homepageUrl": "https://crm.exemplo.com.br",
+      "privacyUrl": "https://crm.exemplo.com.br/privacidade",
+      "supportEmail": "suporte@exemplo.com.br"
+    },
+    "events": {
+      "url": "https://crm.exemplo.com.br/omni/eventos",
+      "types": ["MESSAGE_RECEIVED", "MESSAGE_STATUS"]
+    }
+  }
+}
+```
+
+| Campo | Regla |
+|---|---|
+| `manifestVersion` | Obligatorio. Hoy, solo `1` |
+| `label` | Opcional. Etiqueta de la versión, hasta 32 caracteres |
+| `app` | Obligatorio. La declaración entera de la app: un campo ausente quiere decir "sin". Sin `events`, por ejemplo, los eventos se quitan |
+| `app.name` | Obligatorio. Las mismas reglas del nombre en el registro |
+| `app.confidential` | `true` para app confidencial. Sin él, la app es pública |
+| `app.grantTypes` | Sin él, `authorization_code` y `refresh_token` |
+| `app.publication` | `publisherName`, `homepageUrl`, `privacyUrl` y `supportEmail` |
+| `app.events` | `url` y `types`, los dos obligatorios cuando el bloque existe |
+
+- El archivo es UTF-8, de hasta 64 KB. Un campo desconocido, en cualquier nivel, se rechaza.
+- **Nunca entran en el manifiesto:** `client_id`, secretos, logo, ficha de la tienda, acceso por el servidor, publicación y verificación.
+
+### Exportar
+
+En la sección **Manifiesto de la app**, haz clic en **Descargar manifiesto** y elige **En producción** o **Borrador**. Quien solo ve las apps descarga el manifiesto sin la URL de eventos.
+
+### Importar en una app
+
+En **Importar manifiesto**, envía el archivo `.json` o pega el texto. **Revisar** valida sin guardar. **Importar en el borrador** cambia el borrador entero por el manifiesto y muestra qué cambia. Nada sale al aire hasta que [liberes la versión](/es/apps/introduction#versiones-de-la-app). En la app en prueba que edita directamente, la importación vale en el momento.
+
+- El logo de la app no cambia.
+- `confidential` y `grantTypes` no cambian en una app que ya existe: si son distintos de la app, la importación se rechaza.
+- En la primera URL de eventos, {projectName} muestra el secreto de los eventos (`whsec_`) una sola vez.
+
+### Crear una app a partir del manifiesto
+
+En **Mis apps**, usa **Crear a partir de manifiesto**. La app nace con un `client_id` nuevo, **En prueba**, con las mismas reglas y límites de [Crear la app](/es/apps/introduction#crear-la-app), incluido el código de verificación en dos pasos. El `client_secret` (app confidencial) y el secreto de los eventos aparecen una sola vez.
+
+### Errores del manifiesto
+
+El panel muestra todos los problemas juntos, cada uno con la ruta del campo (`app.redirectUris[0]`, por ejemplo):
+
+| Código | Cuándo |
+|---|---|
+| `unsupported_version` | `manifestVersion` distinto de `1` |
+| `unknown_field` | Campo que el manifiesto no tiene |
+| `too_large` | Archivo de más de 64 KB |
+| `immutable` | En la importación, `confidential` o `grantTypes` distinto de la app |
+| `reserved_name` | Nombre con una [marca reservada](/es/apps/publish#nombres-reservados) |
+
+Los demás errores repiten las reglas del registro, campo por campo.
+
+## Quién está conectado
+
+En la app, la tarjeta **Quién está conectado** muestra cuántos workspaces conectaron la app. Tu workspace aparece como "El tuyo, para probar.". La tarjeta no muestra personas, teléfonos ni scopes de los clientes.

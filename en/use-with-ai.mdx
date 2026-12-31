@@ -1,0 +1,120 @@
+---
+title: "Use with AI"
+description: "Connect your coding assistant to the Omni Z-API documentation through the docs MCP server, the skill and the Markdown of each page"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+A coding assistant, such as Claude Code, Cursor, VS Code or Codex, writes a better integration when it reads this documentation instead of guessing. This page shows how to give it the {projectName} documentation.
+
+<Note>
+  This page is about the **documentation**. For an AI to work in your workspace (view channels, create templates, send messages), use the [product MCP server](/en/security/mcp). See the difference in [Docs MCP and product MCP](#docs-mcp-and-product-mcp).
+</Note>
+
+## Docs MCP server
+
+The documentation has its own MCP server, with no sign-in:
+
+```text
+https://developer.omni.z-api.io/mcp
+```
+
+It searches and reads the pages of this documentation. It does not reach any workspace.
+
+<Tabs>
+  <Tab title="Claude Code">
+    In the terminal, run:
+
+    ```bash
+    claude mcp add --transport http omni-docs https://developer.omni.z-api.io/mcp
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    Open the command palette, search for `Open MCP settings`, click **Add custom MCP** and set up `mcp.json`:
+
+    ```json mcp.json
+    {
+      "mcpServers": {
+        "omni-docs": {
+          "url": "https://developer.omni.z-api.io/mcp"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="VS Code">
+    Create the file `.vscode/mcp.json`:
+
+    ```json .vscode/mcp.json
+    {
+      "servers": {
+        "omni-docs": {
+          "type": "http",
+          "url": "https://developer.omni.z-api.io/mcp"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Codex">
+    Add to the file `~/.codex/config.toml`:
+
+    ```toml ~/.codex/config.toml
+    [mcp_servers.omni-docs]
+    url = "https://developer.omni.z-api.io/mcp"
+    ```
+  </Tab>
+</Tabs>
+
+The menu at the top of each page also installs this server in Cursor and in VS Code.
+
+<Note>
+  In the docs MCP search, without `language` the answer comes in Portuguese. For English or Spanish, pass `language` `en` or `es`. For Portuguese, pass exactly `pt-BR`: `pt` and `pt-br` return nothing.
+</Note>
+
+Pages under `/z-api/`, with titles starting with "Z-API · ", belong to [Z-API Compatibility](/en/z-api/introduction), for teams migrating from classic Z-API. For a new integration, the agent should use the Omni API pages. API errors and limits are in [Errors](/en/errors) and [Limits](/en/limits).
+
+## Skill
+
+The skill gives the agent the right path for each task: authenticate, send a message, receive and verify a webhook, OAuth apps and common errors. To install it:
+
+```bash
+npx skills add https://developer.omni.z-api.io
+```
+
+The file is at [`/skill.md`](https://developer.omni.z-api.io/skill.md). Agents connected to the docs MCP server also get the skill, without a separate install.
+
+## Markdown and llms.txt
+
+| Address | What it is |
+|---|---|
+| [`/llms.txt`](https://developer.omni.z-api.io/llms.txt) | Index of every page, with each page's description |
+| [`/llms-full.txt`](https://developer.omni.z-api.io/llms-full.txt) | The whole documentation in one file. It is large: prefer the index and the pages |
+| [`/openapi.json`](https://developer.omni.z-api.io/openapi.json) | The OpenAPI 3.1 of the whole Omni API in one file, in English. See [OpenAPI in one file](#openapi-in-one-file) |
+| Page + `.md` | The Markdown of a page. E.g. [`/en/authentication.md`](https://developer.omni.z-api.io/en/authentication.md). The `Accept: text/markdown` header on the page URL gives the same result |
+
+The menu at the top of each page copies the page as Markdown or opens it in ChatGPT, Claude or Perplexity. On API reference pages, it also downloads the OpenAPI specification.
+
+## OpenAPI in one file
+
+[`https://developer.omni.z-api.io/openapi.json`](https://developer.omni.z-api.io/openapi.json) has every route of the Omni API in one OpenAPI 3.1 file: one server (`https://api.omni.z-api.io`), `Authorization: Bearer` authentication and one tag per area. Give this address to the agent when it needs the whole contract, or use the file to generate a client.
+
+- The file is generated from the reference pages and the API test suite checks it against the real routes. The [Z-API compatibility](/en/z-api/introduction) routes are left out: they live on another host.
+- `POST /v1/channels/{channelId}/messages` appears once, with one example per message type. The `send-<type>` routes each appear with their own body.
+
+## Lovable or Supabase app
+
+If your app is built with Lovable or runs on Supabase Edge Functions, follow [Integrate with a Lovable or Supabase app](/en/lovable-supabase). It has the send and webhook functions ready and tested, and a prompt to paste into Lovable.
+
+## Docs MCP and product MCP
+
+| | Docs MCP | Product MCP |
+|---|---|---|
+| Address | `https://developer.omni.z-api.io/mcp` | `https://mcp.omni.z-api.io/mcp` |
+| What it does | Searches and reads this documentation | Works in your workspace: reads channels and billing, creates templates and flows, and sends messages |
+| Sign-in | None | Your {projectName} account, through OAuth |
+| Permissions | Reads the public documentation pages | The ones you authorize, within the workspace [AI rules](/en/security/mcp#ai-rules) |
+| Confirmation | Does not apply | A send asks a person to confirm when the AI has read third-party content |
+| Page | This one | [Connect an AI (MCP)](/en/security/mcp) |
+
+Both can stay connected at the same time: one to write the code, the other to act in the workspace.

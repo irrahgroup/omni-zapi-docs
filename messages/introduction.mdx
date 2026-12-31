@@ -78,6 +78,52 @@ Cada linha é um valor de `content.type` e leva à página do tipo. Todas usam a
 
 <ChannelMatrix family="messages" lang="pt" />
 
+{/* agent-text:start — gerado por scripts/agent-text.mjs; não edite à mão */}
+<Visibility for="agents">
+
+**Texto e mídia**
+
+| Recurso | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Texto](/messages/send-text) `TEXT` | Sim | Sim | Sim | Sim | Sim |
+| [Imagem](/messages/send-image) `IMAGE` | Sim | Sim | Sim | Sim | Sim |
+| [Áudio](/messages/send-audio) `AUDIO` | Sim | Sim | Sim | Sim | Sim |
+| [Vídeo](/messages/send-video) `VIDEO` | Sim | Sim | Sim | Sim | Sim |
+| [Documento](/messages/send-document) `DOCUMENT` | Sim | Sim | Em parte | Sim | Em parte |
+| [Sticker](/messages/send-sticker) `STICKER` | Sim | Sim | Em parte | Em parte | Sim |
+| [Localização](/messages/send-location) `LOCATION` | Sim | Sim | Não | Não | Sim |
+| [Contato](/messages/send-contact) `CONTACT` | Sim | Sim | Não | Não | Sim |
+
+**Interativos**
+
+| Recurso | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Texto com botões](/messages/send-interactive-button) `INTERACTIVE_BUTTON` | Sim | Sim | Sim | Sim | Sim |
+| [Botões de ação](/messages/send-interactive-action) `INTERACTIVE_ACTION` | Sim | Sim | Em parte | Sim | Em parte |
+| [Lista de opções](/messages/send-interactive-list) `INTERACTIVE_LIST` | Sim | Sim | Não | Não | Não |
+| [Pedir localização](/messages/send-location-request) `LOCATION_REQUEST` | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento |
+| [Formulário (Flow)](/messages/send-flow) `INTERACTIVE_FLOW` | Sim | Não | Não | Não | Não |
+
+**Loja e pedidos**
+
+| Recurso | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Catálogo](/messages/send-catalog) `CATALOG` | Sim | Não | Não | Não | Não |
+| [Produto](/messages/send-product) `PRODUCT` | Sim | Não | Não | Não | Não |
+| [Multi-produto](/messages/send-product-list) `PRODUCT_LIST` | Sim | Não | Não | Não | Não |
+| [Detalhes do pedido](/messages/send-order-details) `ORDER_DETAILS` | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento |
+| [Status do pedido](/messages/send-order-status) `ORDER_STATUS` | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento | Em desenvolvimento |
+
+**Ações sobre mensagem**
+
+| Recurso | Meta Cloud API | WhatsApp Web | Instagram | Messenger | Telegram |
+|---|---|---|---|---|---|
+| [Reação](/messages/send-reaction) `REACTION` | Sim | Sim | Sim | Não confirmado | Não |
+| [Editar mensagem](/messages/edit-message) `PUT` | Não | Sim | Não | Não | Sim |
+
+</Visibility>
+{/* agent-text:end */}
+
 As condições de cada canal, como o documento no Instagram, e o que mandar no lugar estão em [O que cada canal aceita](/channels/message-support).
 
 ## Rotas por tipo
@@ -259,6 +305,23 @@ Nas recusas `422`, o `code` é `BUSINESS_RULE_VIOLATION`.
   A Meta entrega a resposta sem o trecho citado quando a mensagem original foi apagada ou é antiga, normalmente com mais de 30 dias. A API não recusa a citação pela idade da mensagem.
 </Note>
 
+## Reenvio sem duplicar
+
+Quando a chamada de envio cai por tempo esgotado ou erro de rede, você não sabe se a mensagem saiu. Repetir a chamada pode enviar a mensagem duas vezes.
+
+- **Com token OAuth** (de [app conectado](/apps/introduction) ou de [conta de serviço](/apps/service-account)): mande o cabeçalho `Idempotency-Key`, com 8 a 128 caracteres entre letras, números, `.`, `_`, `:` e `-`. Repetir o mesmo pedido com a mesma chave, em até 24 horas, devolve a resposta guardada, com o cabeçalho `Idempotent-Replayed: true`, e a mensagem não sai de novo. A repetição não conta no teto diário de envio.
+- **Com a Secret Key:** o `Idempotency-Key` é ignorado, e cada chamada repetida é um envio novo. Não há proteção contra envio duplicado. Se o seu sistema precisa repetir envios automaticamente, use um token OAuth.
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: Bearer $OAUTH_TOKEN" \
+  -H "Idempotency-Key: pedido-1024-confirmacao" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":{"identifier":"5511999999999"},"content":{"type":"TEXT","body":{"message":"Pedido confirmado"}}}'
+```
+
+A mesma chave com outro corpo responde `422` `idempotency_key_reused`, e a repetição enquanto o primeiro pedido ainda roda responde `409` `idempotency_in_progress`. Veja todos em [Erros dos apps](/apps/reference#erros) e em [Erros](/errors).
+
 ## Erros no envio
 
 Quando a API recusa o envio, a mensagem não é enviada. A resposta traz o status HTTP do motivo e o código do erro:
@@ -363,3 +426,5 @@ O Instagram, o Messenger e o Telegram também aceitam o envio e avisam a falha d
 <Note>
   Recusas feitas antes de a mensagem seguir para o envio, como Secret Key inválida ou assinatura inativa, vêm em outro formato, só com o campo `error`.
 </Note>
+
+Todos os códigos documentados, com o que fazer em cada um, estão em [Erros](/errors). Os limites estão em [Limites](/limits).

@@ -7,7 +7,17 @@ import { projectName, frontendUrl } from '/snippets/variables.mdx';
 
 ## API Credentials
 
-{projectName} uses a key pair: **Public Key** and **Secret Key**. Both are generated in the **Security** menu of the dashboard: [Security](https://app.omni.z-api.io/app/security).
+{projectName} uses a key pair: **Public Key** and **Secret Key**. Both are on the same dashboard screen.
+
+### Where to find the keys
+
+1. In the dashboard menu, open **Dev center → [API & credentials](https://app.omni.z-api.io/app/security)**.
+2. Open the **API Keys** tab. It lists the workspace keys, and the Public Key appears under the **Primary key**.
+3. To generate another key, click **Create key**. Copy the secret right away: it is not shown again.
+
+<Note>
+  In the dashboard, the **Secret Key** is called **API key**. You can have more than one: see [Multiple keys](#multiple-keys).
+</Note>
 
 ---
 
@@ -52,7 +62,7 @@ In the panel, the Secret Key is shown as **API Key**. It is shown in full only w
 
 ## Secret Key access and expiration
 
-When you create a key or change its secret under **Security → API Keys**, you choose the access and the expiration. Only the workspace Owner and Administrators manage the keys (see the [team roles](/en/security/team)), and each of them can only select the permissions their own role has.
+When you create a key or change its secret under **Dev center → API & credentials → API Keys**, you choose the access and the expiration. Only the workspace Owner and Administrators manage the keys (see the [team roles](/en/security/team)), and each of them can only select the permissions their own role has.
 
 A key that never went through this choice has full access and does not expire. The Owner gets an email when a new key is generated and when the person who generated the key leaves the workspace.
 
@@ -104,7 +114,7 @@ When generating, choose **No expiration**, **30 days**, **90 days** or **365 day
 
 ### Key details
 
-Under **Security → API Keys**, each key shows:
+Under **Dev center → API & credentials → API Keys**, each key shows:
 
 - **Created by:** who generated or rotated the current secret, or **Platform team**. If that person left the workspace, the name comes with the **left the workspace** tag, and a deleted account shows as **deleted account**, also with the **left the workspace** tag. Without that record, it shows **unknown**.
 - **Last used:** the date and time of the last recorded use, or **no recorded use**. Every call authenticated with the key counts, including sending messages and the compatible route, even if the call is then refused by the [IP restriction](/en/security/ip-restriction) or for lack of permission. The record is updated at most once an hour and goes back to **no recorded use** when the secret is rotated.
@@ -146,7 +156,7 @@ When the Secret Key has restricted access and lacks the route's permission, the 
 }
 ```
 
-To grant the permission, the Owner or an Administrator selects it in **Rename and change permissions**, under **Security → API Keys**. The secret stays the same.
+To grant the permission, the Owner or an Administrator selects it in **Rename and change permissions**, under **Dev center → API & credentials → API Keys**. The secret stays the same.
 
 `scope` holds the missing permission. When the route accepts more than one, the first comes back: on `GET /whatsapp/businesses`, which accepts `templates:read` or `flows:read`, it is `templates:read`. On a route that no permission allows, `scope` is `null`. The permission is checked after the Secret Key and the [IP restriction](/en/security/ip-restriction).
 
@@ -154,7 +164,11 @@ A connected app's OAuth token follows the app's scopes, not the Secret Key permi
 
 ## Connected app OAuth token
 
-A [connected app](/en/security/mcp) calls the Omni API with an OAuth token in the `Authorization: Bearer <token>` header, instead of the Secret Key. Token refusals follow the OAuth standard: the body has only `error`, and the header repeats the reason.
+<Note>
+  To integrate your system through an OAuth app (setup in My apps, authorization, channel choice, events and publishing), see [OAuth apps](/en/apps/introduction). For your server to use the API of its own workspace with no person signing in, see [Service account](/en/apps/service-account).
+</Note>
+
+A [connected app](/en/apps/introduction) calls the Omni API with an OAuth token in the `Authorization: Bearer <token>` header, instead of the Secret Key. Token refusals follow the OAuth standard: the body has only `error`, and the header repeats the reason.
 
 | Status | When | Body | Header |
 |---|---|---|---|
@@ -175,6 +189,10 @@ Each OAuth connection has a daily send limit on the message sending routes. The 
 - Above the limit, the response is `429` with `{"error": "send_limit_exceeded"}`. `Retry-After` has the seconds until 00:00 UTC, when the counter resets.
 - The Secret Key has no such limit.
 
+### Resending without duplicates
+
+With an OAuth token, write routes accept the `Idempotency-Key` header: repeating the same request with the same key within 24 hours returns the stored response. With the Secret Key, the header is ignored and there is no protection against duplicate sends. See [Resending without duplicates](/en/messages/introduction#resending-without-duplicates).
+
 ### Revocation
 
 The app revokes its own token at `POST /oauth2/revoke`, with an `application/x-www-form-urlencoded` body and the access token or the refresh token in the `token` parameter.
@@ -187,7 +205,20 @@ The app revokes its own token at `POST /oauth2/revoke`, with an `application/x-w
 - **`401`:** the `client_id` does not exist, or it belongs to a confidential app and came without the `client_secret`. The body is `{"error": "invalid_client"}`. A public app also gets `401` when it sends the parameters in the query string or any credential, such as an `Authorization` header.
 - **`429`:** more than 30 revocations per minute from the same IP, without Basic authentication. The body is `{"error": "temporarily_unavailable"}`, and `Retry-After` is `60`.
 
-Whoever authorized the app can also revoke the access in the panel, under **Administration →** [Connected apps](https://app.omni.z-api.io/app/connected-apps).
+Public app revocation example:
+
+```bash
+curl -X POST https://auth.omni.z-api.io/oauth2/revoke \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "client_id=YOUR_CLIENT_ID" \
+  --data-urlencode "token=YOUR_TOKEN"
+```
+
+Whoever authorized the app can also revoke the access in the panel, under **Apps →** [Connected apps](https://app.omni.z-api.io/app/apps).
+
+## Errors and limits
+
+Error codes for the whole API, with what to do for each, are in [Errors](/en/errors). Limits are in [Limits](/en/limits).
 
 ## Summary
 

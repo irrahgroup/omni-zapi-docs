@@ -1,0 +1,40 @@
+---
+title: "Canal escolhido na conexão"
+description: "O cliente escolhe o canal na tela de autorização do Omni Z-API, e o token do app só alcança esse canal"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+O cliente escolhe o canal na própria tela de autorização do {projectName}. Você não precisa montar uma tela para listar canais nem chamar uma rota de inscrição: cada conexão do app é de um canal só.
+
+<Steps>
+  <Step title="O cliente clica em conectar">
+    O seu sistema mostra o {projectName} como opção de canal e leva o cliente ao `/oauth2/authorize`.
+  </Step>
+  <Step title="O cliente escolhe o canal">
+    Ele entra, escolhe o workspace e escolhe o canal que o app vai usar.
+  </Step>
+  <Step title="Você recebe o canal no token">
+    A resposta do token traz `grant_id`, `workspace_id` e `instance_ids`, com o canal escolhido. Guarde `instance_ids[0]` como o canal da conexão.
+  </Step>
+  <Step title="Os eventos começam a chegar">
+    Se o app tem [URL de eventos](/apps/events), os eventos desse canal chegam nela, sem configuração por cliente.
+  </Step>
+</Steps>
+
+## O que o token alcança
+
+O token só enxerga e só age no canal da conexão:
+
+- As rotas de canal, de envio e de webhooks do canal, num canal fora da conexão, respondem `404`, com o mesmo corpo de um canal de outro workspace.
+- `GET /v1/channels` lista só o canal da conexão, e o `total` conta só ele.
+- A conexão não lê o webhook global nem o padrão da conta (`GET /v1/webhooks`, `GET /v1/default-instance-webhooks` e a leitura de cada um por id): a resposta é `403` com `{"error": "forbidden"}`.
+- Contas do WhatsApp Business, templates e flows seguem só os escopos do token, sem o recorte do canal.
+
+Uma conexão feita antes da escolha de canal continua alcançando o workspace inteiro até ser autorizada de novo.
+
+## Mais de um canal
+
+Para atender mais de um canal do mesmo cliente, o cliente conecta o app de novo e escolhe outro canal. Cada canal vira uma conexão própria, com o seu `grant_id`, o seu token e o seu refresh. Guarde os tokens por conexão.
+
+Um canal tem uma conexão só por app. Se outra pessoa do workspace já conectou o app naquele canal, a tela de autorização pede outro canal.
