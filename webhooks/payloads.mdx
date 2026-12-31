@@ -953,6 +953,60 @@ Exemplo de status `RECEIVED` (mensagem entregue ao contato) num canal WhatsApp W
 }
 ```
 
+### Leitura e reprodução por participante em grupo (WhatsApp Web)
+
+Em canal WhatsApp Web, quando vários participantes de um grupo leem a mesma mensagem ou reproduzem o mesmo áudio, você recebe um webhook de status `READ` (ou `PLAYED`) por participante, com a identificação dele. Antes, chegava só o primeiro, sem dizer quem.
+
+- Vale para `READ` e `PLAYED` de mensagens de grupo, em todos os canais WhatsApp Web. Não há configuração para ligar ou desligar.
+- Não mudam: conversa individual, `SENT`, `RECEIVED`, `READ_BY_ME` e canais da API oficial da Meta.
+- No formato `Z_API`, o campo `participant` vem na raiz do `MessageStatusCallback`, junto dos demais campos. No formato `DEFAULT`, vem em `message.contents[0].internal_information.participant`, junto dos demais campos.
+- O valor é o identificador do participante exatamente como a Z-API informou, sem prefixo `55` nem outra formatação. Pode ser telefone ou LID, e o webhook não indica qual.
+- Quando não há participante informado, o campo não é enviado (nem como nulo) e o status segue a regra anterior: um por mensagem e estado.
+
+Exemplo no formato `Z_API`:
+
+```json
+{
+  "type": "MessageStatusCallback",
+  "phone": "120363430845284251-group",
+  "isGroup": true,
+  "status": "READ",
+  "ids": ["019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"],
+  "participant": "100000000000001",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3"
+}
+```
+
+Exemplo no formato `DEFAULT`:
+
+```json
+{
+  "message": {
+    "_id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "contents": [
+      {
+        "@class": ".StateItem",
+        "type": "MessageStatusCallback",
+        "phone": "120363430845284251-group",
+        "internal_information": { "participant": "100000000000001" },
+        "state": { "@class": ".Read", "name": "READ" }
+      }
+    ]
+  }
+}
+```
+
+**Como tratar no seu sistema**
+
+- Identifique o status de grupo pela combinação mensagem + estado + participante.
+- O reenvio do mesmo participante para a mesma mensagem e estado, dentro de 48 horas, não gera outro webhook.
+- Se o status trouxer várias mensagens em `ids`, trate cada mensagem separadamente.
+
+<Warning>
+  O volume de webhooks `READ` e `PLAYED` cresce para quem tem grupos: uma mensagem lida por 500 participantes pode gerar até 500 webhooks `READ`.
+</Warning>
+
 ### Entregue na Meta Cloud API
 
 No canal Meta (`META_WHATSAPP`), a Meta avisa que a mensagem foi entregue (`delivered`), e a API repassa esse aviso aos **dois** grupos de eventos de status do webhook:
