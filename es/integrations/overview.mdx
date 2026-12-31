@@ -1,0 +1,67 @@
+---
+title: "Integrar con herramientas no-code y low-code"
+sidebarTitle: "Visión general"
+description: "Usa Omni Z-API en n8n, Make, Zapier, Bubble o cualquier herramienta que haga solicitudes HTTP y reciba webhooks"
+keywords: ["no-code", "low-code", "n8n", "Make", "Zapier", "Bubble", "Lovable", "webhook", "HTTP", "MCP"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+{projectName} es una API REST con webhooks. Para enviar, tu herramienta hace una solicitud HTTP con la Secret Key. Para recibir, {projectName} llama a una URL de tu herramienta en cada evento. Por eso funciona en cualquier herramienta que haga solicitudes HTTP y reciba webhooks, sin conector propio.
+
+## Herramientas
+
+| Herramienta | Para enviar | Para recibir | Guía |
+|---|---|---|---|
+| n8n | Nodo comunitario **Z-API Omni** o nodo **HTTP Request** | Nodo **Webhook** | [n8n](/es/integrations/n8n) |
+| Make | Módulo **HTTP → Make a request** | Disparador **Webhooks → Custom webhook** | [Make](/es/integrations/make) |
+| Zapier | **Webhooks by Zapier → Custom Request** | **Webhooks by Zapier → Catch Hook** o **Catch Raw Hook** | [Zapier](/es/integrations/zapier) |
+| Bubble | Plugin **API Connector** | **Backend workflow** expuesto como API | [Bubble](/es/integrations/bubble) |
+| Lovable y Supabase | Edge Function `omni-send` | Edge Function `omni-webhook` | [Lovable y Supabase](/es/lovable-supabase) |
+| Otra herramienta | Cualquier paso de solicitud HTTP | Cualquier URL pública que reciba `POST` | Esta página |
+
+Make, Zapier y Bubble no tienen app oficial de {projectName}. Sus guías usan el módulo HTTP genérico de cada herramienta, que ya funciona hoy.
+
+## Lo que vale para todas
+
+- **Secret Key.** Toda llamada lleva `Authorization: Bearer <Secret Key>`. Guarda la clave en el almacén de credenciales de la herramienta, nunca en un campo de texto que aparece en el flujo, y crea una clave solo para la herramienta, con solo los permisos que usa. Consulta [Autenticación](/es/authentication).
+- **URL de la API.** `https://api.omni.z-api.io`. Para enviar, usa la ruta nativa [`POST /v1/channels/{channelId}/messages`](/es/messages/send-text).
+- **OpenAPI.** Toda la API en un archivo: `https://developer.omni.z-api.io/openapi.json`. Las herramientas que importan OpenAPI leen de ahí las rutas y los cuerpos.
+- **Firma del webhook.** Crea el webhook con `signing: true` y verifica el header `x-webhook-signature` antes de confiar en el evento. Consulta [Firma HMAC](/es/webhooks/signature).
+- **Respuesta en 5 segundos.** El endpoint debe responder `2xx` en hasta 5 segundos. La misma entrega puede llegar más de una vez: descarta las repetidas por `x-webhook-delivery-id`. Consulta [Entrega y reintentos](/es/webhooks/delivery).
+- **Sin reintento automático en el envío.** Con la Secret Key, cada llamada repetida es un envío nuevo. No actives el reintento automático de la herramienta en el paso de envío. Consulta [Reenvío sin duplicar](/es/messages/introduction#reenvío-sin-duplicar).
+- **Límites.** Consulta [Límites](/es/limits).
+
+## Crear el webhook
+
+El webhook se crea por la API, una vez, con la URL que generó la herramienta. La respuesta trae el `secret` de la firma, solo esta vez:
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/TU_CHANNEL_ID/webhooks" \
+  -H "Authorization: Bearer TU_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "URL_GENERADA_POR_LA_HERRAMIENTA",
+    "events": ["MESSAGE_RECEIVED", "MESSAGE_STATUS"],
+    "signing": true
+  }'
+```
+
+También puedes hacer esta llamada con el propio módulo HTTP de la herramienta, ejecutándolo una vez. Los eventos y los campos están en [Crear webhook](/es/webhooks/create-webhook) y lo que trae cada evento en [Payloads de canal](/es/webhooks/payloads).
+
+<Note>
+  A partir de 1024 bytes, el cuerpo del webhook llega con `content-encoding: gzip`. Después de activar el webhook, prueba con un mensaje largo para verificar que la herramienta lee el cuerpo comprimido.
+</Note>
+
+## Agentes de IA
+
+Hay dos formas de darle {projectName} a un agente de IA.
+
+| | Nodo o módulo como herramienta del agente | MCP del producto |
+|---|---|---|
+| Cómo funciona | El agente de la herramienta, como el **AI Agent** de n8n, llama al nodo de {projectName} o a un paso HTTP que configuraste | El cliente de IA se conecta a `https://mcp.omni.z-api.io/mcp` |
+| Inicio de sesión | La Secret Key guardada en la credencial de la herramienta | Tu cuenta de {projectName}, por OAuth, sin clave para copiar |
+| Qué puede hacer el agente | Solo las llamadas que dejaste como herramienta | Las herramientas del MCP, dentro de los permisos de quien autorizó y de las [reglas de las IAs](/es/security/mcp#reglas-de-las-ias) |
+| Cuándo usar | El flujo es fijo y quieres decidir cada llamada que hace el agente | Quieres que el agente consulte y actúe en el workspace sin armar cada llamada, con aprobación y límites del panel |
+
+El MCP del producto funciona en n8n con el nodo **MCP Client** y en clientes como Claude, ChatGPT y Cursor. Consulta [Conectar una IA (MCP)](/es/security/mcp).

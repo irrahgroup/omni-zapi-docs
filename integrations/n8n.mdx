@@ -1,0 +1,85 @@
+---
+title: "Integrar com o n8n"
+sidebarTitle: "n8n"
+description: "Envie mensagens pelo nó comunitário do Omni Z-API ou pelo HTTP Request, receba webhooks assinados no nó Webhook e use o Omni num agente de IA"
+keywords: ["n8n", "community node", "nó comunitário", "HTTP Request", "Webhook", "AI Agent", "MCP Client"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+No n8n, você envia mensagens pelo nó comunitário do {projectName} ou pelo nó **HTTP Request**, e recebe os eventos no nó **Webhook**. Os dois caminhos usam a mesma Secret Key.
+
+## Antes de começar
+
+Você precisa de:
+
+- Um canal conectado e o `channelId` dele. Veja [Conectar um canal](/connect/introduction).
+- Uma Secret Key. Veja [Autenticação](/authentication). Crie uma chave só para o n8n, com só as permissões que os fluxos usam, como `messages:send` para enviar. Veja [Permissões](/authentication#permissões).
+
+## Nó comunitário Z-API Omni
+
+O pacote `@zapi-omni/n8n-nodes-hubmessage` está no [catálogo de integrações do n8n](https://n8n.io/integrations/z-api-omni/) como nó comunitário verificado. Ele envia mensagens e gerencia canais. O código fica em [github.com/Z-API/n8n-nodes-omni](https://github.com/Z-API/n8n-nodes-omni).
+
+### Instalar
+
+- **No painel de nós:** no canvas, abra o painel de nós (**+** ou tecla **N**), procure **Z-API Omni** e, em **More from the community**, clique em **Install**. Só o dono e os administradores da instância instalam.
+- **Numa instância própria:** abra **Settings → Community Nodes** (nas versões mais novas, **Instance settings → Community nodes**), clique em **Install** e informe `@zapi-omni/n8n-nodes-hubmessage`.
+
+### Criar a credencial
+
+Crie uma credencial **Z-API Omni API** com:
+
+| Campo | Valor |
+|---|---|
+| **Base URL** | `https://api.omni.z-api.io` (o padrão) |
+| **Secret Key** | A sua Secret Key |
+
+O nó envia a chave como `Authorization: Bearer <Secret Key>`. Informe o **Channel ID** em cada operação; expressões são aceitas.
+
+## Enviar pelo nó HTTP Request
+
+Sem o nó comunitário, o nó **HTTP Request** chama a mesma rota.
+
+1. Crie uma credencial **Bearer Auth** com a Secret Key no campo do token.
+2. No nó **HTTP Request**, configure:
+
+| Campo | Valor |
+|---|---|
+| **Method** | `POST` |
+| **URL** | `https://api.omni.z-api.io/v1/channels/SEU_CHANNEL_ID/messages` |
+| **Authentication** | **Generic Credential Type** → **Bearer Auth**, com a credencial do passo 1 |
+| **Send Body** | Ligado, **Body Content Type** `JSON`, **Specify Body** `Using JSON` |
+
+Corpo, como em [Enviar texto](/messages/send-text):
+
+```json
+{
+  "recipient": { "identifier": "5511999999999" },
+  "content": { "type": "TEXT", "body": { "message": "Hello! Welcome to Omni Z-API" } }
+}
+```
+
+A resposta traz o `messageId`, o mesmo valor que o webhook recebe em `message._id`. Quando a API recusa, trate pelo `code`, `subCode` ou `error` do corpo. Veja [Erros](/errors).
+
+<Warning>
+  Deixe **Retry On Fail** desligado no passo de envio. Com a Secret Key, cada repetição é um envio novo, e a primeira mensagem pode ter saído. Veja [Reenvio sem duplicar](/messages/introduction#reenvio-sem-duplicar).
+</Warning>
+
+## Receber pelo nó Webhook
+
+1. Adicione um nó **Webhook** com **HTTP Method** `POST` e **Respond** `Immediately`, para responder dentro dos 5 segundos.
+2. Em **Options**, ligue **Raw Body**: a assinatura é conferida sobre os bytes do corpo, não sobre o JSON já lido.
+3. Copie a **Production URL** e crie o webhook do canal com ela e `signing: true`, como em [Criar o webhook](/integrations/overview#criar-o-webhook). Guarde o `secret` da resposta numa credencial do n8n.
+4. Logo depois do Webhook, adicione um nó **Code** que confere o header `x-webhook-signature` com a função Node.js de [Assinatura HMAC](/webhooks/signature#validando-no-seu-servidor). O módulo `crypto` que ela usa está disponível no n8n Cloud e nas instâncias próprias. Pare o fluxo quando a assinatura não fecha.
+5. Descarte as entregas repetidas pelo header `x-webhook-delivery-id`. Veja [Entrega e novas tentativas](/webhooks/delivery).
+
+O evento chega como `{ "message": { ... }, "messageEventType": "NEW_MESSAGE" }`. Numa mensagem de texto recebida, `message.metadata.from_me` é `false`, quem escreveu está em `message.sender.identifier` e o texto em `message.contents[0].message`. Veja [Payloads de canal](/webhooks/payloads).
+
+## Agente de IA
+
+Há duas formas:
+
+- **O nó como ferramenta do agente.** Ligue o nó **Z-API Omni** na entrada de ferramentas do nó **AI Agent**. O agente só faz as operações dos nós que você ligou, com a Secret Key da credencial. Numa instância própria, o n8n pode exigir a variável `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE=true` para usar nó comunitário como ferramenta. Um nó **HTTP Request** também pode ser ferramenta do agente.
+- **O MCP do produto.** Adicione o nó **MCP Client** com o endereço `https://mcp.omni.z-api.io/mcp` e autenticação OAuth. O agente entra com a sua conta, sem Secret Key, dentro das [regras das IAs](/security/mcp#regras-das-ias). Veja [Conectar uma IA (MCP)](/security/mcp).
+
+Use o nó quando o fluxo é fixo e você quer decidir cada chamada. Use o MCP quando o agente precisa consultar e agir no workspace com aprovação e limites do painel. Veja [Agentes de IA](/integrations/overview#agentes-de-ia).
