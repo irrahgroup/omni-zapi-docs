@@ -1,0 +1,66 @@
+---
+title: "Respuesta privada"
+description: "Responde por mensaje directo a quien comentó en una publicación de Instagram o de la página de Facebook"
+sidebarTitle: "Respuesta privada"
+keywords: ["POST /v1/channels/{channelId}/comments/{commentId}/private-reply", "respuesta privada", "private reply", "comentario", "comments:write"]
+openapi: "/es/comments/openapi.json POST /v1/channels/{channelId}/comments/{commentId}/private-reply"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="META_SOCIAL" lang="es" />
+
+## Conceptualización
+
+Envía un mensaje de texto por mensaje directo a quien hizo el comentario. El `commentId` es el `comment_id` recibido en el evento [`COMMENT_RECEIVED`](/es/comments/introduction#cuerpo-del-webhook).
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$CHANNEL_ID/comments/18000000000000001/private-reply" \
+  -H "Authorization: Bearer TU_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"¡Hola! Te envié el precio por aquí."}'
+```
+
+La respuesta es la misma del [envío de mensaje](/es/messages/introduction):
+
+```json
+{ "messageId": "01A0C92D0C957FE98B73C8BA0CACF741" }
+```
+
+<Note>
+  Exige el permiso `comments:write`. `messages:send` no basta. Sin él, la respuesta es `403` con `scope` `comments:write`.
+</Note>
+
+## Reglas
+
+| Campo | Regla | Rechazo |
+|---|---|---|
+| `commentId` (ruta) | Solo dígitos y `_`, de 1 a 64 caracteres (`^[0-9_]{1,64}$`). En Instagram, solo dígitos; en la página, `<publicación>_<comentario>` | `400` `{"error": "invalid_request", "field": "commentId"}` |
+| `message` (cuerpo) | Texto, obligatorio; no puede estar vacío ni ser solo espacios | `400` `{"error": "invalid_request", "field": "message"}` |
+
+Antes de enviar, la API verifica, en este orden: el cuerpo, la credencial y el permiso, el canal en tu workspace, el bloqueo del workspace y los campos anteriores. Ninguno de estos rechazos envía el mensaje.
+
+Reglas de Meta: hasta 7 días después del comentario, una respuesta privada por comentario y, en un vivo de Instagram, solo durante la transmisión. Consulta [Responder por mensaje directo](/es/comments/introduction#responder-por-mensaje-directo).
+
+<Warning>
+  El `200` confirma que la API aceptó el pedido, no que Meta lo entregó. Si Meta rechaza después, ningún webhook avisa.
+</Warning>
+
+## Reenvío sin duplicar
+
+Con token OAuth, envía el encabezado `Idempotency-Key`, como en el envío de mensaje: repetir el mismo pedido con la misma clave, en hasta 24 horas, devuelve la respuesta guardada, con `Idempotent-Replayed: true`, y el mensaje no sale de nuevo. Con la Secret Key, el encabezado se ignora. Consulta [Reenvío sin duplicar](/es/messages/introduction#reenvío-sin-duplicar).
+
+## Errores
+
+| Status | Cuerpo | Cuándo |
+|---|---|---|
+| `400` | `{"error": "invalid_request", "field": "..."}` | `commentId` fuera de formato, o `message` ausente o vacío |
+| `400` | `{"error": "Required request body is missing"}` | Cuerpo ausente o que no es JSON |
+| `403` | `credential_scope_denied` con `scope` `comments:write`, o `insufficient_scope` en el token OAuth | Falta el permiso `comments:write` |
+| `404` | `{"error": "instance not found"}` | Canal inexistente o de otro workspace |
+| `422` | `{"error": "You are blocked, contact support."}` | Workspace bloqueado |
+| `422` | `{"error": "instance subscription is not active"}` | Suscripción del canal inactiva, como en el envío de mensaje |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `UNSUPPORTED_CHANNEL_TYPE` | El canal no es Instagram ni Messenger |
+| `422` | `code` `BUSINESS_RULE_VIOLATION`, `subCode` `CHANNEL_DISCONNECTED` | Canal desconectado, como en el envío de mensaje |
+
+Los rechazos del servicio de mensajes vienen en el mismo formato del envío (`timestamp`, `code`, `subCode` y `message`). Trátalos por el `code` y el `subCode`: el `message` es para lectura y puede cambiar. Consulta [Errores al enviar](/es/messages/introduction#errores-al-enviar).
