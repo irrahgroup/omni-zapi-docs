@@ -7,7 +7,17 @@ import { projectName, frontendUrl } from '/snippets/variables.mdx';
 
 ## Credenciales de la API
 
-{projectName} funciona con un par de claves: **Public Key** y **Secret Key**. Ambas se generan en el menú **Seguridad** del panel: [Seguridad](https://app.omni.z-api.io/app/security).
+{projectName} funciona con un par de claves: **Public Key** y **Secret Key**. Ambas están en la misma pantalla del panel.
+
+### Dónde encontrar las claves
+
+1. En el menú del panel, abre **Centro del dev → [API y credenciales](https://app.omni.z-api.io/app/security)**.
+2. Abre la pestaña **Claves de API**. Muestra las claves del workspace, y la Public Key aparece en la **Clave principal**.
+3. Para generar otra clave, haz clic en **Crear clave**. Copia el secreto en el momento: no se vuelve a mostrar.
+
+<Note>
+  En el panel, la **Secret Key** se llama **Clave de API**. Puedes tener más de una: consulta [Varias claves](#varias-claves).
+</Note>
 
 ---
 
@@ -52,7 +62,7 @@ En el panel, la Secret Key aparece como **Clave de API**. Aparece completa solo 
 
 ## Acceso y vencimiento de la Secret Key
 
-Al crear una clave o cambiar su secreto en **Seguridad → Claves de API**, eliges el acceso y el vencimiento. Solo el Propietario y los Administradores del workspace gestionan las claves (consulta las [funciones del equipo](/es/security/team)), y cada uno solo marca los permisos que tiene su propia función.
+Al crear una clave o cambiar su secreto en **Centro del dev → API y credenciales → Claves de API**, eliges el acceso y el vencimiento. Solo el Propietario y los Administradores del workspace gestionan las claves (consulta las [funciones del equipo](/es/security/team)), y cada uno solo marca los permisos que tiene su propia función.
 
 Una clave que nunca pasó por esta elección tiene acceso total y no vence. El Propietario recibe un correo cuando se genera una clave nueva y cuando quien generó la clave sale del workspace.
 
@@ -104,7 +114,7 @@ Al generar, elige **Sin vencimiento**, **30 días**, **90 días** o **365 días*
 
 ### Detalles de la clave
 
-En **Seguridad → Claves de API**, cada clave muestra:
+En **Centro del dev → API y credenciales → Claves de API**, cada clave muestra:
 
 - **Creada por:** quién generó o cambió el secreto actual, o **Equipo de la plataforma**. Si esa persona salió del workspace, el nombre viene con la marca **salió del workspace**, y la cuenta eliminada aparece como **cuenta eliminada**, también con la marca **salió del workspace**. Sin ese registro, aparece **desconocido**.
 - **Último uso:** la fecha y la hora del último uso registrado, o **sin uso registrado**. Cuenta toda llamada autenticada con la clave, incluido el envío de mensajes y la ruta compatible, aunque después la llamada sea rechazada por la [restricción de IP](/es/security/ip-restriction) o por falta de permiso. El registro se actualiza como máximo una vez por hora y vuelve a **sin uso registrado** cuando se cambia el secreto.
@@ -146,7 +156,7 @@ Cuando la Secret Key tiene acceso restringido y no tiene el permiso de la ruta, 
 }
 ```
 
-Para dar el permiso, el Propietario o un Administrador marca el permiso en **Renombrar y cambiar permisos**, en **Seguridad → Claves de API**. El secreto sigue siendo el mismo.
+Para dar el permiso, el Propietario o un Administrador marca el permiso en **Renombrar y cambiar permisos**, en **Centro del dev → API y credenciales → Claves de API**. El secreto sigue siendo el mismo.
 
 `scope` trae el permiso que falta. Cuando la ruta acepta más de uno, viene el primero: en `GET /whatsapp/businesses`, que acepta `templates:read` o `flows:read`, viene `templates:read`. En una ruta que ningún permiso habilita, `scope` viene `null`. El permiso se verifica después de la Secret Key y de la [restricción de IP](/es/security/ip-restriction).
 
@@ -190,8 +200,9 @@ La app revoca su propio token en `POST /oauth2/revoke`, con el cuerpo en `applic
 - **App confidencial:** envía el `client_id` y el `client_secret` en autenticación Basic. La respuesta es `200`.
 - **App pública** (sin `client_secret`): envía el `client_id` en el cuerpo, junto con el `token`, sin el encabezado `Authorization`. La respuesta es `200`. Los metadatos del servidor de autorización traen `none` en `revocation_endpoint_auth_methods_supported`.
 - **Token inexistente o de otra app:** la respuesta también es `200`, y no se revoca nada.
-- **Alcance:** revocar un token revoca la conexión entera, no solo ese token. El refresh token pasa a responder `400` con `{"error": "invalid_grant"}`.
-- **Token ya emitido:** el access token deja de valer en pocos segundos. Toda ruta de la API Omni comprueba el estado de la conexión, que queda en caché como máximo 5 segundos; después, la respuesta es `401` con `{"error": "invalid_token"}`. El alcance de la ruta se comprueba antes del estado de la conexión: sin él, el token revocado recibe `403` con `insufficient_scope`.
+- **Alcance:** revocar un token revoca la conexión entera, no solo ese token. El refresh token pasa a responder `400` con `{"error": "invalid_grant"}`. La excepción es el token de antes de una nueva autorización, en el ítem siguiente.
+- **Token de antes de una nueva autorización:** cuando el cliente autoriza la app de nuevo en la misma conexión, por ejemplo para dar un alcance nuevo, la conexión sigue siendo la misma, con el mismo `grant_id`, y la app recibe tokens nuevos. Revocar un token de antes de esa nueva autorización revoca solo su autorización: el access token y el refresh token de ella, aunque la app envíe solo el access token. La conexión y los tokens nuevos siguen valiendo, sin que el cliente tenga que autorizar de nuevo, y la app no recibe el evento `APP_CONNECTION_REVOKED`. Esto vale mientras haya una autorización más nueva vigente: si su código venció sin ser cambiado, o si sus tokens vencieron o fueron revocados, revocar el token antiguo revoca la conexión entera. La respuesta es `200` en los dos casos y no dice cuál ocurrió.
+- **Token ya emitido:** el access token revocado deja de valer en pocos segundos, incluso el de antes de una nueva autorización. Toda ruta de la API Omni comprueba el estado de la conexión, que queda en caché como máximo 5 segundos; después, la respuesta es `401` con `{"error": "invalid_token"}`. El alcance de la ruta se comprueba antes del estado de la conexión: sin él, el token revocado recibe `403` con `insufficient_scope`. En el [servidor MCP](/es/security/mcp), el access token de antes de una nueva autorización también deja de valer en hasta 5 segundos.
 - **`401`:** el `client_id` no existe, o es de una app confidencial y llegó sin el `client_secret`. El cuerpo es `{"error": "invalid_client"}`. La app pública también recibe `401` cuando envía los parámetros en la query string o cualquier credencial, como un encabezado `Authorization`.
 - **`429`:** más de 30 revocaciones por minuto desde la misma IP, sin autenticación Basic. El cuerpo es `{"error": "temporarily_unavailable"}`, y el `Retry-After` viene con `60`.
 

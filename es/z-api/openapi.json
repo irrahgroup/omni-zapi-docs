@@ -5959,6 +5959,165 @@
         }
       }
     },
+    "/update-webhook-init-data": {
+      "put": {
+        "summary": "Webhook de datos iniciales",
+        "description": "Define la URL que recibe los datos iniciales (chats y mensajes del historial) cuando se vincula WhatsApp Web. Solo atiende el canal WhatsApp Web, y el recurso se contrata aparte y se habilita por workspace. Un `value` vacío borra la URL, incluso con el recurso apagado. La URL se convierte en un webhook del canal solo con `INITIAL_DATA`; si el canal no tenía uno, la ruta lo crea en el formato `Z_API` y sin firma, y si ya tenía, cambia solo la URL y mantiene formato, firma y autenticación. Un `value` solo con espacios también borra la URL. Borrar elimina el webhook del canal solo con `INITIAL_DATA` en el formato `Z_API`, creado por esta ruta o por la API de webhooks.",
+        "operationId": "updateInitDataWebhook",
+        "tags": [
+          "Instancia"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInitDataWebhookRequest"
+              },
+              "example": {
+                "value": "https://example.com/initial-data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Respuesta con `value`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileValueResponse"
+                },
+                "example": {
+                  "value": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "La URL no es una URL `http` o `https` válida, o el cuerpo es inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileError"
+                },
+                "examples": {
+                  "invalidUrl": {
+                    "summary": "URL inválida (solo con el recurso habilitado)",
+                    "value": {
+                      "error": "specified value is not a valid http URL"
+                    }
+                  },
+                  "invalidBody": {
+                    "summary": "Cuerpo inválido",
+                    "value": {
+                      "error": "invalid request body"
+                    }
+                  },
+                  "bodyTooLarge": {
+                    "summary": "Cuerpo de más de 1 MiB.",
+                    "value": {
+                      "error": "request body is too large"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Id o token del canal incorrectos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatError"
+                },
+                "example": {
+                  "error": "instance not found"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Método HTTP que la ruta no acepta. El header `Allow` trae `PUT`.",
+            "headers": {
+              "Allow": {
+                "description": "PUT",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "PUT"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileError"
+                },
+                "example": {
+                  "error": "method not allowed: use PUT"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Recurso no habilitado en el workspace, canal que no es WhatsApp Web, o suscripción del canal inactiva. La comprobación del recurso va antes que la de la URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileError"
+                },
+                "examples": {
+                  "featureNotEnabled": {
+                    "summary": "Recurso no habilitado en el workspace",
+                    "value": {
+                      "error": "this feature is not enabled in the workspace"
+                    }
+                  },
+                  "channelType": {
+                    "summary": "Canal que no es WhatsApp Web",
+                    "value": {
+                      "error": "this function does not exist for this channel type"
+                    }
+                  },
+                  "subscription": {
+                    "summary": "Suscripción del canal inactiva",
+                    "value": {
+                      "error": "instance subscription is not active"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falló al guardar la URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileError"
+                },
+                "example": {
+                  "error": "failed to update the init data webhook"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falla temporal al comprobar la URL. Inténtalo de nuevo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileError"
+                },
+                "example": {
+                  "error": "failed to update the init data webhook"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/queue": {
       "post": {
         "summary": "Cola",
@@ -8283,6 +8442,167 @@
                 },
                 "example": {
                   "error": "newsletter route is not available for META_WHATSAPP channels; available only on Z-API (WhatsApp Web) instances"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "El canal WhatsApp Web no respondió o la respuesta es demasiado grande. Consulta los errores comunes en la introducción de esta sección.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatError"
+                },
+                "example": {
+                  "error": "failed to reach the Z-API instance"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send-newsletter-admin-invite": {
+      "post": {
+        "summary": "Enviar invitación de admin",
+        "description": "Envía a un contacto la invitación para administrar una newsletter. Solo en el canal WhatsApp Web. El cuerpo tiene que ser JSON y llega a Z-API como se envió; Omni revisa solo `adminInviteMessage.newsletterId`. Cuando el canal no envía la invitación, responde `200` con `{\"value\": false}`: lee el cuerpo. Permiso de una Secret Key con acceso restringido: `messages:send`.",
+        "operationId": "sendNewsletterAdminInvite",
+        "tags": [
+          "Newsletter"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "description": "Número del contacto invitado"
+                  },
+                  "adminInviteMessage": {
+                    "type": "object",
+                    "description": "Datos de la invitación",
+                    "properties": {
+                      "newsletterId": {
+                        "type": "string",
+                        "description": "ID de la newsletter, con el sufijo `@newsletter`"
+                      },
+                      "caption": {
+                        "type": "string",
+                        "description": "Texto que acompaña la invitación"
+                      }
+                    },
+                    "required": [
+                      "newsletterId",
+                      "caption"
+                    ]
+                  }
+                },
+                "required": [
+                  "phone",
+                  "adminInviteMessage"
+                ]
+              },
+              "example": {
+                "phone": "5511999999999",
+                "adminInviteMessage": {
+                  "newsletterId": "999999999999999999@newsletter",
+                  "caption": "¡Hola! ¿Quieres administrar el canal de la tienda?"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invitación enviada. Cuando el canal no la envía, la respuesta es `200` con `{\"value\": false}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zaapId": {
+                      "type": "string"
+                    },
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+                  "messageId": "D241XXXX732339502B68",
+                  "id": "D241XXXX732339502B68"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo que no es JSON, `adminInviteMessage` que no es un objeto o `newsletterId` ausente. Z-API revisa `phone` y `caption` y responde con su propio error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatError"
+                },
+                "example": {
+                  "error": "adminInviteMessage.newsletterId is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La Secret Key tiene acceso restringido y no tiene el permiso de la ruta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Secret key scope does not allow this route",
+                  "scope": "messages:send",
+                  "type": "credential.scope.denied"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Id o token del canal incorrectos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatError"
+                },
+                "example": {
+                  "error": "instance not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Canal que no es WhatsApp Web, o suscripción inactiva. Consulta los errores de esta ruta en su página.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatError"
+                },
+                "example": {
+                  "error": "newsletter admin invite is not available for META_WHATSAPP channels: this channel type has no newsletter admin invite; available only on Z-API (WhatsApp Web) instances"
                 }
               }
             }
@@ -16114,13 +16434,25 @@
             "description": "Dirección de la ubicación"
           }
         }
+      },
+      "UpdateInitDataWebhookRequest": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "URL que recibe los datos iniciales. Un valor vacío borra la URL."
+          }
+        }
       }
     },
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Secret Key generada en el panel de Seguridad de Omni Z-API"
+        "description": "Secret Key generada en el panel de Omni Z-API, en Centro del dev → API y credenciales"
       }
     }
   }

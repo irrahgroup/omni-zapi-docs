@@ -11,6 +11,97 @@ This page records the {projectName} changes that alter what your integration rec
   Handle your integration by `status`, `error`, `code` and `subCode`. The `message` text is meant for humans and may change without notice.
 </Info>
 
+<Update label="December 29, 2026" description="Initial data (INITIAL_DATA) on WhatsApp Web and the update-webhook-init-data route">
+
+The change below went live in production on December 29, 2026.
+
+## Initial data on WhatsApp Web
+
+On a WhatsApp Web channel, you start receiving on your webhook the chats and message history that arrive after a new pairing of the number. It is a feature contracted separately, enabled per workspace by support. See [Initial data](/en/webhooks/initial-data).
+
+| | Before | After |
+|---|---|---|
+| `INITIAL_DATA` event on the WhatsApp Web channel webhook | `422` `Events [INITIAL_DATA] are not supported by middleware Z_API_WHATSAPP` | Accepted with the feature enabled. Without it, `422` `feature_not_enabled` |
+| [`PUT /update-webhook-init-data`](/en/z-api/instance/update-webhook-init-data) in Z-API Compatibility | `404` | `200` with `{"value": true}` |
+| Body delivered in the `Z_API` format | — | `{ "chats": [...], "messages": [...] }`, as Z-API sends it |
+| Body delivered in the `DEFAULT` format | — | `INITIAL_DATA` event with `chats` and `messages` |
+| Channel webhook with only `INITIAL_DATA` | — | Does not make the channel stop using the default webhook for the other events |
+
+Initial data can arrive in several `POST` requests, and the same part can arrive more than once. The `CHATWOOT` format does not receive the event.
+
+### What to do
+
+- If you want to receive initial data, ask support to enable it and subscribe to `INITIAL_DATA` on the channel webhook, or call `update-webhook-init-data`.
+- Accept several requests and repeats.
+- If your channel was migrated from Z-API, it only receives initial data if the feature was already enabled in the workspace at migration time. Enabling it later does not activate it on channels already migrated: contact support. See the [limitations](/en/webhooks/initial-data#limitations).
+
+</Update>
+
+<Update label="December 28, 2026" description="WhatsApp channel admin invite: sending through the Z-API compatible route and the new API, and webhook of the received invite">
+
+The changes below went to production on December 28, 2026.
+
+## Channel admin invite (newsletter)
+
+On a WhatsApp Web channel, you can now invite a contact to administer a WhatsApp channel and receive in the webhook the invites your number gets.
+
+| | Before | After |
+|---|---|---|
+| Z-API compatible route [`POST /send-newsletter-admin-invite`](/en/z-api/newsletter/send-newsletter-admin-invite) | `422` on every channel: `instance middleware is not META_WHATSAPP` on WhatsApp Web and `message has no content this route can send` on the others | On WhatsApp Web, it sends the invite and returns the Z-API response as it came. On other channels, `422` `newsletter admin invite is not available for <TYPE> channels: ...`. A body that is not JSON answers `400` `invalid request body` |
+| Omni API | — | [`POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites`](/en/newsletters/invite-admin), with `contact` and `caption`, which answers `200` with the `messageId`. The `INVITE_NEWSLETTER_ADMIN` operation appears in the [capabilities](/en/newsletters/capabilities) |
+| `send-newsletter-admin-invite` route of the [messages API](/en/messages/introduction) | `422` `send_route_not_supported`, with `message` pointing to `POST /v1/channels/{id}/messages` | The same `422`, with `message` pointing to the invite route |
+| Received message webhook | The invite did not arrive | It arrives as `NEWSLETTER_ADMIN_INVITE` in the `DEFAULT` format and as `newsletterAdminInvite` in `Z_API`. See [Channel admin invite received](/en/webhooks/newsletter-admin-invite-received) |
+
+Both send routes need the `messages:send` permission of a restricted-access Secret Key.
+
+### What to do
+
+- On the compatible route, send the body as JSON and read the response body: `200` with `{"value": false}` means the invite was not sent.
+- If your integration handles the old `422` of the compatible route, handle the Z-API response instead.
+- If you receive webhooks from a WhatsApp Web channel, handle the new type or ignore it.
+
+</Update>
+
+<Update label="December 28, 2026" description="WhatsApp status on the number and in a group, and errorCode in the delivery webhook">
+
+The change below went live in production on December 28, 2026.
+
+## WhatsApp status on the number and in a group
+
+On a WhatsApp Web channel, you can post text, an image and a video to the status of the number or of a group.
+
+| | Before | After |
+|---|---|---|
+| `send-text-status`, `send-image-status` and `send-video-status` in [Z-API compatibility](/en/z-api/messages/send-status) | `422` | `200` with `zaapId`, `messageId` and `id` |
+| `send-*-status` and `content.type` `TEXT_STATUS`, `IMAGE_STATUS` and `VIDEO_STATUS` in the Omni API, see [WhatsApp status](/en/messages/introduction#whatsapp-status) | `422` `send_route_not_supported` | `200` with `messageId` |
+| `phone` or `recipient.identifier` with a value containing `-` or `@g.us` that is not a group ID | — | `400` `Invalid group id` |
+| Status video above 11,457,600 bytes | — | `400`: `Size limit 10mb` in compatibility, `MEDIA_TOO_LARGE` in the Omni API |
+| On a channel other than WhatsApp Web | `422` | `422`, unchanged |
+
+The `200` only confirms that the request was accepted. A failure after acceptance arrives through the delivery webhook.
+
+## Delivery webhook: `errorCode` on a group status failure
+
+| | Before | After |
+|---|---|---|
+| Failure `DeliveryCallback` in the `Z_API` format | `error` only | `errorCode` alongside `error`, when the failure has a code: `GROUP_STATUS_NOT_PARTICIPANT`, `GROUP_STATUS_ADMIN_ONLY` or `GROUP_STATUS_REJECTED` |
+| `phone` of a number status | With the `55` prefix | `status@broadcast`, no prefix |
+| `phone` of a group on a `GROUP_STATUS_*` failure | With the `55` prefix | The group ID, no prefix |
+| Default format | No code | `contents[0].state.errorCode`, when the failure has a code |
+| `DeliveryCallback` with only `errorCode` in the default format | Success | Failure |
+
+Regular group messages do not change.
+
+### What to do
+
+- If you handle a status failure by `error`, handle it by `errorCode`.
+- If you compare the `phone` of a status, accept `status@broadcast` and the group ID without `55`.
+- Accept the new `errorCode` field in a strict parser.
+
+See [Send failure in the `Z_API` format](/en/webhooks/payloads#send-failure-in-the-z_api-format-whatsapp-web).
+
+</Update>
+
 <Update label="December 22, 2026" description="Documentation: editing and deleting on WhatsApp Web, received payloads, sending by channel and apps">
 
 Fixes and additions to the documentation. No API behavior changed on this date.
@@ -185,6 +276,23 @@ So, in a burst of statuses from the same contact, the status of one message no l
 - For statuses, only move forward: ignore a status older than the one you already stored.
 
 See [Arrival order is not guaranteed](/en/webhooks/delivery#arrival-order-is-not-guaranteed).
+
+</Update>
+
+<Update label="December 13, 2026" description="Invalid parameter on a NAMED template">
+
+On a template with `parameter_format` `NAMED`, a send with an invalid text parameter is now refused before it reaches Meta. The change applies to the Omni API and to the Z-API compatible route.
+
+## Invalid parameter on a NAMED template: refused before sending
+
+| Situation | Before | After |
+|---|---|---|
+| `POST /v1/channels/{id}/messages` with a `NAMED` template and a text parameter without `parameter_name`, with a `parameter_name` that does not exist in the template, with a blank `text`, or in a component with no variables | `200` with `messageId`; Meta refused it later and the message was not sent | **`422`** `{"timestamp": "...", "code": "BUSINESS_RULE_VIOLATION", "subCode": "TEMPLATE_PARAMETER_INVALID", "message": "..."}`, in the format of [Invalid template parameter](/en/messages/introduction#invalid-template-parameter) |
+| Z-API compatible route `send-template`, in the same cases | `200`; the route dropped `parameter_name` | The route accepts and forwards `parameter_name` and, in the same cases, responds **`400`** `{"error": "<message>"}` |
+
+### What to do
+
+On a `NAMED` template, send `parameter_name` with the variable name and `text` with a value on each text parameter. See [Template variables](/en/messages/send-template#template-variables).
 
 </Update>
 
