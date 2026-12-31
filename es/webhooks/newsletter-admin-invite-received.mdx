@@ -1,0 +1,91 @@
+---
+title: "Invitación de admin de canal recibida"
+description: "Lo que llega a tu webhook cuando el número recibe una invitación para administrar un canal de WhatsApp, en los formatos DEFAULT y Z_API"
+sidebarTitle: "Invitación de admin recibida"
+keywords: ["newsletter", "NEWSLETTER_ADMIN_INVITE", "NewsletterAdminInviteContent", "newsletterAdminInvite", "MESSAGE_RECEIVED"]
+---
+
+<Note>
+  La invitación de admin de canal llega solo en los canales **WhatsApp Web** (`metadata.middleware` igual a `"Z_API_WHATSAPP"`), el WhatsApp conectado por Z-API. Los canales Meta Cloud API, Instagram, Messenger y Telegram no entregan este tipo.
+</Note>
+
+Cuando alguien invita a tu número a administrar un canal de WhatsApp (newsletter), la invitación llega al webhook de mensaje recibido (`MESSAGE_RECEIVED`) con el ID y el nombre del canal, el texto de la invitación y la validez. Esta página muestra cómo leer esos datos en los formatos `DEFAULT` y `Z_API`. Para aceptar la invitación, consulta [Aceptar invitación de admin](/es/newsletters/accept-admin-invite). Para invitar a alguien, consulta [Invitar admin](/es/newsletters/invite-admin).
+
+<Note>
+  Una invitación sin `messageId` no se entrega al webhook.
+</Note>
+
+## Formato `DEFAULT`
+
+La invitación llega como un ítem de `contents` del mensaje, con `type: "NEWSLETTER_ADMIN_INVITE"`. Los demás campos del mensaje son los de [Estructura de los payloads de canal](/es/webhooks/payloads).
+
+```json
+{
+  "message": {
+    "_id": "019E6F1A9D797F86B18E80700C3F22BD",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "metadata": {
+      "from_me": false,
+      "middleware": "Z_API_WHATSAPP"
+    },
+    "contents": [
+      {
+        "@class": ".NewsletterAdminInviteContent",
+        "type": "NEWSLETTER_ADMIN_INVITE",
+        "newsletter_id": "999999999999999999@newsletter",
+        "newsletter_name": "Canal Ejemplo",
+        "text": "Invitación para ser admin de mi canal de WhatsApp",
+        "invite_expiration": 1798000000,
+        "internal_information": {
+          "integration_id": "3EB0A1B2C3D4E5F60718"
+        }
+      }
+    ]
+  },
+  "messageEventType": "NEW_MESSAGE"
+}
+```
+
+Campos del ítem `NEWSLETTER_ADMIN_INVITE`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `type` | string | Siempre `NEWSLETTER_ADMIN_INVITE` |
+| `newsletter_id` | string | ID del canal, con el sufijo `@newsletter` |
+| `newsletter_name` | string | Nombre del canal |
+| `text` | string | Texto de la invitación. Puede venir vacío |
+| `invite_expiration` | number | Validez de la invitación, en segundos Unix. Cuando el canal manda el valor en milisegundos, se convierte a segundos |
+| `internal_information.integration_id` | string | Identificador del mensaje (`messageId`) |
+
+Un campo ausente no viene como `null`: simplemente no aparece. `invite_expiration` solo viene cuando el canal manda un número entero.
+
+## Formato `Z_API`
+
+En el formato `Z_API`, los datos de la invitación están en `newsletterAdminInvite`, en la raíz del `ReceivedCallback`. Los campos `type`, `phone`, `instanceId`, `messageId`, `fromMe` y `momment` son los de cualquier `ReceivedCallback`; el ejemplo muestra solo los principales.
+
+```json
+{
+  "type": "ReceivedCallback",
+  "phone": "5511999990000",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "messageId": "3EB0A1B2C3D4E5F60718",
+  "fromMe": false,
+  "newsletterAdminInvite": {
+    "newsletterId": "999999999999999999@newsletter",
+    "newsletterName": "Canal Ejemplo",
+    "text": "Invitación para ser admin de mi canal de WhatsApp",
+    "inviteExpiration": 1798000000
+  }
+}
+```
+
+Campos de `newsletterAdminInvite`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `newsletterId` | string | ID del canal, con el sufijo `@newsletter` |
+| `newsletterName` | string | Nombre del canal |
+| `text` | string | Texto de la invitación |
+| `inviteExpiration` | number | Validez de la invitación, en segundos Unix, con el mismo valor de `invite_expiration` del formato `DEFAULT` |
+
+Un campo ausente no viene como `null`: simplemente no aparece. En este formato, un texto vacío tampoco aparece.

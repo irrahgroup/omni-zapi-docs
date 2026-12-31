@@ -178,6 +178,43 @@ nome que você quer mostrar.
 Fonte: [envio de mensagens no Instagram](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/)
 e [`sendDocument` do Telegram](https://core.telegram.org/bots/api#senddocument).
 
+### Legenda de imagem e vídeo no Instagram e no Messenger
+
+No **Instagram** e no **Messenger**, a imagem e o vídeo chegam ao cliente **sem a legenda**. A API
+aceita o envio com `200`, não recusa a `caption` e não a manda como outra mensagem: a legenda fica só
+no registro da mensagem, no webhook de envio. No WhatsApp e no Telegram, a legenda vai junto da mídia.
+
+**O que fazer**: nesses dois canais, mande o texto numa mensagem de texto separada, antes ou depois da
+mídia.
+
+### Áudio e mensagem de voz
+
+| Canal | O que a API faz com o arquivo | Como chega ao cliente |
+|---|---|---|
+| Meta Cloud API | Aceita AAC, AMR, MP3, MP4, OGG, Opus, WAV e FLAC, e converte para OGG/Opus antes de enviar | Arquivo de áudio. Com `content.isVoice: true`, mensagem de voz |
+| WhatsApp Web | Envia o arquivo como está | Sempre mensagem de voz, com `content.isVoice` ou sem ele |
+| Instagram e Messenger | Envia o arquivo como está, até 25 MB | Anexo de áudio. Não há mensagem de voz |
+| Telegram | Envia o arquivo como está, até 20 MB | Arquivo de áudio, no player do Telegram, que aceita MP3 e M4A. Não há mensagem de voz |
+
+O corpo está em [Enviar áudio](/messages/send-audio#mensagem-de-voz).
+
+### Tamanho do texto
+
+A API não corta nem divide o texto, e não confere o tamanho antes de enviar. Um texto acima do
+limite da plataforma é aceito com `200` e `messageId`, e a recusa chega depois, no webhook de status
+da mensagem.
+
+| Canal | Limite da plataforma |
+|---|---|
+| Meta Cloud API | 4.096 caracteres |
+| WhatsApp Web | Não publicado pelo WhatsApp |
+| Instagram | 1.000 bytes em UTF-8 (letras acentuadas e emojis ocupam mais de um byte) |
+| Messenger | 2.000 caracteres |
+| Telegram | 4.096 caracteres |
+
+Na Meta Cloud API, a legenda de mídia tem limite próprio, de 1.024 caracteres. Acima dele, a API
+recusa o envio na hora.
+
 ### Mídia por URL inacessível
 
 Só a **Meta Cloud API** recusa na hora uma URL de mídia que não serve: a API baixa a mídia durante a requisição e responde `400` (`MEDIA_URL_UNREACHABLE`, `MEDIA_INVALID_URL` ou `MEDIA_TOO_LARGE`) ou, numa falha passageira, `502` (`MEDIA_DOWNLOAD_FAILED`). A mensagem não é enviada.
@@ -234,10 +271,17 @@ edge. Detalhes em [Conectar Instagram](/connect/instagram).
 
 ## Apagar uma mensagem enviada
 
-<Warning>
-  A API não apaga mensagem já enviada, em nenhum canal. Confira o texto e o destinatário antes de
-  enviar: depois de enviada, a mensagem fica com o cliente.
-</Warning>
+| Canal | Apagar pela API |
+|---|:---:|
+| WhatsApp Web | ✅ |
+| Meta Cloud API, Instagram, Messenger e Telegram | ❌ |
+
+No **WhatsApp Web**, [Apagar mensagem](/message-actions/delete-message)
+(`DELETE /v1/channels/{channelId}/messages/{messageId}`) apaga a mensagem para todos. O `200` confirma
+que o pedido foi aceito; a exclusão acontece depois.
+
+Nos outros canais, a rota responde `422` com `subCode` `DELETE_NOT_SUPPORTED` e a mensagem continua com o
+cliente. Nesses canais, confira o texto e o destinatário antes de enviar.
 
 ## Responder citando uma mensagem
 

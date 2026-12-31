@@ -1,0 +1,373 @@
+---
+title: "Integrate with a Lovable or Supabase app"
+sidebarTitle: "Lovable and Supabase"
+description: "Send messages and receive signed webhooks from Supabase Edge Functions, with a ready prompt for Lovable"
+keywords: ["Lovable", "Supabase", "Edge Functions", "Deno", "webhook", "signature", "HMAC"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Almost every app that calls {projectName} today is built with Lovable and runs its backend on Supabase Edge Functions (Deno). This guide gives you the two functions such an app needs, tested as they are here:
+
+- `omni-send`: sends a message. The Secret Key stays in Supabase secrets and never reaches the browser.
+- `omni-webhook`: receives events, checks the [HMAC signature](/en/webhooks/signature), drops repeated deliveries and answers within 5 seconds.
+
+At the end there is a [prompt to paste into Lovable](#prompt-for-lovable) that builds the same thing.
+
+## Before you start
+
+You need:
+
+- A connected channel and its `channelId`. See [Connect a channel](/en/connect/introduction).
+- A Secret Key. See [Authentication](/en/authentication). Create one key for this app, with only the permissions it uses.
+- A Supabase project with the Supabase CLI, or the Lovable project connected to Supabase.
+
+<Warning>
+  The Secret Key is a backend credential. Never put it in React code, in a `VITE_` variable or in the database. Anyone who opens the app in a browser can read those.
+</Warning>
+
+## 1. Store the secrets
+
+Add the secrets to the Supabase project, in **Edge Functions → Secrets** in the dashboard, or with the CLI:
+
+```bash
+supabase secrets set OMNI_SECRET_KEY=your-secret-key OMNI_CHANNEL_ID=your-channel-id
+```
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` already exist in every Edge Function. You add `OMNI_WEBHOOK_SECRET` in step 4.
+
+## 2. Send a message
+
+The function accepts `{ "to": "5511999999999", "message": "..." }` from a signed-in user of your app and calls [`POST /v1/channels/{channelId}/messages`](/en/messages/send-text).
+
+```ts supabase/functions/omni-send/index.ts
+// supabase/functions/omni-send/index.ts
+// Sends a text message through Omni Z-API. The Secret Key lives only here, in Supabase secrets.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const OMNI_API = "https://api.omni.z-api.io";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+
+  // 1. Only signed-in users of your app may send.
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
+  );
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return json(401, { error: "unauthorized" });
+
+  // 2. Validate the input before calling the API.
+  let input: { to?: unknown; message?: unknown };
+  try {
+    input = await req.json();
+  } catch {
+    return json(400, { error: "invalid_json" });
+  }
+  const to = typeof input.to === "string" ? input.to.replace(/\D/g, "") : "";
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  if (to.length < 10 || to.length > 15) return json(400, { error: "invalid_to" });
+  if (!message || message.length > 4096) return json(400, { error: "invalid_message" });
+
+  // 3. Call Omni Z-API with the Secret Key from Supabase secrets.
+  const channelId = Deno.env.get("OMNI_CHANNEL_ID")!;
+  const res = await fetch(
+    `${OMNI_API}/v1/channels/${encodeURIComponent(channelId)}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${Deno.env.get("OMNI_SECRET_KEY")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        recipient: { identifier: to },
+        content: { type: "TEXT", body: { message } },
+      }),
+    },
+  );
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    // Pass the error code on, never the Secret Key. Decide by code/subCode, not by message text.
+    return json(res.status, {
+      error: body.error ?? "omni_error",
+      code: body.code,
+      subCode: body.subCode,
+      message: body.message,
+      retryAfter: res.headers.get("Retry-After"),
+    });
+  }
+  return json(200, { messageId: body.messageId });
+});
+```
+
+Deploy it and call it from the frontend with the user session:
+
+```bash
+supabase functions deploy omni-send
+```
+
+```ts
+const { data, error } = await supabase.functions.invoke("omni-send", {
+  body: { to: "5511999999999", message: "Your order has shipped" },
+});
+// data.messageId: the same value your webhook receives as message._id
+```
+
+- The function only checks that the user is signed in. Add your own rule if not every user may send, or may send to any number.
+- When the API refuses the send, the function returns the same status with `code`, `subCode` or `error`. Handle the refusal by these fields, never by `message`. See [Errors](/en/errors).
+
+### Retrying a send
+
+With a Secret Key, the API ignores `Idempotency-Key`: every repeated call is a new send. Do not retry automatically on a timeout or a `5xx`, because the first message may have gone out. Retry only:
+
+- after a `429`, waiting for the `Retry-After` header;
+- after a refusal that you fixed, such as a `422` `CHANNEL_DISCONNECTED` after reconnecting the channel.
+
+If your app must retry sends automatically, use an OAuth token, which accepts `Idempotency-Key`. See [Resending without duplicates](/en/messages/introduction#resending-without-duplicates).
+
+## 3. Create the tables for the webhook
+
+Run this in the Supabase SQL editor. The first table remembers which deliveries were already processed. The second is an example of where your logic writes.
+
+```sql
+create table public.omni_webhook_deliveries (
+  delivery_id text primary key,
+  received_at timestamptz not null default now()
+);
+
+create table public.omni_events (
+  id bigint generated always as identity primary key,
+  delivery_id text not null,
+  payload jsonb not null,
+  received_at timestamptz not null default now()
+);
+
+-- Only the Edge Function, with the service role, reads and writes these tables.
+alter table public.omni_webhook_deliveries enable row level security;
+alter table public.omni_events enable row level security;
+```
+
+Keep each `delivery_id` for at least 24 hours. Older rows can be deleted.
+
+## 4. Receive the webhook
+
+Omni does not send a Supabase JWT, so this function runs with JWT verification turned off. The HMAC signature takes its place. Add to `supabase/config.toml`:
+
+```toml supabase/config.toml
+[functions.omni-webhook]
+verify_jwt = false
+```
+
+```ts supabase/functions/omni-webhook/index.ts
+// supabase/functions/omni-webhook/index.ts
+// Receives Omni Z-API webhooks: checks the HMAC signature, drops repeats, answers 2xx fast.
+// Deploy with JWT verification off: Omni does not send a Supabase JWT.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const TOLERANCE_SECONDS = 300;
+const encoder = new TextEncoder();
+
+// The body arrives gzip-compressed from 1024 bytes on. The signature covers the uncompressed bytes.
+async function readBody(req: Request): Promise<Uint8Array> {
+  const raw = new Uint8Array(await req.arrayBuffer());
+  const gzipped = raw.length > 2 && raw[0] === 0x1f && raw[1] === 0x8b;
+  if (!gzipped) return raw;
+  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function hexToBytes(hex: string) {
+  if (!/^[0-9a-f]{64}$/.test(hex)) return null;
+  return Uint8Array.from(hex.match(/../g)!, (h) => parseInt(h, 16));
+}
+
+// Signed string: t, topic, partition, offset and the body, joined by "\n".
+// t and v1 come from x-webhook-signature; topic:partition:offset from x-idempotency-key.
+async function isValidSignature(
+  secret: string,
+  signatureHeader: string,
+  idempotencyKey: string,
+  body: Uint8Array,
+): Promise<boolean> {
+  const parts = Object.fromEntries(
+    signatureHeader.split(",").map((p) => {
+      const i = p.indexOf("=");
+      return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+    }),
+  );
+  const t = parts["t"];
+  const received = hexToBytes(parts["v1"] ?? "");
+  if (!t || !/^\d+$/.test(t) || !received) return false;
+  if (Math.abs(Date.now() / 1000 - Number(t)) > TOLERANCE_SECONDS) return false;
+
+  const last = idempotencyKey.lastIndexOf(":");
+  const prev = idempotencyKey.lastIndexOf(":", last - 1);
+  if (prev <= 0) return false;
+  const topic = idempotencyKey.slice(0, prev);
+  const partition = idempotencyKey.slice(prev + 1, last);
+  const offset = idempotencyKey.slice(last + 1);
+
+  const head = encoder.encode(`${t}\n${topic}\n${partition}\n${offset}\n`);
+  const signed = new Uint8Array(head.length + body.length);
+  signed.set(head);
+  signed.set(body, head.length);
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  // crypto.subtle.verify compares in constant time.
+  return crypto.subtle.verify("HMAC", key, received, signed);
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+
+  const signature = req.headers.get("x-webhook-signature") ?? "";
+  const idempotencyKey = req.headers.get("x-idempotency-key") ?? "";
+  const body = await readBody(req);
+  const secret = Deno.env.get("OMNI_WEBHOOK_SECRET")!;
+  if (!(await isValidSignature(secret, signature, idempotencyKey, body))) {
+    // A 4xx other than 408 and 429 is not retried.
+    return new Response("invalid signature", { status: 401 });
+  }
+
+  // Same delivery can arrive more than once: keep its id and drop repeats.
+  const deliveryId = req.headers.get("x-webhook-delivery-id") ?? idempotencyKey;
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const { error: seenError } = await supabase
+    .from("omni_webhook_deliveries")
+    .insert({ delivery_id: deliveryId });
+  if (seenError?.code === "23505") return new Response("duplicate", { status: 200 });
+  if (seenError) return new Response("storage error", { status: 500 }); // 5xx: Omni retries
+
+  try {
+    const event = JSON.parse(new TextDecoder().decode(body));
+    // Your logic here. Keep it short: Omni waits 5 seconds for the 2xx.
+    // Channel events carry { message, messageEventType }; template events come as an array.
+    const { error } = await supabase.from("omni_events").insert({ delivery_id: deliveryId, payload: event });
+    if (error) throw error;
+  } catch (_err) {
+    // Forget the delivery so the retry is processed, and ask Omni to retry.
+    await supabase.from("omni_webhook_deliveries").delete().eq("delivery_id", deliveryId);
+    return new Response("processing error", { status: 500 });
+  }
+  return new Response("ok", { status: 200 });
+});
+```
+
+```bash
+supabase functions deploy omni-webhook --no-verify-jwt
+```
+
+Then create the webhook with `signing: true`, from your terminal. The response carries the `secret`, only this once:
+
+```bash
+curl -X POST "https://api.omni.z-api.io/v1/channels/$OMNI_CHANNEL_ID/webhooks" \
+  -H "Authorization: Bearer $OMNI_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://<project-ref>.supabase.co/functions/v1/omni-webhook",
+    "events": ["MESSAGE_RECEIVED", "MESSAGE_STATUS"],
+    "signing": true
+  }'
+```
+
+```bash
+supabase secrets set OMNI_WEBHOOK_SECRET=the-secret-from-the-response
+```
+
+A `PATCH` with `signing: true` generates a new secret. If you update the webhook later, omit `signing`, or store the new secret. See [Rotating the secret](/en/webhooks/signature#rotating-the-secret).
+
+### What the function checks
+
+This is how {projectName} signs each request:
+
+| Item | Value |
+|---|---|
+| Header | `x-webhook-signature: t={unix_seconds},v1={hmac_hex}` |
+| Algorithm | HMAC-SHA256, the key is the `secret` as text, the result in lowercase hex |
+| Signed string | `t`, `topic`, `partition`, `offset` and the body, joined by `\n`, without a trailing newline |
+| `topic`, `partition`, `offset` | From `x-idempotency-key`, in the `{topic}:{partition}:{offset}` format |
+| Body | The raw bytes, uncompressed. From 1024 bytes on, the body arrives with `content-encoding: gzip` |
+
+- Read the body with `req.arrayBuffer()` before anything else. `req.json()` followed by `JSON.stringify` changes the bytes and the signature fails.
+- The function decompresses by the gzip bytes themselves, not by the header, so it works whether the platform decompressed the body or not.
+- A request with a `t` more than 5 minutes away from the clock is refused.
+
+### Retries and repeats
+
+| Your function answers | What {projectName} does |
+|---|---|
+| `2xx` within 5 seconds | Delivered. No retry |
+| No answer in 5 s, `408`, `429` or `5xx` | Retries, up to 7 attempts within 23 hours |
+| Any other `4xx` | No retry |
+
+So the function answers `401` for an invalid signature (a retry would fail the same way), `200` for a repeat, and `500` when it could not store or process the event, so the delivery comes back. On a processing error it also removes the `delivery_id`, otherwise the retry would be dropped as a repeat.
+
+If `401`s start after you change the secret, store the new one and resend the failed deliveries from the [delivery center](/en/webhooks/deliveries).
+
+The same delivery can arrive more than once, for example when your function took more than 5 seconds. Every attempt carries the same `x-webhook-delivery-id`. See [Delivery and retries](/en/webhooks/delivery).
+
+<Note>
+  Heavy work, such as calling an AI model or another API, does not fit in 5 seconds. Store the event, answer `200` and process it later, for example with a database trigger or a scheduled function.
+</Note>
+
+## Prompt for Lovable
+
+Paste this into Lovable after connecting the project to Supabase. It asks for the same functions as above.
+
+```text
+Integrate this app with the Omni Z-API messaging API. Docs: https://developer.omni.z-api.io/llms.txt
+OpenAPI: https://developer.omni.z-api.io/openapi.json
+Guide to follow exactly: https://developer.omni.z-api.io/en/lovable-supabase
+
+Rules:
+- Never put the Omni Secret Key in frontend code, VITE_ variables or the database. Ask me to add the
+  Supabase secrets OMNI_SECRET_KEY, OMNI_CHANNEL_ID and, later, OMNI_WEBHOOK_SECRET.
+- Create the Edge Function omni-send: only signed-in users; validates "to" (digits only, 10 to 15)
+  and "message"; calls POST https://api.omni.z-api.io/v1/channels/{OMNI_CHANNEL_ID}/messages with
+  Authorization: Bearer OMNI_SECRET_KEY and body
+  {"recipient":{"identifier":to},"content":{"type":"TEXT","body":{"message":message}}};
+  returns messageId. On error, return the same status with code, subCode and error. Do not retry
+  automatically on timeout or 5xx: a Secret Key has no duplicate protection.
+- Create the Edge Function omni-webhook with verify_jwt = false. Read the raw body with
+  req.arrayBuffer(); if it starts with the gzip bytes 1f 8b, decompress it. Verify the header
+  x-webhook-signature "t=...,v1=..." as HMAC-SHA256 (key = OMNI_WEBHOOK_SECRET as text, lowercase hex)
+  over t + "\n" + topic + "\n" + partition + "\n" + offset + "\n" + body, where topic, partition and
+  offset come from x-idempotency-key "topic:partition:offset" (split at the last two colons). Use
+  crypto.subtle.verify. Reject t more than 300 seconds from now. Invalid signature: 401.
+- Deduplicate by x-webhook-delivery-id in a table omni_webhook_deliveries (primary key): repeat
+  answers 200. Answer 2xx within 5 seconds; on a storage or processing error answer 500 and delete
+  the delivery id so the retry is processed.
+- Use the code in the guide as is, then build the screens I ask for on top of it.
+```
+
+## Material for AI
+
+- [Use with AI](/en/use-with-ai): the docs MCP server, the skill, `llms.txt` and the OpenAPI in one file.
+- [HMAC signing](/en/webhooks/signature): the full signature reference, with an example you can check in the terminal.
+- [Channel payloads](/en/webhooks/payloads): what each event carries.

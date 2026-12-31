@@ -1,0 +1,51 @@
+---
+title: "Z-API · Enviar invitación de admin"
+description: "Envía a un contacto la invitación para administrar una newsletter"
+sidebarTitle: "Enviar invitación de admin"
+tag: "Web"
+keywords: ["send-newsletter-admin-invite"]
+openapi: "/es/z-api/openapi.json POST /send-newsletter-admin-invite"
+---
+
+import { projectName } from '/snippets/variables.mdx';
+import { ZapiResponseText } from '/snippets/notes.mdx';
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-es.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  En la API Omni: [Invitar admin](/es/newsletters/invite-admin).
+</Note>
+
+<ZapiChannels route="send-newsletter-admin-invite" lang="es" />
+
+## Conceptos
+
+Envía a un contacto la invitación para administrar una newsletter. El cuerpo es el de Z-API: `phone` con el número del contacto y `adminInviteMessage` con el `newsletterId` y el `caption` de la invitación. El cuerpo llega a Z-API como lo enviaste, y la respuesta vuelve como Z-API la dio, con `zaapId`, `messageId` e `id`. {projectName} no guarda la invitación.
+
+El cuerpo tiene que ser JSON. Antes de reenviar, {projectName} revisa solo `adminInviteMessage.newsletterId`. Z-API revisa `phone` y `caption` y responde con su propio error, como `400` `{"error": "caption is required"}`.
+
+<Warning>
+  Cuando el canal no envía la invitación, la respuesta es `200` con `{"value": false}`. Como el status es `200`, lee el cuerpo: la invitación se envió solo cuando trae el `messageId`.
+</Warning>
+
+## Errores de esta ruta
+
+| Status | `error` | Cuándo |
+|---|---|---|
+| `400` | `adminInviteMessage.newsletterId is required` | `adminInviteMessage` ausente, o `newsletterId` ausente, `null`, vacío o solo espacios |
+| `400` | `invalid request body` | El cuerpo no es JSON (incluido `application/x-www-form-urlencoded`) o `adminInviteMessage` no es un objeto |
+| `422` | `newsletter admin invite is not available for <TIPO> channels: this channel type has no newsletter admin invite; available only on Z-API (WhatsApp Web) instances` | El canal no es WhatsApp Web. El rechazo llega antes de leer el cuerpo |
+
+`<TIPO>` es el tipo del canal, como `META_WHATSAPP`. Un canal sin tipo recibe `newsletter admin invite is not available for this channel type: this channel type has no newsletter admin invite; available only on Z-API (WhatsApp Web) instances`.
+
+Los demás errores están en la [introducción a las newsletters](/es/z-api/newsletter/introduction#errores-comunes).
+
+<Note>
+  Esta ruta pide el permiso `messages:send` de una Secret Key con acceso restringido, y no `channels:write` como las demás rutas de newsletter.
+</Note>
+
+<Note>
+  <ZapiResponseText lang="es" />
+</Note>
