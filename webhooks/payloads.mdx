@@ -42,7 +42,7 @@ Todos os payloads compartilham os mesmos campos no objeto `message`, independent
 | `metadata.forwarded` | boolean | `true` se a mensagem foi encaminhada |
 | `sender.identifier` | string | Identificador de quem enviou |
 | `sender.name` | string | Nome de quem enviou |
-| `recipient.identifier` | string | Telefone do destinatário (DDI + DDD + número) |
+| `recipient.identifier` | string | Identificador do destinatário. Na mensagem enviada, é o telefone do contato (DDI + DDD + número). Na mensagem recebida, é o canal: no Telegram, o id do bot (veja a seção Mensagens recebidas no Telegram) |
 | `contents` | array | Conteúdos textuais e interativos da mensagem |
 | `attachments` | array | Anexos de mídia (imagem, áudio, vídeo, sticker) |
 | `webhook_processed` | boolean | Controle interno de processamento |
@@ -83,6 +83,35 @@ Exemplo de callback de status:
 - Na mensagem recebida, o `chat_id` é o mesmo em todas as mensagens do canal, porque a parte depois do `=` é o número do canal. Não agrupe mensagens recebidas pelo `chat_id`; use `sender.identifier`.
 - O campo não vem em todos os eventos. A mensagem enviada pela API, por exemplo, não traz `chat_id`.
 - Para obter o telefone do contato, prefira `recipient.identifier` (mensagem enviada e status) ou `sender.identifier` (mensagem recebida). Não extraia o telefone do `chat_id`.
+
+## Mensagens recebidas no Telegram
+
+Na mensagem recebida em canal Telegram (`metadata.middleware` igual a `"TELEGRAM"`), o `recipient` é o bot do canal, e o chat de onde veio a mensagem fica em `recipient.internal_information`:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `sender.identifier` | string | Id de quem escreveu (`from.id` do Telegram) |
+| `recipient.identifier` | string | Id do bot do canal |
+| `recipient.name` | string | `@username` do bot. Ausente quando o canal não tem esse dado |
+| `recipient.internal_information.telegram_chat_id` | string | Id do chat do Telegram. Em conversa privada, é igual a `sender.identifier`; em grupo, é o id do grupo (número negativo) |
+
+```json
+"sender": {
+  "@class": ".Sender",
+  "identifier": "1000000001",
+  "name": "Maria Silva"
+},
+"recipient": {
+  "@class": ".Recipient",
+  "identifier": "9000000001",
+  "name": "@meu_bot",
+  "internal_information": { "telegram_chat_id": "-1009000000001" }
+}
+```
+
+- Para identificar o contato, use `sender.identifier`. Para responder no mesmo chat, inclusive em grupo, use `recipient.internal_information.telegram_chat_id`.
+- Mensagens recebidas antes desta mudança tinham `recipient.identifier` igual ao id do chat, sem `internal_information`. Elas não são reescritas.
+- Em canal antigo sem o id do bot cadastrado, o `recipient.identifier` continua sendo o id do chat, sem `internal_information`. Reconectar o canal resolve.
 
 ## Mensagens de grupo (WhatsApp Web)
 
