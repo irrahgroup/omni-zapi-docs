@@ -979,7 +979,47 @@ On a channel webhook with `payloadFormat` `Z_API`, the failure of a message the 
   "zaapId": "3999984263738042930CD6ECDE9VDWSA",
   "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
   "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
-  "error": "<failure description>"
+  "error": "<failure description>",
+  "errorCode": "GROUP_STATUS_NOT_PARTICIPANT"
+}
+```
+
+The `errorCode` comes alongside `error`, only when the failure has a code. Without a code, the field is omitted. The group status failure values are:
+
+| `errorCode` | When |
+|---|---|
+| `GROUP_STATUS_NOT_PARTICIPANT` | The channel is not a member of the group |
+| `GROUP_STATUS_ADMIN_ONLY` | The group lets only admins post, and the channel is not an admin |
+| `GROUP_STATUS_REJECTED` | WhatsApp refused the post to the group status |
+
+Other codes that WhatsApp Web reports are passed through as they came. Handle your integration by `errorCode`, not by the `error` text.
+
+The status `phone` goes out as the channel reported it, without the `55` prefix:
+
+- on a number status, `phone` is `status@broadcast`, on success and on failure;
+- on a group status, `phone` is the group ID, without the `55`, only on a failure with a `GROUP_STATUS_*` `errorCode`.
+
+On regular messages, `phone` does not change, group messages included.
+
+### Send failure in the default format (WhatsApp Web)
+
+In the `DEFAULT` format, the failure arrives in the message status, in `contents[0].state`. The `errorCode` field carries the code, and is omitted when the failure has no code. A `DeliveryCallback` that carries only the `errorCode`, without `error`, is also a failure: before, it was treated as a success.
+
+```json
+{
+  "message": {
+    "_id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+    "contents": [
+      {
+        "type": "DeliveryCallback",
+        "state": {
+          "name": "ERROR",
+          "failedDescription": "<failure description>",
+          "errorCode": "GROUP_STATUS_ADMIN_ONLY"
+        }
+      }
+    ]
+  }
 }
 ```
 
