@@ -1,0 +1,91 @@
+---
+title: "Convite de admin de canal recebido"
+description: "O que chega no seu webhook quando o número recebe um convite para administrar um canal do WhatsApp, nos formatos DEFAULT e Z_API"
+sidebarTitle: "Convite de admin recebido"
+keywords: ["newsletter", "NEWSLETTER_ADMIN_INVITE", "NewsletterAdminInviteContent", "newsletterAdminInvite", "MESSAGE_RECEIVED"]
+---
+
+<Note>
+  O convite de admin de canal chega só nos canais **WhatsApp Web** (`metadata.middleware` igual a `"Z_API_WHATSAPP"`), o WhatsApp conectado via Z-API. Os canais Meta Cloud API, Instagram, Messenger e Telegram não entregam esse tipo.
+</Note>
+
+Quando alguém convida o seu número para administrar um canal do WhatsApp (newsletter), o convite chega no webhook de mensagem recebida (`MESSAGE_RECEIVED`) com o ID e o nome do canal, o texto do convite e a validade. Esta página mostra como ler esses dados nos formatos `DEFAULT` e `Z_API`. Para aceitar o convite, veja [Aceitar convite de admin](/newsletters/accept-admin-invite). Para convidar alguém, veja [Convidar admin](/newsletters/invite-admin).
+
+<Note>
+  Um convite sem `messageId` não é entregue no webhook.
+</Note>
+
+## Formato `DEFAULT`
+
+O convite chega como um item de `contents` da mensagem, com `type: "NEWSLETTER_ADMIN_INVITE"`. Os demais campos da mensagem são os de [Estrutura dos payloads de canal](/webhooks/payloads).
+
+```json
+{
+  "message": {
+    "_id": "019E6F1A9D797F86B18E80700C3F22BD",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "metadata": {
+      "from_me": false,
+      "middleware": "Z_API_WHATSAPP"
+    },
+    "contents": [
+      {
+        "@class": ".NewsletterAdminInviteContent",
+        "type": "NEWSLETTER_ADMIN_INVITE",
+        "newsletter_id": "999999999999999999@newsletter",
+        "newsletter_name": "Canal Exemplo",
+        "text": "Convite para ser admin do meu canal do WhatsApp",
+        "invite_expiration": 1798000000,
+        "internal_information": {
+          "integration_id": "3EB0A1B2C3D4E5F60718"
+        }
+      }
+    ]
+  },
+  "messageEventType": "NEW_MESSAGE"
+}
+```
+
+Campos do item `NEWSLETTER_ADMIN_INVITE`:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `type` | string | Sempre `NEWSLETTER_ADMIN_INVITE` |
+| `newsletter_id` | string | ID do canal, com o sufixo `@newsletter` |
+| `newsletter_name` | string | Nome do canal |
+| `text` | string | Texto do convite. Pode vir vazio |
+| `invite_expiration` | number | Validade do convite, em segundos Unix. Quando o canal manda o valor em milissegundos, ele é convertido para segundos |
+| `internal_information.integration_id` | string | Identificador da mensagem (`messageId`) |
+
+Campo ausente não vem como `null`: ele simplesmente não aparece. `invite_expiration` só vem quando o canal manda um número inteiro.
+
+## Formato `Z_API`
+
+No formato `Z_API`, os dados do convite ficam em `newsletterAdminInvite`, na raiz do `ReceivedCallback`. Os campos `type`, `phone`, `instanceId`, `messageId`, `fromMe` e `momment` são os de qualquer `ReceivedCallback`; o exemplo mostra só os principais.
+
+```json
+{
+  "type": "ReceivedCallback",
+  "phone": "5511999990000",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "messageId": "3EB0A1B2C3D4E5F60718",
+  "fromMe": false,
+  "newsletterAdminInvite": {
+    "newsletterId": "999999999999999999@newsletter",
+    "newsletterName": "Canal Exemplo",
+    "text": "Convite para ser admin do meu canal do WhatsApp",
+    "inviteExpiration": 1798000000
+  }
+}
+```
+
+Campos de `newsletterAdminInvite`:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `newsletterId` | string | ID do canal, com o sufixo `@newsletter` |
+| `newsletterName` | string | Nome do canal |
+| `text` | string | Texto do convite |
+| `inviteExpiration` | number | Validade do convite, em segundos Unix, com o mesmo valor de `invite_expiration` do formato `DEFAULT` |
+
+Campo ausente não vem como `null`: ele simplesmente não aparece. Neste formato, um texto vazio também não aparece.

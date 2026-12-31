@@ -7,7 +7,7 @@ metadata:
 
 # Omni Z-API
 
-Every link below points to the English docs. The Portuguese page is the same path without `/en`, the Spanish one uses `/es`. Append `.md` to any page URL to get its Markdown. Full index: https://developer.omni.z-api.io/llms.txt
+Every link below points to the English docs. The Portuguese page is the same path without `/en`, the Spanish one uses `/es`. Append `.md` to any page URL to get its Markdown. Full index: https://developer.omni.z-api.io/llms.txt. The whole Omni API in one OpenAPI 3.1 file: https://developer.omni.z-api.io/openapi.json. Lovable or Supabase Edge Functions app: https://developer.omni.z-api.io/en/lovable-supabase
 
 ## Hosts (production)
 
