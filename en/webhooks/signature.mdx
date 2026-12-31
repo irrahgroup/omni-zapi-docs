@@ -13,17 +13,47 @@ It applies to all three webhook types — [channel](/en/webhooks/channel-webhook
 
 | Header | Format | What it is for |
 |---|---|---|
-| `x-webhook-signature` | `t={unix_timestamp},v1={hmac_sha256_hex}` | The signature itself |
-| `x-idempotency-key` | `{topic}:{partition}:{offset}` | Deduplication **and** three of the signed fields |
+| `x-webhook-signature` | `t={unix_timestamp},v1={hex},v2={hex}` | The signature itself, with one key per scheme version |
+| `x-webhook-signature-version` | `v1,v2` | The versions present in `x-webhook-signature` |
+| `x-webhook-delivery-id` | UUID | The delivery. Part of the **v2** signature |
+| `x-idempotency-key` | `{topic}:{partition}:{offset}` | Deduplication **and** three of the fields signed in **v1** |
 
-- `t` — the moment the request was signed, in seconds since the epoch (UTC).
-- `v1` — the HMAC-SHA256 in lowercase hex. The `v1=` prefix is the scheme version and is **not** part of what gets signed.
+- `t` — the moment the request was signed, in seconds since the epoch (UTC). It is the same for every version.
+- `v1`, `v2` — the HMAC-SHA256 of each version in lowercase hex. The prefix (`v1=`, `v2=`) is the scheme version and is **not** part of what gets signed.
+
+## Scheme versions
+
+There are two versions, with the same `secret`, the same `t`, and the same body:
+
+| Version | Signed string | Where the fields come from |
+|---|---|---|
+| `v2` (recommended) | `{t}\n{deliveryId}\n{body}` | `t` from `x-webhook-signature`; `deliveryId` from `x-webhook-delivery-id` |
+| `v1` | `{t}\n{topic}\n{partition}\n{offset}\n{body}` | `t` from `x-webhook-signature`; `topic`, `partition`, and `offset` from `x-idempotency-key` |
+
+During the transition, both arrive together: `x-webhook-signature: t=…,v1=…,v2=…` and `x-webhook-signature-version: v1,v2`. Later, `v1` stops being sent, with advance notice in the [changelog](/en/changelog).
+
+Verify like this:
+
+1. If `x-webhook-signature-version` lists `v2`, verify `v2`.
+2. Otherwise, verify `v1`.
 
 <Warning>
-  `x-idempotency-key` is not optional if you verify the signature: it is the only source of `topic`, `partition`, and `offset`, which are part of the computation.
+  Read `x-webhook-signature` as comma-separated `key=value` pairs and **ignore keys you do not know**. Do not validate the whole header with a fixed regular expression (such as `^t=\d+,v1=[0-9a-f]{64}$`): it rejects requests when a new version is added.
 </Warning>
 
-## What gets signed
+## What gets signed in v2
+
+The canonical string has **three fields separated by `\n`** (byte `0x0A`, no `\r`, no trailing newline):
+
+```
+{t}
+{deliveryId}
+{body}
+```
+
+`deliveryId` is the exact text of the `x-webhook-delivery-id` of the same request. It is the same on every attempt and resend of that delivery, and it is the value you already keep to [deduplicate](/en/webhooks/delivery#deduplicate-by-x-webhook-delivery-id). You do not need to read `x-idempotency-key`.
+
+## What gets signed in v1
 
 The signature is computed over a canonical string of **five fields separated by `\n`** (byte `0x0A`, no `\r`, no trailing newline):
 
@@ -41,15 +71,19 @@ The body goes in **literally**, byte for byte as it was sent — no reserializat
   Computing the HMAC **over the body alone** does not work. The body is only the last of the five fields.
 </Warning>
 
+<Warning>
+  `x-idempotency-key` is not optional if you verify `v1`: it is the only source of `topic`, `partition`, and `offset`, which are part of the computation.
+</Warning>
+
 ## If the body arrives compressed
 
-Requests of 1024 bytes or more are sent with `content-encoding: gzip`. The signature is computed over the **uncompressed** bytes.
+Requests of 1024 bytes or more are sent with `content-encoding: gzip`. Both signature versions are computed over the **uncompressed** bytes.
 
 If your HTTP framework decompresses the body for you, use the body it hands you. If you read the raw body, decompress it before computing the HMAC — otherwise verification passes on small payloads and fails on large ones, which looks like flakiness.
 
 ## Complete example
 
-Every value below is consistent with the others: with this `secret` and this body, the `v1` in the header is reproducible.
+Every value below is consistent with the others: with this `secret` and this body, the `v1` and `v2` in the header are reproducible.
 
 Secret returned by the API (example, not a real secret):
 
@@ -63,13 +97,27 @@ Request received:
 POST /your-endpoint HTTP/1.1
 content-type: application/json
 x-idempotency-key: webhook.delivery.event:0:539402
-x-webhook-signature: t=1789474359,v1=c9a6812419c87dc26841fd802f1b4704f7dfe868b178ba55f9c432642be67230
+x-webhook-delivery-id: 3f2b1c9e-7a64-5d8e-9b1f-2c4d6e8a0b13
+x-webhook-signature: t=1789474359,v1=c9a6812419c87dc26841fd802f1b4704f7dfe868b178ba55f9c432642be67230,v2=eeecd67597598dd014201905e9c476037ef9b8bfade10712645ff6e6ccb9a17d
+x-webhook-signature-version: v1,v2
 content-length: 364
 
 [{"field":"message_template_status_update","identifier":"01A0A4FBC8CD7DCBBBFAA8382F5514A5","type":"TEMPLATE_STATUS","value":{"event":"APPROVED","message_template_category":"UTILITY","message_template_id":"1587155656151346","message_template_language":"pt_BR","message_template_name":"exemplo_teste_assinatura_webhook","reason":"NONE"},"waba_id":"845974408299669"}]
 ```
 
-The canonical string built from it — `t` comes from `x-webhook-signature`, while `topic`, `partition`, and `offset` come from `x-idempotency-key`:
+Check `v2` from the terminal — `t` comes from `x-webhook-signature` and `deliveryId` comes from `x-webhook-delivery-id`:
+
+```bash
+printf '1789474359\n3f2b1c9e-7a64-5d8e-9b1f-2c4d6e8a0b13\n%s' \
+  '[{"field":"message_template_status_update","identifier":"01A0A4FBC8CD7DCBBBFAA8382F5514A5","type":"TEMPLATE_STATUS","value":{"event":"APPROVED","message_template_category":"UTILITY","message_template_id":"1587155656151346","message_template_language":"pt_BR","message_template_name":"exemplo_teste_assinatura_webhook","reason":"NONE"},"waba_id":"845974408299669"}]' \
+| openssl dgst -sha256 -hmac 'a7f3c81e9d2b4605f1a8c3e7b9d40f6218273645a8b9c0d1e2f3041526374859'
+```
+
+```
+SHA2-256(stdin)= eeecd67597598dd014201905e9c476037ef9b8bfade10712645ff6e6ccb9a17d
+```
+
+The `v1` canonical string built from it — `t` comes from `x-webhook-signature`, while `topic`, `partition`, and `offset` come from `x-idempotency-key`:
 
 ```
 1789474359
@@ -79,7 +127,7 @@ webhook.delivery.event
 [{"field":"message_template_status_update","identifier":"01A0A4FBC8CD7DCBBBFAA8382F5514A5","type":"TEMPLATE_STATUS","value":{"event":"APPROVED","message_template_category":"UTILITY","message_template_id":"1587155656151346","message_template_language":"pt_BR","message_template_name":"exemplo_teste_assinatura_webhook","reason":"NONE"},"waba_id":"845974408299669"}]
 ```
 
-Check it from the terminal:
+Check `v1` from the terminal:
 
 ```bash
 printf '1789474359\nwebhook.delivery.event\n0\n539402\n%s' \
@@ -93,6 +141,8 @@ SHA2-256(stdin)= c9a6812419c87dc26841fd802f1b4704f7dfe868b178ba55f9c432642be6723
 
 ## Verifying on your server
 
+The examples verify `v2` when it is present and, otherwise, `v1`.
+
 <CodeGroup>
 
 ```js Node.js
@@ -103,6 +153,8 @@ function verifyWebhookSignature({
   secret,
   rawBody,            // Buffer holding the body exactly as received
   signatureHeader,    // x-webhook-signature
+  versionHeader,      // x-webhook-signature-version, if present
+  deliveryIdHeader,   // x-webhook-delivery-id, if present
   idempotencyHeader,  // x-idempotency-key
   contentEncoding,    // content-encoding, if present
   toleranceSeconds = 300,
@@ -110,28 +162,32 @@ function verifyWebhookSignature({
   // 1. If the body arrived compressed, decompress it before signing.
   const body = contentEncoding === 'gzip' ? zlib.gunzipSync(rawBody) : rawBody;
 
-  // 2. Pull t and v1 out of the signature header.
+  // 2. Split the signature header keys, ignoring the ones you do not know.
   const parts = {};
   for (const pair of signatureHeader.split(',')) {
     const i = pair.indexOf('=');
     parts[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
   }
-  const { t, v1 } = parts;
+  const { t } = parts;
+  const useV2 = (versionHeader || '').split(',').map((v) => v.trim()).includes('v2');
 
-  // 3. Recover topic, partition, and offset from the idempotency header.
-  const last = idempotencyHeader.lastIndexOf(':');
-  const prev = idempotencyHeader.lastIndexOf(':', last - 1);
-  const topic = idempotencyHeader.slice(0, prev);
-  const partition = idempotencyHeader.slice(prev + 1, last);
-  const offset = idempotencyHeader.slice(last + 1);
+  // 3. Build the canonical string of the chosen version.
+  let prefix;
+  if (useV2) {
+    prefix = `${t}\n${deliveryIdHeader}\n`;
+  } else {
+    const last = idempotencyHeader.lastIndexOf(':');
+    const prev = idempotencyHeader.lastIndexOf(':', last - 1);
+    const topic = idempotencyHeader.slice(0, prev);
+    const partition = idempotencyHeader.slice(prev + 1, last);
+    const offset = idempotencyHeader.slice(last + 1);
+    prefix = `${t}\n${topic}\n${partition}\n${offset}\n`;
+  }
 
-  // 4. Build the canonical string and compute the HMAC.
-  const canonical = Buffer.concat([
-    Buffer.from(`${t}\n${topic}\n${partition}\n${offset}\n`, 'utf8'),
-    body,
-  ]);
+  // 4. Compute the HMAC.
+  const canonical = Buffer.concat([Buffer.from(prefix, 'utf8'), body]);
   const expected = crypto.createHmac('sha256', secret).update(canonical).digest();
-  const received = Buffer.from(v1, 'hex');
+  const received = Buffer.from((useV2 ? parts.v2 : parts.v1) || '', 'hex');
 
   // 5. Compare in constant time and reject stale signatures.
   const valid =
@@ -154,28 +210,34 @@ def verify_webhook_signature(
     raw_body: bytes,            # the body exactly as received
     signature_header: str,      # x-webhook-signature
     idempotency_header: str,    # x-idempotency-key
+    version_header: str | None = None,      # x-webhook-signature-version
+    delivery_id_header: str | None = None,  # x-webhook-delivery-id
     content_encoding: str | None = None,
     tolerance_seconds: int = 300,
 ) -> bool:
     # 1. If the body arrived compressed, decompress it before signing.
     body = gzip.decompress(raw_body) if content_encoding == "gzip" else raw_body
 
-    # 2. Pull t and v1 out of the signature header.
+    # 2. Split the signature header keys, ignoring the ones you do not know.
     parts = dict(p.strip().split("=", 1) for p in signature_header.split(","))
-    t, v1 = parts["t"], parts["v1"]
+    t = parts["t"]
+    use_v2 = "v2" in [v.strip() for v in (version_header or "").split(",")]
 
-    # 3. Recover topic, partition, and offset from the idempotency header.
-    topic, partition, offset = idempotency_header.rsplit(":", 2)
+    # 3. Build the canonical string of the chosen version.
+    if use_v2:
+        fields = [t.encode(), delivery_id_header.encode(), body]
+        received = parts.get("v2", "")
+    else:
+        topic, partition, offset = idempotency_header.rsplit(":", 2)
+        fields = [t.encode(), topic.encode(), partition.encode(), offset.encode(), body]
+        received = parts.get("v1", "")
 
-    # 4. Build the canonical string and compute the HMAC.
-    canonical = b"\n".join([
-        t.encode(), topic.encode(), partition.encode(), offset.encode(), body,
-    ])
-    expected = hmac.new(secret.encode(), canonical, hashlib.sha256).hexdigest()
+    # 4. Compute the HMAC.
+    expected = hmac.new(secret.encode(), b"\n".join(fields), hashlib.sha256).hexdigest()
 
     # 5. Compare in constant time and reject stale signatures.
     fresh = abs(int(time.time()) - int(t)) <= tolerance_seconds
-    return hmac.compare_digest(expected, v1) and fresh
+    return hmac.compare_digest(expected, received) and fresh
 ```
 
 </CodeGroup>
@@ -188,7 +250,11 @@ def verify_webhook_signature(
 
 Compare `t` against your server's current time and reject requests outside an acceptable window — 5 minutes is a reasonable value. That alone is not enough: also use `x-webhook-delivery-id` to discard redeliveries of the same delivery (see [Delivery and retries](/en/webhooks/delivery)).
 
-A resend from the [delivery center](/en/webhooks/deliveries) arrives with a new `t` and with the same `topic`, `partition` and `offset` as the original delivery. The signature uses the webhook's current `secret`.
+A resend from the [delivery center](/en/webhooks/deliveries) arrives with a new `t`, with the same `x-webhook-delivery-id`, and with the same `topic`, `partition` and `offset` as the original delivery. The signature uses the webhook's current `secret`, in both versions.
+
+<Note>
+  When a delivery is not recorded in the delivery center, it arrives without `x-webhook-event-id` and without `x-webhook-attempt`, but with `x-webhook-delivery-id` and `v2`. That id is stable across repeats of the same delivery, but `GET /deliveries/{id}` does not find it.
+</Note>
 
 ## Rotating the secret
 
@@ -202,9 +268,9 @@ After rotating, verify with the secret from the **most recent** response you rec
 
 ## When the signature does not match
 
-1. Are you signing all five fields, and not the body alone?
+1. Are you verifying the right version? With `v2` in `x-webhook-signature-version`, there are three fields (`t`, `x-webhook-delivery-id`, body); in `v1`, five. Never the body alone.
 2. Is the separator a bare `\n`, with no `\r` and no trailing newline?
 3. Is the body the raw one, with no reserialization by your framework?
 4. If `content-encoding: gzip` was present, did you decompress first?
-5. Did `topic`, `partition`, and `offset` come from the `x-idempotency-key` of this same request?
+5. Did `deliveryId` (v2) or `topic`, `partition`, and `offset` (v1) come from the headers of this same request?
 6. Is the secret the one from the most recent response with `signing: true`?

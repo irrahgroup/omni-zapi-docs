@@ -13,17 +13,47 @@ Vale para los tres tipos de webhook: [de canal](/es/webhooks/channel-webhooks), 
 
 | Header | Formato | Para qué sirve |
 |---|---|---|
-| `x-webhook-signature` | `t={unix_timestamp},v1={hmac_sha256_hex}` | La firma en sí |
-| `x-idempotency-key` | `{topic}:{partition}:{offset}` | Deduplicación **y** tres de los campos firmados |
+| `x-webhook-signature` | `t={unix_timestamp},v1={hex},v2={hex}` | La firma en sí, con una clave por versión del esquema |
+| `x-webhook-signature-version` | `v1,v2` | Las versiones presentes en el `x-webhook-signature` |
+| `x-webhook-delivery-id` | UUID | La entrega. Entra en la firma **v2** |
+| `x-idempotency-key` | `{topic}:{partition}:{offset}` | Deduplicación **y** tres de los campos firmados en la **v1** |
 
-- `t` — el instante de la firma, en segundos desde la época (UTC).
-- `v1` — el HMAC-SHA256 en hexadecimal minúsculo. El prefijo `v1=` es la versión del esquema y **no** forma parte de lo que se firma.
+- `t` — el instante de la firma, en segundos desde la época (UTC). Es el mismo para todas las versiones.
+- `v1`, `v2` — el HMAC-SHA256 de cada versión en hexadecimal minúsculo. El prefijo (`v1=`, `v2=`) es la versión del esquema y **no** forma parte de lo que se firma.
+
+## Versiones del esquema
+
+Hay dos versiones, con el mismo `secret`, el mismo `t` y el mismo cuerpo:
+
+| Versión | Cadena firmada | De dónde vienen los campos |
+|---|---|---|
+| `v2` (recomendada) | `{t}\n{deliveryId}\n{cuerpo}` | `t` del `x-webhook-signature`; `deliveryId` del `x-webhook-delivery-id` |
+| `v1` | `{t}\n{topic}\n{partition}\n{offset}\n{cuerpo}` | `t` del `x-webhook-signature`; `topic`, `partition` y `offset` del `x-idempotency-key` |
+
+Durante la transición, las dos llegan juntas: `x-webhook-signature: t=…,v1=…,v2=…` y `x-webhook-signature-version: v1,v2`. Después, la `v1` deja de enviarse, con aviso previo en el [changelog](/es/changelog).
+
+Valida así:
+
+1. Si `x-webhook-signature-version` incluye `v2`, verifica la `v2`.
+2. Si no, verifica la `v1`.
 
 <Warning>
-  El `x-idempotency-key` no es opcional si validas la firma: es la única fuente de `topic`, `partition` y `offset`, que entran en el cálculo.
+  Lee el `x-webhook-signature` como pares `clave=valor` separados por comas e **ignora las claves que no conoces**. No valides el header entero con una expresión regular fija (como `^t=\d+,v1=[0-9a-f]{64}$`): rechaza las peticiones cuando se agrega una versión nueva.
 </Warning>
 
-## Qué se firma
+## Qué se firma en la v2
+
+La cadena canónica tiene **tres campos separados por `\n`** (byte `0x0A`, sin `\r`, sin salto de línea final):
+
+```
+{t}
+{deliveryId}
+{cuerpo}
+```
+
+El `deliveryId` es el texto exacto del `x-webhook-delivery-id` de la misma petición. Es el mismo en todos los intentos y reenvíos de esa entrega, y es el valor que ya guardas para [deduplicar](/es/webhooks/delivery#deduplica-por-x-webhook-delivery-id). No necesitas leer el `x-idempotency-key`.
+
+## Qué se firma en la v1
 
 La firma se calcula sobre una cadena canónica de **cinco campos separados por `\n`** (byte `0x0A`, sin `\r`, sin salto de línea final):
 
@@ -41,15 +71,19 @@ El cuerpo entra **literalmente**, byte a byte tal y como se envió: sin reserial
   Calcular el HMAC **solo sobre el cuerpo** no funciona. El cuerpo es únicamente el último de los cinco campos.
 </Warning>
 
+<Warning>
+  El `x-idempotency-key` no es opcional si validas la `v1`: es la única fuente de `topic`, `partition` y `offset`, que entran en el cálculo.
+</Warning>
+
 ## Si el cuerpo llega comprimido
 
-Las peticiones de 1024 bytes o más se envían con `content-encoding: gzip`. La firma se calcula sobre los bytes **descomprimidos**.
+Las peticiones de 1024 bytes o más se envían con `content-encoding: gzip`. Las dos versiones de la firma se calculan sobre los bytes **descomprimidos**.
 
 Si tu framework HTTP ya descomprime el cuerpo automáticamente, usa el cuerpo que te entrega. Si lees el cuerpo crudo, descomprímelo antes de calcular el HMAC: de lo contrario la validación pasa en los payloads pequeños y falla en los grandes, lo que parece intermitencia.
 
 ## Ejemplo completo
 
-Todos los valores de abajo son consistentes entre sí: con este `secret` y este cuerpo, el `v1` del header es reproducible.
+Todos los valores de abajo son consistentes entre sí: con este `secret` y este cuerpo, el `v1` y el `v2` del header son reproducibles.
 
 Secret devuelto por la API (ejemplo, no es un secret real):
 
@@ -63,13 +97,27 @@ Petición recibida:
 POST /tu-endpoint HTTP/1.1
 content-type: application/json
 x-idempotency-key: webhook.delivery.event:0:539402
-x-webhook-signature: t=1789474359,v1=c9a6812419c87dc26841fd802f1b4704f7dfe868b178ba55f9c432642be67230
+x-webhook-delivery-id: 3f2b1c9e-7a64-5d8e-9b1f-2c4d6e8a0b13
+x-webhook-signature: t=1789474359,v1=c9a6812419c87dc26841fd802f1b4704f7dfe868b178ba55f9c432642be67230,v2=eeecd67597598dd014201905e9c476037ef9b8bfade10712645ff6e6ccb9a17d
+x-webhook-signature-version: v1,v2
 content-length: 364
 
 [{"field":"message_template_status_update","identifier":"01A0A4FBC8CD7DCBBBFAA8382F5514A5","type":"TEMPLATE_STATUS","value":{"event":"APPROVED","message_template_category":"UTILITY","message_template_id":"1587155656151346","message_template_language":"pt_BR","message_template_name":"exemplo_teste_assinatura_webhook","reason":"NONE"},"waba_id":"845974408299669"}]
 ```
 
-Cadena canónica construida a partir de ella — `t` viene del `x-webhook-signature`, y `topic`, `partition` y `offset` vienen del `x-idempotency-key`:
+Comprobación de la `v2` en el terminal — `t` viene del `x-webhook-signature` y el `deliveryId` viene del `x-webhook-delivery-id`:
+
+```bash
+printf '1789474359\n3f2b1c9e-7a64-5d8e-9b1f-2c4d6e8a0b13\n%s' \
+  '[{"field":"message_template_status_update","identifier":"01A0A4FBC8CD7DCBBBFAA8382F5514A5","type":"TEMPLATE_STATUS","value":{"event":"APPROVED","message_template_category":"UTILITY","message_template_id":"1587155656151346","message_template_language":"pt_BR","message_template_name":"exemplo_teste_assinatura_webhook","reason":"NONE"},"waba_id":"845974408299669"}]' \
+| openssl dgst -sha256 -hmac 'a7f3c81e9d2b4605f1a8c3e7b9d40f6218273645a8b9c0d1e2f3041526374859'
+```
+
+```
+SHA2-256(stdin)= eeecd67597598dd014201905e9c476037ef9b8bfade10712645ff6e6ccb9a17d
+```
+
+Cadena canónica de la `v1` construida a partir de ella — `t` viene del `x-webhook-signature`, y `topic`, `partition` y `offset` vienen del `x-idempotency-key`:
 
 ```
 1789474359
@@ -79,7 +127,7 @@ webhook.delivery.event
 [{"field":"message_template_status_update","identifier":"01A0A4FBC8CD7DCBBBFAA8382F5514A5","type":"TEMPLATE_STATUS","value":{"event":"APPROVED","message_template_category":"UTILITY","message_template_id":"1587155656151346","message_template_language":"pt_BR","message_template_name":"exemplo_teste_assinatura_webhook","reason":"NONE"},"waba_id":"845974408299669"}]
 ```
 
-Comprobación en el terminal:
+Comprobación de la `v1` en el terminal:
 
 ```bash
 printf '1789474359\nwebhook.delivery.event\n0\n539402\n%s' \
@@ -93,6 +141,8 @@ SHA2-256(stdin)= c9a6812419c87dc26841fd802f1b4704f7dfe868b178ba55f9c432642be6723
 
 ## Validando en tu servidor
 
+Los ejemplos verifican la `v2` cuando viene y, si no, la `v1`.
+
 <CodeGroup>
 
 ```js Node.js
@@ -103,6 +153,8 @@ function verifyWebhookSignature({
   secret,
   rawBody,            // Buffer con el cuerpo exactamente como llegó
   signatureHeader,    // x-webhook-signature
+  versionHeader,      // x-webhook-signature-version, si viene
+  deliveryIdHeader,   // x-webhook-delivery-id, si viene
   idempotencyHeader,  // x-idempotency-key
   contentEncoding,    // content-encoding, si viene
   toleranceSeconds = 300,
@@ -110,28 +162,32 @@ function verifyWebhookSignature({
   // 1. Si el cuerpo llegó comprimido, descomprímelo antes de firmar.
   const body = contentEncoding === 'gzip' ? zlib.gunzipSync(rawBody) : rawBody;
 
-  // 2. Separa t y v1 del header de firma.
+  // 2. Separa las claves del header de firma, ignorando las que no conoces.
   const parts = {};
   for (const pair of signatureHeader.split(',')) {
     const i = pair.indexOf('=');
     parts[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
   }
-  const { t, v1 } = parts;
+  const { t } = parts;
+  const useV2 = (versionHeader || '').split(',').map((v) => v.trim()).includes('v2');
 
-  // 3. Recupera topic, partition y offset del header de idempotencia.
-  const last = idempotencyHeader.lastIndexOf(':');
-  const prev = idempotencyHeader.lastIndexOf(':', last - 1);
-  const topic = idempotencyHeader.slice(0, prev);
-  const partition = idempotencyHeader.slice(prev + 1, last);
-  const offset = idempotencyHeader.slice(last + 1);
+  // 3. Construye la cadena canónica de la versión elegida.
+  let prefix;
+  if (useV2) {
+    prefix = `${t}\n${deliveryIdHeader}\n`;
+  } else {
+    const last = idempotencyHeader.lastIndexOf(':');
+    const prev = idempotencyHeader.lastIndexOf(':', last - 1);
+    const topic = idempotencyHeader.slice(0, prev);
+    const partition = idempotencyHeader.slice(prev + 1, last);
+    const offset = idempotencyHeader.slice(last + 1);
+    prefix = `${t}\n${topic}\n${partition}\n${offset}\n`;
+  }
 
-  // 4. Construye la cadena canónica y calcula el HMAC.
-  const canonical = Buffer.concat([
-    Buffer.from(`${t}\n${topic}\n${partition}\n${offset}\n`, 'utf8'),
-    body,
-  ]);
+  // 4. Calcula el HMAC.
+  const canonical = Buffer.concat([Buffer.from(prefix, 'utf8'), body]);
   const expected = crypto.createHmac('sha256', secret).update(canonical).digest();
-  const received = Buffer.from(v1, 'hex');
+  const received = Buffer.from((useV2 ? parts.v2 : parts.v1) || '', 'hex');
 
   // 5. Compara en tiempo constante y rechaza firmas antiguas.
   const valid =
@@ -154,28 +210,34 @@ def verify_webhook_signature(
     raw_body: bytes,            # el cuerpo exactamente como llegó
     signature_header: str,      # x-webhook-signature
     idempotency_header: str,    # x-idempotency-key
+    version_header: str | None = None,      # x-webhook-signature-version
+    delivery_id_header: str | None = None,  # x-webhook-delivery-id
     content_encoding: str | None = None,
     tolerance_seconds: int = 300,
 ) -> bool:
     # 1. Si el cuerpo llegó comprimido, descomprímelo antes de firmar.
     body = gzip.decompress(raw_body) if content_encoding == "gzip" else raw_body
 
-    # 2. Separa t y v1 del header de firma.
+    # 2. Separa las claves del header de firma, ignorando las que no conoces.
     parts = dict(p.strip().split("=", 1) for p in signature_header.split(","))
-    t, v1 = parts["t"], parts["v1"]
+    t = parts["t"]
+    use_v2 = "v2" in [v.strip() for v in (version_header or "").split(",")]
 
-    # 3. Recupera topic, partition y offset del header de idempotencia.
-    topic, partition, offset = idempotency_header.rsplit(":", 2)
+    # 3. Construye la cadena canónica de la versión elegida.
+    if use_v2:
+        fields = [t.encode(), delivery_id_header.encode(), body]
+        received = parts.get("v2", "")
+    else:
+        topic, partition, offset = idempotency_header.rsplit(":", 2)
+        fields = [t.encode(), topic.encode(), partition.encode(), offset.encode(), body]
+        received = parts.get("v1", "")
 
-    # 4. Construye la cadena canónica y calcula el HMAC.
-    canonical = b"\n".join([
-        t.encode(), topic.encode(), partition.encode(), offset.encode(), body,
-    ])
-    expected = hmac.new(secret.encode(), canonical, hashlib.sha256).hexdigest()
+    # 4. Calcula el HMAC.
+    expected = hmac.new(secret.encode(), b"\n".join(fields), hashlib.sha256).hexdigest()
 
     # 5. Compara en tiempo constante y rechaza firmas antiguas.
     fresh = abs(int(time.time()) - int(t)) <= tolerance_seconds
-    return hmac.compare_digest(expected, v1) and fresh
+    return hmac.compare_digest(expected, received) and fresh
 ```
 
 </CodeGroup>
@@ -188,7 +250,11 @@ def verify_webhook_signature(
 
 Compara `t` con la hora actual de tu servidor y rechaza las peticiones fuera de una ventana aceptable: 5 minutos es un valor razonable. Eso solo no basta: usa también el `x-webhook-delivery-id` para descartar reentregas de la misma entrega (consulta [Entrega y reintentos](/es/webhooks/delivery)).
 
-Un reenvío desde la [central de entregas](/es/webhooks/deliveries) llega con un `t` nuevo y con los mismos `topic`, `partition` y `offset` de la entrega original. La firma usa el `secret` actual del webhook.
+Un reenvío desde la [central de entregas](/es/webhooks/deliveries) llega con un `t` nuevo, con el mismo `x-webhook-delivery-id` y con los mismos `topic`, `partition` y `offset` de la entrega original. La firma usa el `secret` actual del webhook, en las dos versiones.
+
+<Note>
+  Cuando la entrega no queda registrada en la central de entregas, llega sin `x-webhook-event-id` y sin `x-webhook-attempt`, pero con `x-webhook-delivery-id` y la `v2`. Ese id es estable en las repeticiones de la misma entrega, pero `GET /deliveries/{id}` no lo encuentra.
+</Note>
 
 ## Rotación del secret
 
@@ -202,9 +268,9 @@ Después de rotar, valida con el secret de la **última** respuesta recibida.
 
 ## Si la firma no cuadra
 
-1. ¿Estás firmando los cinco campos, y no solo el cuerpo?
+1. ¿Estás verificando la versión correcta? Con `v2` en el `x-webhook-signature-version`, son tres campos (`t`, `x-webhook-delivery-id`, cuerpo); en la `v1`, cinco. Nunca solo el cuerpo.
 2. ¿El separador es `\n` puro, sin `\r`, y no hay salto de línea al final?
 3. ¿El cuerpo es el crudo, sin reserializar por tu framework?
 4. Si vino `content-encoding: gzip`, ¿lo descomprimiste antes?
-5. ¿`topic`, `partition` y `offset` salieron del `x-idempotency-key` de esta misma petición?
+5. ¿El `deliveryId` (v2) o `topic`, `partition` y `offset` (v1) salieron de los headers de esta misma petición?
 6. ¿El secret es el de la última respuesta con `signing: true`?
