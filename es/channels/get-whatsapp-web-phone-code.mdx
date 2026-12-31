@@ -1,0 +1,66 @@
+---
+title: "Código de teléfono de WhatsApp Web"
+description: "Pide el código que conecta el número de un canal Z_API_WHATSAPP (WhatsApp Web) sin escanear el código QR"
+sidebarTitle: "Código de teléfono"
+keywords: ["GET /v1/channels/{channelId}/zapi/phone-code/{phone}", "Z_API_WHATSAPP", "código de vinculación", "vincular con número de teléfono"]
+openapi: "/es/channels/openapi-whatsapp-web-phone-code.json GET /v1/channels/{channelId}/zapi/phone-code/{phone}"
+---
+
+import { ChannelBadges } from '/snippets/channel-support.mdx';
+
+<ChannelBadges scope="WEB_ONLY" lang="es" />
+
+## Conceptualización
+
+Conecta el número de un canal `Z_API_WHATSAPP` (WhatsApp Web) con un código, en lugar del código QR. Envías el número y recibes un código de 8 caracteres. En el celular, el usuario abre WhatsApp, entra en **Dispositivos vinculados** > **Vincular con el número de teléfono** y escribe el código.
+
+El `phone` va en la ruta, solo con dígitos, con código de país y de área: de 10 a 15 dígitos, sin `+`, espacios ni guiones.
+
+Llama siempre desde el backend, con la Secret Key. Consulta [Autenticación](/es/authentication). Los mismos rechazos del código QR valen aquí: canal sin suscripción activa y workspace sin WhatsApp Web habilitado. Consulta [Conectar WhatsApp Web](/es/connect/whatsapp-web).
+
+## Ejemplo
+
+```bash
+curl https://api.omni.z-api.io/v1/channels/ID_DEL_CANAL/zapi/phone-code/5511999999999 \
+  -H "Authorization: Bearer SU_SECRET_KEY"
+```
+
+## Respuesta
+
+`200` con uno de estos tres campos, y solo uno:
+
+```json
+{ "code": "A1B2C3D4" }
+```
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `code` | string | El código de 8 caracteres, como Z-API lo generó, sin guion |
+| `connected` | boolean | Solo viene como `true`, cuando el número ya está conectado. En ese caso no hay código |
+| `challenge` | object | Verificación extra pedida por Z-API, reenviada tal como llegó |
+
+## Errores
+
+El tipo del campo `error` cambia según el status. En `400`, `429` y `502` es texto. En la mayoría de los `422` es un objeto con el sobre del proveedor, y el nombre del error está en `error.errors[0].name`. Revisa el status antes de leer `error`.
+
+| Status | `error` | Cuándo ocurre |
+|---|---|---|
+| `400` | `"invalid_phone"` | El `phone` no tiene de 10 a 15 dígitos. La API no llama al proveedor |
+| `401` | `"Authorization invalid"` | La Secret Key fue rechazada. Consulta [Autenticación](/es/authentication) |
+| `403` | `"ip_not_allowed"` | La IP de origen no está en la lista. Consulta [Restricción de IP](/es/security/ip-restriction) |
+| `404` | `"Instance not found"` | El canal no existe o es de otro workspace |
+| `422` | `"channel_type_not_enabled"` | El workspace no tiene WhatsApp Web habilitado. Habla con soporte |
+| `422` | `error.errors[0].name` = `NEED_SIGN_ZAPI` | El canal no tiene suscripción activa. El cuerpo trae un `message` con qué hacer, como en el [código QR](/es/connect/whatsapp-web#error-de-suscripción-en-el-código-qr) |
+| `422` | `error.errors[0].name` = `ZAPI_PHONE_CODE_NUMBER_REFUSED` | Z-API rechazó el número |
+| `422` | `error.errors[0].name` = `IS_NOT_Z_API_WHATSAPP_CHANNEL`, `NOT_FOUND` o `Z_API_INSTANCE_NOT_PROVISIONED` | El canal no es WhatsApp Web, no se encontró en el proveedor o aún no fue aprovisionado |
+| `429` | `"phone_code_rate_limited"` | Z-API limitó los pedidos de código para ese número. No hay header `Retry-After`: intenta de nuevo en unos minutos |
+| `502` | `"integration_unavailable"` | Un servicio interno o Z-API no respondió. Intenta de nuevo en unos instantes |
+
+Ejemplo de `429`:
+
+```json
+{
+  "error": "phone_code_rate_limited",
+  "message": "too many code requests for this number; try again in a few minutes"
+}
+```
