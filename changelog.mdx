@@ -11,6 +11,97 @@ Esta página registra as mudanças do {projectName} que alteram o que a sua inte
   Trate a sua integração por `status`, `error`, `code` e `subCode`. O texto de `message` é para leitura humana e pode mudar sem aviso.
 </Info>
 
+<Update label="29/12/2026" description="Dados iniciais (INITIAL_DATA) no WhatsApp Web e a rota update-webhook-init-data">
+
+A mudança abaixo entrou em produção em 29/12/2026.
+
+## Dados iniciais no WhatsApp Web
+
+Num canal WhatsApp Web, você passa a receber no seu webhook os chats e as mensagens do histórico que chegam depois de um novo pareamento do número. É um recurso contratado à parte, habilitado por workspace pelo suporte. Veja [Dados iniciais](/webhooks/initial-data).
+
+| | Antes | Depois |
+|---|---|---|
+| Evento `INITIAL_DATA` no webhook de canal WhatsApp Web | `422` `Events [INITIAL_DATA] are not supported by middleware Z_API_WHATSAPP` | Aceito com o recurso habilitado. Sem ele, `422` `feature_not_enabled` |
+| [`PUT /update-webhook-init-data`](/z-api/instance/update-webhook-init-data) na compatibilidade Z-API | `404` | `200` com `{"value": true}` |
+| Corpo entregue no formato `Z_API` | — | `{ "chats": [...], "messages": [...] }`, como a Z-API envia |
+| Corpo entregue no formato `DEFAULT` | — | Evento `INITIAL_DATA` com `chats` e `messages` |
+| Webhook de canal só com `INITIAL_DATA` | — | Não faz o canal deixar de usar o webhook padrão para os outros eventos |
+
+Os dados iniciais podem chegar em vários `POST`, e a mesma parte pode chegar mais de uma vez. O formato `CHATWOOT` não recebe o evento.
+
+### O que fazer
+
+- Se você quer receber os dados iniciais, peça a habilitação ao suporte e assine `INITIAL_DATA` no webhook do canal, ou chame `update-webhook-init-data`.
+- Aceite vários envios e repetições.
+- Se o seu canal foi migrado da Z-API, ele só recebe os dados iniciais se o recurso já estava habilitado no workspace na hora da migração. Habilitar depois não ativa nos canais já migrados: fale com o suporte. Veja as [limitações](/webhooks/initial-data#limitações).
+
+</Update>
+
+<Update label="28/12/2026" description="Convite de admin de canal do WhatsApp: envio pela rota compatível Z-API e pela API nova, e webhook do convite recebido">
+
+As mudanças abaixo entraram em produção em 28/12/2026.
+
+## Convite de admin de canal (newsletter)
+
+Num canal WhatsApp Web, você passa a convidar um contato para administrar um canal do WhatsApp e a receber no webhook os convites que o seu número recebe.
+
+| | Antes | Depois |
+|---|---|---|
+| Rota compatível Z-API [`POST /send-newsletter-admin-invite`](/z-api/newsletter/send-newsletter-admin-invite) | `422` em todo canal: `instance middleware is not META_WHATSAPP` no WhatsApp Web e `message has no content this route can send` nos demais | No WhatsApp Web, envia o convite e devolve a resposta da Z-API como veio. Nos demais canais, `422` `newsletter admin invite is not available for <TIPO> channels: ...`. Corpo que não é JSON responde `400` `invalid request body` |
+| API Omni | — | [`POST /v1/channels/{channelId}/newsletters/{newsletterId}/admin-invites`](/newsletters/invite-admin), com `contact` e `caption`, que responde `200` com o `messageId`. A operação `INVITE_NEWSLETTER_ADMIN` aparece nas [capacidades](/newsletters/capabilities) |
+| Rota `send-newsletter-admin-invite` da [API de mensagens](/messages/introduction) | `422` `send_route_not_supported`, com `message` mandando usar `POST /v1/channels/{id}/messages` | O mesmo `422`, com `message` apontando a rota do convite |
+| Webhook de mensagem recebida | O convite não chegava | Chega como `NEWSLETTER_ADMIN_INVITE` no formato `DEFAULT` e como `newsletterAdminInvite` no `Z_API`. Veja [Convite de admin de canal recebido](/webhooks/newsletter-admin-invite-received) |
+
+As duas rotas de envio pedem a permissão `messages:send` da Secret Key com acesso restrito.
+
+### O que fazer
+
+- Na rota compatível, envie o corpo em JSON e leia o corpo da resposta: `200` com `{"value": false}` quer dizer que o convite não foi enviado.
+- Se a sua integração trata o `422` antigo da rota compatível, passe a tratar a resposta da Z-API.
+- Se você recebe webhooks de um canal WhatsApp Web, trate o tipo novo ou ignore-o.
+
+</Update>
+
+<Update label="28/12/2026" description="Status do WhatsApp no número e em grupo, e errorCode no webhook de entrega">
+
+A mudança abaixo entrou em produção em 28/12/2026.
+
+## Status do WhatsApp no número e em grupo
+
+Num canal WhatsApp Web, você publica texto, imagem e vídeo no status do número ou de um grupo.
+
+| | Antes | Depois |
+|---|---|---|
+| `send-text-status`, `send-image-status` e `send-video-status` na [compatibilidade Z-API](/z-api/messages/send-status) | `422` | `200` com `zaapId`, `messageId` e `id` |
+| `send-*-status` e `content.type` `TEXT_STATUS`, `IMAGE_STATUS` e `VIDEO_STATUS` na API Omni, veja [Status do WhatsApp](/messages/introduction#status-do-whatsapp) | `422` `send_route_not_supported` | `200` com `messageId` |
+| `phone` ou `recipient.identifier` com um valor com `-` ou `@g.us` que não é ID de grupo | — | `400` `Invalid group id` |
+| Vídeo de status acima de 11.457.600 bytes | — | `400`: `Size limit 10mb` na compatibilidade, `MEDIA_TOO_LARGE` na API Omni |
+| Em outro canal que não o WhatsApp Web | `422` | `422`, sem mudança |
+
+O `200` só confirma que o pedido foi aceito. A falha depois do aceite chega pelo webhook de entrega.
+
+## Webhook de entrega: `errorCode` na falha de status de grupo
+
+| | Antes | Depois |
+|---|---|---|
+| `DeliveryCallback` de falha no formato `Z_API` | Só `error` | `errorCode` junto de `error`, quando a falha tem código: `GROUP_STATUS_NOT_PARTICIPANT`, `GROUP_STATUS_ADMIN_ONLY` ou `GROUP_STATUS_REJECTED` |
+| `phone` de status do número | Com o prefixo `55` | `status@broadcast`, sem prefixo |
+| `phone` de grupo na falha `GROUP_STATUS_*` | Com o prefixo `55` | O ID do grupo, sem prefixo |
+| Formato padrão | Sem o código | `contents[0].state.errorCode`, quando a falha tem código |
+| `DeliveryCallback` só com `errorCode` no formato padrão | Sucesso | Falha |
+
+A mensagem comum de grupo não muda.
+
+### O que fazer
+
+- Se você trata a falha de um status por `error`, passe a tratar por `errorCode`.
+- Se você compara o `phone` de um status, aceite `status@broadcast` e o ID de grupo sem `55`.
+- Aceite o campo novo `errorCode` num parser estrito.
+
+Veja [Falha de envio no formato `Z_API`](/webhooks/payloads#falha-de-envio-no-formato-z_api-whatsapp-web).
+
+</Update>
+
 <Update label="21/12/2026" description="Apps OAuth: autorização em passos, conta de serviço, logo, manifesto, selos e avisos por e-mail">
 
 As mudanças abaixo entraram em produção em 21/12/2026.
@@ -165,6 +256,23 @@ Assim, numa rajada de status de um mesmo contato, o status de uma mensagem não 
 - Para status, só avance: ignore um status mais antigo do que o que você já gravou.
 
 Veja [A ordem de chegada não é garantida](/webhooks/delivery#a-ordem-de-chegada-não-é-garantida).
+
+</Update>
+
+<Update label="13/12/2026" description="Parâmetro inválido em template NAMED">
+
+Em template com `parameter_format` `NAMED`, o envio com parâmetro de texto inválido passa a ser recusado antes de chegar à Meta. A mudança vale para a API Omni e para a rota compatível Z-API.
+
+## Parâmetro inválido em template NAMED: recusa antes do envio
+
+| Situação | Antes | Depois |
+|---|---|---|
+| `POST /v1/channels/{id}/messages` com template `NAMED` e parâmetro de texto sem `parameter_name`, com `parameter_name` que não existe no template, com `text` em branco, ou em componente sem variáveis | `200` com `messageId`; a Meta recusava depois e a mensagem não saía | **`422`** `{"timestamp": "...", "code": "BUSINESS_RULE_VIOLATION", "subCode": "TEMPLATE_PARAMETER_INVALID", "message": "..."}`, com o formato de [Parâmetro de template inválido](/messages/introduction#parâmetro-de-template-inválido) |
+| Rota compatível Z-API `send-template`, nos mesmos casos | `200`; a rota descartava o `parameter_name` | A rota aceita e repassa o `parameter_name` e, nos mesmos casos, responde **`400`** `{"error": "<message>"}` |
+
+### O que fazer
+
+Em template `NAMED`, envie `parameter_name` com o nome da variável e `text` com valor em cada parâmetro de texto. Veja [Variáveis do template](/messages/send-template#variáveis-do-template).
 
 </Update>
 
