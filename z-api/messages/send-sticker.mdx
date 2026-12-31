@@ -30,6 +30,44 @@ Método para envio de stickers (figurinhas). Você pode enviar por **URL** ou po
   <ZapiResponseText lang="pt" />
 </Note>
 
+## Sticker com som
+
+No WhatsApp Web, você pode mandar um som junto com o sticker, no campo `stickerAudio`. O contato recebe a figurinha com o som.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `stickerAudio` | string | Opcional. URL `http` ou `https` do som, ou Base64 com o prefixo do tipo, por exemplo `data:audio/mpeg;base64,` |
+
+- O sticker continua obrigatório, em `sticker`.
+- Vale para contato e grupo. Canal (newsletter) e status não aceitam sticker com som.
+- Sem `stickerAudio`, ou com ele vazio, o envio é o de sempre.
+
+```json
+{
+  "phone": "5511999999999",
+  "sticker": "https://exemplo.com/sticker.webp",
+  "stickerAudio": "https://exemplo.com/som.mp3"
+}
+```
+
+### Recusas na hora
+
+Nestes casos a API responde com o erro e a mensagem não é enviada:
+
+| Status | `error` | Quando |
+|---|---|---|
+| `400` | `Message was not sent to queue [stickerAudio requires sticker or stickerUrl]` | `stickerAudio` veio sem `sticker` |
+| `400` | `Message was not sent to queue [stickerAudio must be http, https or base64]` | `stickerAudio` não é URL `http`/`https` nem Base64 com prefixo |
+| `400` | `Message was not sent to queue [Sticker with sound is not allowed for channel or status destinations]` | `phone` é um canal (newsletter) ou o status |
+| `400` | `Message was not sent to queue [Base64/Url could not be read]` | O Base64 de `stickerAudio` não pôde ser lido |
+| `422` | `Sticker with sound is only supported on WhatsApp Web channels` | O canal não é WhatsApp Web |
+
+### Falha depois do `200`
+
+O `200` quer dizer que a mensagem foi aceita, não que foi entregue. Se a Z-API recusar o sticker com som depois disso, por exemplo porque o som passa do limite dela, a falha chega no webhook **Ao enviar**, como `DeliveryCallback` com `error` preenchido e `zaapId` `null`. Veja [Sticker recusado pela Z-API](/webhooks/payloads#sticker-recusado-pela-z-api).
+
+No webhook de mensagem recebida, o sticker com som chega com `sticker.audio` e, quando houver, `sticker.emojis`. Veja [Sticker com som e emoji](/webhooks/payloads#sticker-com-som-e-emoji).
+
 <Note>
   Os limites de tamanho e formatos suportados seguem as políticas do WhatsApp. Consulte a [documentação oficial do WhatsApp](https://developers.facebook.com/docs/whatsapp/api/media) para mais detalhes.
 </Note>
