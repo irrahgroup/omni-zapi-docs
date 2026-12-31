@@ -1,0 +1,72 @@
+---
+title: "Integrar con Bubble"
+sidebarTitle: "Bubble"
+description: "Envía mensajes con el API Connector de Bubble y recibe los webhooks de Omni Z-API en un backend workflow"
+keywords: ["Bubble", "API Connector", "backend workflow", "API workflow", "Detect data", "Private key in header"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Bubble no tiene plugin oficial de {projectName}. Usas dos recursos nativos de Bubble: el plugin **API Connector** para llamar a la API y un **backend workflow** expuesto como API para recibir los eventos.
+
+## Antes de empezar
+
+Necesitas:
+
+- Un canal conectado y su `channelId`. Consulta [Conectar un canal](/es/connect/introduction).
+- Una Secret Key. Consulta [Autenticación](/es/authentication). Crea una clave solo para Bubble, con solo los permisos que usa la app.
+
+## Enviar un mensaje
+
+1. Instala el plugin **API Connector** y agrega una API.
+2. En **Authentication**, elige **Private key in header**:
+
+| Campo | Valor |
+|---|---|
+| **Key name** | `Authorization` |
+| **Private key** | `Bearer TU_SECRET_KEY`, con la palabra `Bearer` y un espacio antes de la clave |
+
+Con esta opción, Bubble envía el header desde su servidor, y la Secret Key no llega al navegador. No pongas la clave en un header común de una colección **None or self-handled**.
+
+3. Agrega una llamada para usar en workflows (como acción), con:
+
+| Campo | Valor |
+|---|---|
+| Método | `POST` |
+| URL | `https://api.omni.z-api.io/v1/channels/TU_CHANNEL_ID/messages` |
+| Header | `Content-Type`: `application/json` |
+| Cuerpo | El JSON de abajo, con `<to>` y `<message>` como parámetros dinámicos |
+
+Cuerpo, como en [Enviar texto](/es/messages/send-text):
+
+```json
+{
+  "recipient": { "identifier": "<to>" },
+  "content": { "type": "TEXT", "body": { "message": "<message>" } }
+}
+```
+
+Deja `to` y `message` sin la marca de privado, para que el workflow los complete. Al inicializar la llamada, Bubble hace una solicitud real: usa un número tuyo, porque el mensaje se envía.
+
+La respuesta trae el `messageId`, el mismo valor que el webhook recibe en `message._id`. Cuando la API rechaza, trátalo por el `code`, `subCode` o `error` del cuerpo. Consulta [Errores](/es/errors). Con la Secret Key, cada llamada repetida es un envío nuevo: no repitas el envío por tu cuenta. Consulta [Reenvío sin duplicar](/es/messages/introduction#reenvío-sin-duplicar).
+
+## Recibir webhooks
+
+1. Activa la Workflow API en la configuración de API de la app (**Settings → API**).
+2. Crea un API workflow en los backend workflows, marca **Expose as public API workflow** y **This workflow can be run without authentication**. {projectName} no envía token de Bubble. Consulta en [Verificar la firma](#verificar-la-firma) cómo proteger este endpoint.
+3. En **Parameter definition**, elige **Detect request data** y haz clic en **Detect data**. Bubble muestra una URL que termina en `/initialize`.
+4. Crea el webhook del canal con esa URL y `signing: true`, como en [Crear el webhook](/es/integrations/overview#crear-el-webhook). Guarda el `secret` de la respuesta.
+5. Envía un mensaje al canal. Bubble lee el evento y crea los parámetros.
+6. Cambia la URL del webhook por la misma sin `/initialize`, con [Actualizar webhook](/es/webhooks/update-webhook). Omite el campo `signing` en ese `PATCH`: con `signing: true`, el secret se reemplaza.
+
+El evento llega como `{ "message": { ... }, "messageEventType": "NEW_MESSAGE" }`. En un mensaje de texto recibido, `message.metadata.from_me` es `false`, quien escribió está en `message.sender.identifier` y el texto en `message.contents[0].message`. Consulta [Payloads de canal](/es/webhooks/payloads).
+
+Responde rápido: {projectName} espera un `2xx` en hasta 5 segundos. Deja el trabajo pesado para un workflow programado. Consulta [Entrega y reintentos](/es/webhooks/delivery).
+
+### Verificar la firma
+
+Verifica el header `x-webhook-signature` antes de actuar sobre el evento. El cálculo usa los headers `x-webhook-signature` y `x-idempotency-key` y los bytes crudos del cuerpo, y está descrito en [Firma HMAC](/es/webhooks/signature).
+
+El backend workflow recibe el evento como parámetros y no trae un paso para verificar esta firma. Para producción, recibe el webhook en un backend tuyo que valide la firma y solo entonces llame al API workflow de Bubble. La función `omni-webhook` de [Lovable y Supabase](/es/lovable-supabase) ya valida la firma y sirve de punto de partida: agrega la llamada a Bubble después de la validación.
+
+En ese backend, descarta también las entregas repetidas por el header `x-webhook-delivery-id`: la misma entrega puede llegar más de una vez.

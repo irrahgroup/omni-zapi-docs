@@ -1,0 +1,72 @@
+---
+title: "Integrar com o Bubble"
+sidebarTitle: "Bubble"
+description: "Envie mensagens pelo API Connector do Bubble e receba os webhooks do Omni Z-API num backend workflow"
+keywords: ["Bubble", "API Connector", "backend workflow", "API workflow", "Detect data", "Private key in header"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+O Bubble não tem plugin oficial do {projectName}. Você usa dois recursos nativos do Bubble: o plugin **API Connector** para chamar a API e um **backend workflow** exposto como API para receber os eventos.
+
+## Antes de começar
+
+Você precisa de:
+
+- Um canal conectado e o `channelId` dele. Veja [Conectar um canal](/connect/introduction).
+- Uma Secret Key. Veja [Autenticação](/authentication). Crie uma chave só para o Bubble, com só as permissões que o app usa.
+
+## Enviar uma mensagem
+
+1. Instale o plugin **API Connector** e adicione uma API.
+2. Em **Authentication**, escolha **Private key in header**:
+
+| Campo | Valor |
+|---|---|
+| **Key name** | `Authorization` |
+| **Private key** | `Bearer SUA_SECRET_KEY`, com a palavra `Bearer` e um espaço antes da chave |
+
+Com essa opção, o Bubble envia o header do servidor dele, e a Secret Key não chega ao navegador. Não ponha a chave num header comum de uma coleção **None or self-handled**.
+
+3. Adicione uma chamada para uso em workflows (como ação), com:
+
+| Campo | Valor |
+|---|---|
+| Método | `POST` |
+| URL | `https://api.omni.z-api.io/v1/channels/SEU_CHANNEL_ID/messages` |
+| Header | `Content-Type`: `application/json` |
+| Corpo | O JSON abaixo, com `<to>` e `<message>` como parâmetros dinâmicos |
+
+Corpo, como em [Enviar texto](/messages/send-text):
+
+```json
+{
+  "recipient": { "identifier": "<to>" },
+  "content": { "type": "TEXT", "body": { "message": "<message>" } }
+}
+```
+
+Deixe `to` e `message` sem a marca de privado, para o workflow preencher. Ao inicializar a chamada, o Bubble faz uma requisição de verdade: use um número seu, porque a mensagem é enviada.
+
+A resposta traz o `messageId`, o mesmo valor que o webhook recebe em `message._id`. Quando a API recusa, trate pelo `code`, `subCode` ou `error` do corpo. Veja [Erros](/errors). Com a Secret Key, cada chamada repetida é um envio novo: não repita o envio sozinho. Veja [Reenvio sem duplicar](/messages/introduction#reenvio-sem-duplicar).
+
+## Receber webhooks
+
+1. Ative a Workflow API nas configurações de API do app (**Settings → API**).
+2. Crie um API workflow nos backend workflows, marque **Expose as public API workflow** e **This workflow can be run without authentication**. O {projectName} não envia token do Bubble. Veja em [Validar a assinatura](#validar-a-assinatura) como proteger esse endpoint.
+3. Em **Parameter definition**, escolha **Detect request data** e clique em **Detect data**. O Bubble mostra uma URL que termina em `/initialize`.
+4. Crie o webhook do canal com essa URL e `signing: true`, como em [Criar o webhook](/integrations/overview#criar-o-webhook). Guarde o `secret` da resposta.
+5. Mande uma mensagem para o canal. O Bubble lê o evento e cria os parâmetros.
+6. Troque a URL do webhook pela mesma sem o `/initialize`, com [Atualizar webhook](/webhooks/update-webhook). Omita o campo `signing` nesse `PATCH`: com `signing: true`, o secret é trocado.
+
+O evento chega como `{ "message": { ... }, "messageEventType": "NEW_MESSAGE" }`. Numa mensagem de texto recebida, `message.metadata.from_me` é `false`, quem escreveu está em `message.sender.identifier` e o texto em `message.contents[0].message`. Veja [Payloads de canal](/webhooks/payloads).
+
+Responda rápido: o {projectName} espera `2xx` em até 5 segundos. Deixe o trabalho pesado para um workflow agendado. Veja [Entrega e novas tentativas](/webhooks/delivery).
+
+### Validar a assinatura
+
+Confira o header `x-webhook-signature` antes de agir sobre o evento. O cálculo usa os headers `x-webhook-signature` e `x-idempotency-key` e os bytes crus do corpo, e está descrito em [Assinatura HMAC](/webhooks/signature).
+
+O backend workflow recebe o evento como parâmetros e não traz um passo para conferir essa assinatura. Para produção, receba o webhook num backend seu que valide a assinatura e só então chame o API workflow do Bubble. A função `omni-webhook` de [Lovable e Supabase](/lovable-supabase) já valida a assinatura e serve de ponto de partida: acrescente a chamada ao Bubble depois da validação.
+
+Nesse backend, descarte também as entregas repetidas pelo header `x-webhook-delivery-id`: a mesma entrega pode chegar mais de uma vez.

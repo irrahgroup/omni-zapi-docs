@@ -1,0 +1,66 @@
+---
+title: "Integrate with Zapier"
+sidebarTitle: "Zapier"
+description: "Send messages with Webhooks by Zapier and receive Omni Z-API webhooks in Catch Hook or Catch Raw Hook"
+keywords: ["Zapier", "Webhooks by Zapier", "Custom Request", "Catch Hook", "Catch Raw Hook", "Code by Zapier"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Zapier has no official {projectName} app. You use the native **Webhooks by Zapier** app: the **Custom Request** action to call the API and the **Catch Hook** or **Catch Raw Hook** triggers to receive events. Webhooks by Zapier is not on the Zapier Free plan.
+
+## Before you start
+
+You need:
+
+- A connected channel and its `channelId`. See [Connect a channel](/en/connect/introduction).
+- A Secret Key. See [Authentication](/en/authentication). Create one key just for Zapier, with only the permissions the Zap uses.
+
+## Send a message
+
+Add a **Webhooks by Zapier** action with the **Custom Request** event and set:
+
+| Field | Value |
+|---|---|
+| **Method** | `POST` |
+| **URL** | `https://api.omni.z-api.io/v1/channels/YOUR_CHANNEL_ID/messages` |
+| **Data** | The body below |
+| **Headers** | `Authorization`: `Bearer YOUR_SECRET_KEY` and `Content-Type`: `application/json` |
+
+Body, as in [Send text](/en/messages/send-text):
+
+```json
+{
+  "recipient": { "identifier": "5511999999999" },
+  "content": { "type": "TEXT", "body": { "message": "Hello! Welcome to Omni Z-API" } }
+}
+```
+
+Replace the number and the text with fields from earlier steps. The response carries the `messageId`, the same value the webhook receives in `message._id`. When the API refuses, handle it by the `code`, `subCode` or `error` in the body. See [Errors](/en/errors).
+
+<Warning>
+  Anyone who edits the Zap sees the Secret Key in the **Headers** field. Use a key just for Zapier, with only the `messages:send` permission, and rotate its secret if someone who should not have seen it did. And do not repeat the send step on your own: with the Secret Key, every retry is a new send. See [Resending without duplicates](/en/messages/introduction#resending-without-duplicates).
+</Warning>
+
+## Receive webhooks
+
+Choose the **Webhooks by Zapier** trigger:
+
+| Trigger | When to use |
+|---|---|
+| **Catch Hook** | You only want the event fields, already split for the next steps |
+| **Catch Raw Hook** | You will check the signature: it hands over the unparsed body, up to 2 MB, and the headers |
+
+1. Create the Zap with the trigger you chose. Zapier generates the URL.
+2. Create the channel webhook with that URL and `signing: true`, as in [Create the webhook](/en/integrations/overview#create-the-webhook). Store the `secret` from the response.
+3. Send a message to the channel and test the trigger in Zapier.
+
+Zapier answers `200` as soon as it receives the call, within the 5 seconds {projectName} waits.
+
+The event arrives as `{ "message": { ... }, "messageEventType": "NEW_MESSAGE" }`. In a received text message, `message.metadata.from_me` is `false`, the sender is in `message.sender.identifier` and the text in `message.contents[0].message`. See [Channel payloads](/en/webhooks/payloads).
+
+### Check the signature
+
+Use **Catch Raw Hook** and, right after it, a **Code by Zapier** step in JavaScript. Pass the raw body and the `x-webhook-signature` and `x-idempotency-key` headers to the code, and check the signature with the Node.js function from [HMAC signing](/en/webhooks/signature#verifying-on-your-server). Stop the Zap when the signature does not match, for example with a **Filter by Zapier** step.
+
+The same delivery can arrive more than once: drop repeats by the `x-webhook-delivery-id` header. See [Delivery and retries](/en/webhooks/delivery).

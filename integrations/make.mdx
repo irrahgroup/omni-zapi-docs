@@ -1,0 +1,71 @@
+---
+title: "Integrar com o Make"
+sidebarTitle: "Make"
+description: "Envie mensagens com o módulo HTTP do Make e receba os webhooks do Omni Z-API no gatilho Custom webhook"
+keywords: ["Make", "Integromat", "HTTP", "Make a request", "Custom webhook", "keychain"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+O Make não tem app oficial do {projectName}. Você usa dois módulos nativos do Make: **HTTP → Make a request** para chamar a API e **Webhooks → Custom webhook** para receber os eventos.
+
+## Antes de começar
+
+Você precisa de:
+
+- Um canal conectado e o `channelId` dele. Veja [Conectar um canal](/connect/introduction).
+- Uma Secret Key. Veja [Autenticação](/authentication). Crie uma chave só para o Make, com só as permissões que o cenário usa.
+
+## Enviar uma mensagem
+
+1. Adicione o módulo **HTTP → Make a request**.
+2. Em **Authentication type**, escolha **API key** e crie uma credencial (keychain) com:
+
+| Campo | Valor |
+|---|---|
+| **Key** | `Bearer SUA_SECRET_KEY`, com a palavra `Bearer` e um espaço antes da chave |
+| **API key placement** | Header |
+| **API key parameter name** | `Authorization` |
+
+3. Configure a requisição:
+
+| Campo | Valor |
+|---|---|
+| **URL** | `https://api.omni.z-api.io/v1/channels/SEU_CHANNEL_ID/messages` |
+| **Method** | `POST` |
+| **Body content type** | `application/JSON` |
+| **Body input method** | `JSON string` |
+
+Corpo, como em [Enviar texto](/messages/send-text):
+
+```json
+{
+  "recipient": { "identifier": "5511999999999" },
+  "content": { "type": "TEXT", "body": { "message": "Hello! Welcome to Omni Z-API" } }
+}
+```
+
+Troque o número e o texto pelos campos dos módulos anteriores. A resposta traz o `messageId`, o mesmo valor que o webhook recebe em `message._id`. Quando a API recusa, trate pelo `code`, `subCode` ou `error` do corpo. Veja [Erros](/errors).
+
+<Warning>
+  Guarde a Secret Key na credencial, não no campo **Headers**: o que vai em **Headers** fica visível no cenário. E não ponha repetição automática no passo de envio. Com a Secret Key, cada repetição é um envio novo. Veja [Reenvio sem duplicar](/messages/introduction#reenvio-sem-duplicar).
+</Warning>
+
+## Receber webhooks
+
+1. Comece o cenário com o módulo **Webhooks → Custom webhook** e crie um webhook. O Make gera a URL.
+2. Nas configurações avançadas do webhook, ligue **Get request headers**. Para conferir a assinatura, ligue também **JSON pass-through**, que entrega o corpo como texto em vez de separá-lo em campos.
+3. Crie o webhook do canal com a URL do Make e `signing: true`, como em [Criar o webhook](/integrations/overview#criar-o-webhook). Guarde o `secret` da resposta.
+4. Mande uma mensagem para o canal. O evento chega no cenário e o Make aprende a estrutura dele.
+
+Sem o módulo **Webhook response**, o Make responde `200` assim que coloca o evento na fila, dentro dos 5 segundos que o {projectName} espera.
+
+O evento chega como `{ "message": { ... }, "messageEventType": "NEW_MESSAGE" }`. Numa mensagem de texto recebida, `message.metadata.from_me` é `false`, quem escreveu está em `message.sender.identifier` e o texto em `message.contents[0].message`. Veja [Payloads de canal](/webhooks/payloads).
+
+### Validar a assinatura
+
+Confira o header `x-webhook-signature` antes de agir sobre o evento. O cálculo usa os headers `x-webhook-signature` e `x-idempotency-key` e o corpo cru, e está descrito com um exemplo completo em [Assinatura HMAC](/webhooks/signature). O Make não traz um passo pronto para essa conferência: faça-a num passo de código ou num backend seu, com o código daquela página, e pare o cenário quando a assinatura não fecha.
+
+Como camada extra, o Custom webhook aceita **API Key authentication**, que exige o header `x-make-apikey`. Crie o webhook do canal com `auth` do tipo `CUSTOM_HEADER`, `headerName` `x-make-apikey` e a chave do Make em `headerValue`. Isso barra chamadas sem a chave, mas não substitui a assinatura. Veja [Autenticação do webhook](/webhooks/introduction#autenticação-do-webhook).
+
+A mesma entrega pode chegar mais de uma vez: descarte as repetidas pelo header `x-webhook-delivery-id`. Veja [Entrega e novas tentativas](/webhooks/delivery).

@@ -1,0 +1,71 @@
+---
+title: "Integrar con Make"
+sidebarTitle: "Make"
+description: "Envía mensajes con el módulo HTTP de Make y recibe los webhooks de Omni Z-API en el disparador Custom webhook"
+keywords: ["Make", "Integromat", "HTTP", "Make a request", "Custom webhook", "keychain"]
+---
+
+import { projectName } from '/snippets/variables.mdx';
+
+Make no tiene app oficial de {projectName}. Usas dos módulos nativos de Make: **HTTP → Make a request** para llamar a la API y **Webhooks → Custom webhook** para recibir los eventos.
+
+## Antes de empezar
+
+Necesitas:
+
+- Un canal conectado y su `channelId`. Consulta [Conectar un canal](/es/connect/introduction).
+- Una Secret Key. Consulta [Autenticación](/es/authentication). Crea una clave solo para Make, con solo los permisos que usa el escenario.
+
+## Enviar un mensaje
+
+1. Agrega el módulo **HTTP → Make a request**.
+2. En **Authentication type**, elige **API key** y crea una credencial (keychain) con:
+
+| Campo | Valor |
+|---|---|
+| **Key** | `Bearer TU_SECRET_KEY`, con la palabra `Bearer` y un espacio antes de la clave |
+| **API key placement** | Header |
+| **API key parameter name** | `Authorization` |
+
+3. Configura la solicitud:
+
+| Campo | Valor |
+|---|---|
+| **URL** | `https://api.omni.z-api.io/v1/channels/TU_CHANNEL_ID/messages` |
+| **Method** | `POST` |
+| **Body content type** | `application/JSON` |
+| **Body input method** | `JSON string` |
+
+Cuerpo, como en [Enviar texto](/es/messages/send-text):
+
+```json
+{
+  "recipient": { "identifier": "5511999999999" },
+  "content": { "type": "TEXT", "body": { "message": "Hello! Welcome to Omni Z-API" } }
+}
+```
+
+Cambia el número y el texto por los campos de los módulos anteriores. La respuesta trae el `messageId`, el mismo valor que el webhook recibe en `message._id`. Cuando la API rechaza, trátalo por el `code`, `subCode` o `error` del cuerpo. Consulta [Errores](/es/errors).
+
+<Warning>
+  Guarda la Secret Key en la credencial, no en el campo **Headers**: lo que va en **Headers** queda visible en el escenario. Y no pongas reintento automático en el paso de envío. Con la Secret Key, cada reintento es un envío nuevo. Consulta [Reenvío sin duplicar](/es/messages/introduction#reenvío-sin-duplicar).
+</Warning>
+
+## Recibir webhooks
+
+1. Empieza el escenario con el módulo **Webhooks → Custom webhook** y crea un webhook. Make genera la URL.
+2. En la configuración avanzada del webhook, activa **Get request headers**. Para verificar la firma, activa también **JSON pass-through**, que entrega el cuerpo como texto en lugar de separarlo en campos.
+3. Crea el webhook del canal con la URL de Make y `signing: true`, como en [Crear el webhook](/es/integrations/overview#crear-el-webhook). Guarda el `secret` de la respuesta.
+4. Envía un mensaje al canal. El evento llega al escenario y Make aprende su estructura.
+
+Sin el módulo **Webhook response**, Make responde `200` en cuanto pone el evento en la cola, dentro de los 5 segundos que {projectName} espera.
+
+El evento llega como `{ "message": { ... }, "messageEventType": "NEW_MESSAGE" }`. En un mensaje de texto recibido, `message.metadata.from_me` es `false`, quien escribió está en `message.sender.identifier` y el texto en `message.contents[0].message`. Consulta [Payloads de canal](/es/webhooks/payloads).
+
+### Verificar la firma
+
+Verifica el header `x-webhook-signature` antes de actuar sobre el evento. El cálculo usa los headers `x-webhook-signature` y `x-idempotency-key` y el cuerpo crudo, y está descrito con un ejemplo completo en [Firma HMAC](/es/webhooks/signature). Make no trae un paso listo para esta verificación: hazla en un paso de código o en un backend tuyo, con el código de esa página, y detén el escenario cuando la firma no coincide.
+
+Como capa extra, el Custom webhook acepta **API Key authentication**, que exige el header `x-make-apikey`. Crea el webhook del canal con `auth` de tipo `CUSTOM_HEADER`, `headerName` `x-make-apikey` y la clave de Make en `headerValue`. Esto bloquea las llamadas sin la clave, pero no reemplaza la firma. Consulta [Autenticación del webhook](/es/webhooks/introduction#autenticación-del-webhook).
+
+La misma entrega puede llegar más de una vez: descarta las repetidas por el header `x-webhook-delivery-id`. Consulta [Entrega y reintentos](/es/webhooks/delivery).
