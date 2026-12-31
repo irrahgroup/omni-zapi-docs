@@ -1,0 +1,841 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Conversation control",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/contacts/{contact}/handover/pass": {
+      "post": {
+        "summary": "Pass the conversation",
+        "description": "Passes conversation control to another app. Without `targetAppId`, Meta hands it to the Page's default app. For Meta's inbox, use `263902037430900`. Requires `handover:write`.",
+        "operationId": "passHandover",
+        "tags": [
+          "Conversation control"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Messenger channel ID",
+            "schema": {
+              "type": "string",
+              "example": "AA0C61D24A6549A3BF83239847DE1CC2"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "description": "Contact PSID: the person's identifier on the Page. Digits only, 1 to 32.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,32}$",
+              "example": "6543210987654321"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "OAuth token only, optional: repeating the same request with the same key, within 24 hours, returns the stored response, with `Idempotent-Replayed: true`, without a new call to Meta. This includes a stored `502`: after a `502`, use a new key or check the owner first. With the Secret Key, it is ignored.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "example": "ho-6543210987654321-1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional body. Empty or missing counts as `{}`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetAppId": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,32}$",
+                    "description": "App that receives the conversation: digits only, 1 to 32. Omit it to hand over to the Page's default app. Meta's inbox: `263902037430900`."
+                  },
+                  "metadata": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Free text that Meta passes to the app that gets the notice. Up to 1000 characters."
+                  }
+                }
+              },
+              "example": {
+                "targetAppId": "263902037430900"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done at Meta. No body."
+          },
+          "400": {
+            "description": "Body that is not a JSON object, `{contact}` out of format, `targetAppId` out of format, or `metadata` over 1000 characters. Nothing goes to Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "contact": {
+                    "summary": "{contact}",
+                    "value": {
+                      "error": "contact must be the Messenger PSID: digits only, 1 to 32"
+                    }
+                  },
+                  "metadata": {
+                    "summary": "metadata",
+                    "value": {
+                      "error": "metadata must have at most 1000 characters"
+                    }
+                  },
+                  "body": {
+                    "summary": "body",
+                    "value": {
+                      "error": "body must be a JSON object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Missing permission: `credential_scope_denied` with `scope` for a restricted Secret Key, or the OAuth token scope refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "description": "Body over 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "tooLarge": {
+                    "summary": "413",
+                    "value": {
+                      "error": "payload_too_large"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blocked workspace, channel that is not Messenger, disconnected channel, or Meta refusal. The refusal carries `code`, `subCode`, `metaSubcode` when Meta sends it, and `message`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "meta": {
+                    "summary": "Meta refusal",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "META_100",
+                      "metaSubcode": 2018300,
+                      "message": "(#100) Cannot pass thread control"
+                    }
+                  },
+                  "instagram": {
+                    "summary": "Instagram channel",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "HANDOVER_NOT_SUPPORTED",
+                      "message": "Handover is not supported for Instagram yet"
+                    }
+                  },
+                  "type": {
+                    "summary": "Channel that is not Messenger",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "UNSUPPORTED_CHANNEL_TYPE",
+                      "message": "Channel type not supported"
+                    }
+                  },
+                  "blocked": {
+                    "summary": "Blocked workspace",
+                    "value": {
+                      "error": "You are blocked, contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Meta did not answer (`subCode` `META_UNAVAILABLE`), or the internal service did not answer (`{\"error\": \"integration_unavailable\"}`). The action may have happened: check the owner before repeating.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/contacts/{contact}/handover/take": {
+      "post": {
+        "summary": "Take the conversation",
+        "description": "Takes conversation control for the channel's app. Requires a default app set on the Page and the option that lets apps take conversations. Requires `handover:write`.",
+        "operationId": "takeHandover",
+        "tags": [
+          "Conversation control"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Messenger channel ID",
+            "schema": {
+              "type": "string",
+              "example": "AA0C61D24A6549A3BF83239847DE1CC2"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "description": "Contact PSID: the person's identifier on the Page. Digits only, 1 to 32.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,32}$",
+              "example": "6543210987654321"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "OAuth token only, optional: repeating the same request with the same key, within 24 hours, returns the stored response, with `Idempotent-Replayed: true`, without a new call to Meta. This includes a stored `502`: after a `502`, use a new key or check the owner first. With the Secret Key, it is ignored.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "example": "ho-6543210987654321-1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional body. Empty or missing counts as `{}`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "metadata": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Free text that Meta passes to the app that gets the notice. Up to 1000 characters."
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done at Meta. No body."
+          },
+          "400": {
+            "description": "Body that is not a JSON object, `{contact}` out of format, `targetAppId` out of format, or `metadata` over 1000 characters. Nothing goes to Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "contact": {
+                    "summary": "{contact}",
+                    "value": {
+                      "error": "contact must be the Messenger PSID: digits only, 1 to 32"
+                    }
+                  },
+                  "metadata": {
+                    "summary": "metadata",
+                    "value": {
+                      "error": "metadata must have at most 1000 characters"
+                    }
+                  },
+                  "body": {
+                    "summary": "body",
+                    "value": {
+                      "error": "body must be a JSON object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Missing permission: `credential_scope_denied` with `scope` for a restricted Secret Key, or the OAuth token scope refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "description": "Body over 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "tooLarge": {
+                    "summary": "413",
+                    "value": {
+                      "error": "payload_too_large"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blocked workspace, channel that is not Messenger, disconnected channel, or Meta refusal. The refusal carries `code`, `subCode`, `metaSubcode` when Meta sends it, and `message`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "meta": {
+                    "summary": "Meta refusal",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "META_100",
+                      "metaSubcode": 2018300,
+                      "message": "(#100) Cannot pass thread control"
+                    }
+                  },
+                  "instagram": {
+                    "summary": "Instagram channel",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "HANDOVER_NOT_SUPPORTED",
+                      "message": "Handover is not supported for Instagram yet"
+                    }
+                  },
+                  "type": {
+                    "summary": "Channel that is not Messenger",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "UNSUPPORTED_CHANNEL_TYPE",
+                      "message": "Channel type not supported"
+                    }
+                  },
+                  "blocked": {
+                    "summary": "Blocked workspace",
+                    "value": {
+                      "error": "You are blocked, contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Meta did not answer (`subCode` `META_UNAVAILABLE`), or the internal service did not answer (`{\"error\": \"integration_unavailable\"}`). The action may have happened: check the owner before repeating.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/contacts/{contact}/handover/release": {
+      "post": {
+        "summary": "Release the conversation",
+        "description": "Releases control: the conversation becomes idle. Meta sends no event to anyone. Requires `handover:write`.",
+        "operationId": "releaseHandover",
+        "tags": [
+          "Conversation control"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Messenger channel ID",
+            "schema": {
+              "type": "string",
+              "example": "AA0C61D24A6549A3BF83239847DE1CC2"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "description": "Contact PSID: the person's identifier on the Page. Digits only, 1 to 32.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,32}$",
+              "example": "6543210987654321"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "OAuth token only, optional: repeating the same request with the same key, within 24 hours, returns the stored response, with `Idempotent-Replayed: true`, without a new call to Meta. This includes a stored `502`: after a `502`, use a new key or check the owner first. With the Secret Key, it is ignored.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "example": "ho-6543210987654321-1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional body. Empty or missing counts as `{}`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "metadata": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Free text that Meta passes to the app that gets the notice. Up to 1000 characters."
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done at Meta. No body."
+          },
+          "400": {
+            "description": "Body that is not a JSON object, `{contact}` out of format, `targetAppId` out of format, or `metadata` over 1000 characters. Nothing goes to Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "contact": {
+                    "summary": "{contact}",
+                    "value": {
+                      "error": "contact must be the Messenger PSID: digits only, 1 to 32"
+                    }
+                  },
+                  "metadata": {
+                    "summary": "metadata",
+                    "value": {
+                      "error": "metadata must have at most 1000 characters"
+                    }
+                  },
+                  "body": {
+                    "summary": "body",
+                    "value": {
+                      "error": "body must be a JSON object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Missing permission: `credential_scope_denied` with `scope` for a restricted Secret Key, or the OAuth token scope refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "413": {
+            "description": "Body over 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "tooLarge": {
+                    "summary": "413",
+                    "value": {
+                      "error": "payload_too_large"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blocked workspace, channel that is not Messenger, disconnected channel, or Meta refusal. The refusal carries `code`, `subCode`, `metaSubcode` when Meta sends it, and `message`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "meta": {
+                    "summary": "Meta refusal",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "META_100",
+                      "metaSubcode": 2018300,
+                      "message": "(#100) Cannot pass thread control"
+                    }
+                  },
+                  "instagram": {
+                    "summary": "Instagram channel",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "HANDOVER_NOT_SUPPORTED",
+                      "message": "Handover is not supported for Instagram yet"
+                    }
+                  },
+                  "type": {
+                    "summary": "Channel that is not Messenger",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "UNSUPPORTED_CHANNEL_TYPE",
+                      "message": "Channel type not supported"
+                    }
+                  },
+                  "blocked": {
+                    "summary": "Blocked workspace",
+                    "value": {
+                      "error": "You are blocked, contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Meta did not answer (`subCode` `META_UNAVAILABLE`), or the internal service did not answer (`{\"error\": \"integration_unavailable\"}`). The action may have happened: check the owner before repeating.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{channelId}/contacts/{contact}/handover": {
+      "get": {
+        "summary": "Get the conversation owner",
+        "description": "Tells who has the conversation. Requires `handover:read`.",
+        "operationId": "getHandoverOwner",
+        "tags": [
+          "Conversation control"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Messenger channel ID",
+            "schema": {
+              "type": "string",
+              "example": "AA0C61D24A6549A3BF83239847DE1CC2"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "description": "Contact PSID: the person's identifier on the Page. Digits only, 1 to 32.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,32}$",
+              "example": "6543210987654321"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverOwner"
+                },
+                "example": {
+                  "state": "OWNED_BY_THIS_APP",
+                  "ownerAppId": "123456789012345",
+                  "expiresAt": "2026-12-23T18:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body that is not a JSON object, `{contact}` out of format, `targetAppId` out of format, or `metadata` over 1000 characters. Nothing goes to Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "contact": {
+                    "summary": "{contact}",
+                    "value": {
+                      "error": "contact must be the Messenger PSID: digits only, 1 to 32"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Missing permission: `credential_scope_denied` with `scope` for a restricted Secret Key, or the OAuth token scope refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/InstanceNotFound"
+          },
+          "422": {
+            "description": "Blocked workspace, channel that is not Messenger, disconnected channel, or Meta refusal. The refusal carries `code`, `subCode`, `metaSubcode` when Meta sends it, and `message`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                },
+                "examples": {
+                  "meta": {
+                    "summary": "Meta refusal",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "META_100",
+                      "metaSubcode": 2018300,
+                      "message": "(#100) Cannot pass thread control"
+                    }
+                  },
+                  "instagram": {
+                    "summary": "Instagram channel",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "HANDOVER_NOT_SUPPORTED",
+                      "message": "Handover is not supported for Instagram yet"
+                    }
+                  },
+                  "type": {
+                    "summary": "Channel that is not Messenger",
+                    "value": {
+                      "code": "BUSINESS_RULE_VIOLATION",
+                      "subCode": "UNSUPPORTED_CHANNEL_TYPE",
+                      "message": "Channel type not supported"
+                    }
+                  },
+                  "blocked": {
+                    "summary": "Blocked workspace",
+                    "value": {
+                      "error": "You are blocked, contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Meta did not answer (`subCode` `META_UNAVAILABLE`), or the internal service did not answer (`{\"error\": \"integration_unavailable\"}`). The action may have happened: check the owner before repeating.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HandoverOwner": {
+        "type": "object",
+        "required": [
+          "state",
+          "ownerAppId",
+          "expiresAt"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "IDLE",
+              "OWNED_BY_THIS_APP",
+              "OWNED_BY_OTHER_APP"
+            ],
+            "description": "`IDLE`: idle conversation. `OWNED_BY_THIS_APP`: the channel's Meta app is the owner (your app, if the channel uses your workspace's Meta app). `OWNED_BY_OTHER_APP`: another app is the owner."
+          },
+          "ownerAppId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Owner app. `null` in `IDLE` and in `OWNED_BY_OTHER_APP`: Meta does not say which other app it is."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When control expires, in ISO-8601. `null` in `IDLE`."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "HandoverError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "subCode": {
+            "type": "string"
+          },
+          "metaSubcode": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Secret Key refused. Comes with the `WWW-Authenticate: Bearer` header; the `message` changes with the reason (see [Authentication](/en/authentication)).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: the Authorization header is missing or empty. Send the workspace Secret Key as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Always `Bearer`",
+            "schema": {
+              "type": "string",
+              "example": "Bearer"
+            }
+          }
+        }
+      },
+      "InstanceNotFound": {
+        "description": "Instance (channel) not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "instance not found"
+            }
+          }
+        }
+      }
+    }
+  }
+}
