@@ -42,6 +42,7 @@ Todos los payloads comparten los mismos campos dentro del objeto `message`, con 
 | `metadata.forwarded` | boolean | `true` si el mensaje fue reenviado |
 | `sender.identifier` | string | Identificador de quien lo envió |
 | `sender.name` | string | Nombre de quien lo envió |
+| `sender.picture` | string | Enlace de la foto de quien lo envió, cuando el canal la da |
 | `recipient.identifier` | string | Teléfono del destinatario (código de país + prefijo + número) |
 | `contents` | array | Contenidos textuales e interactivos del mensaje |
 | `attachments` | array | Adjuntos multimedia (imagen, audio, vídeo, sticker) |
@@ -113,6 +114,27 @@ En un mensaje recibido de un grupo, `sender.identifier` es el teléfono de quien
 <Note>
   En los webhooks con formato Z-API, enviados a los canales de [Compatibilidad con Z-API](/es/z-api/introduction), el mensaje recibido de un grupo sigue la estructura de Z-API: `phone` y `chatName` identifican el grupo, `participantPhone` y `participantLid` identifican a quien envió, y el callback de estado trae `isGroup: true`.
 </Note>
+
+## Remitente en Instagram y Messenger
+
+En el mensaje recibido (`metadata.from_me: false`) de un canal Instagram o Messenger, `sender.identifier` es el id de quien lo envió: el IGSID en Instagram y el PSID en Messenger. La API consulta el perfil de esa persona en Meta y, cuando lo logra, llena `sender.name` con el nombre y `sender.picture` con el enlace de la foto.
+
+```json
+"sender": {
+  "@class": ".Sender",
+  "identifier": "1543004190418164",
+  "name": "Ana Souza",
+  "picture": "https://scontent.cdninstagram.com/v/t51.2885-19/..."
+}
+```
+
+- **Sin garantía.** Si la consulta falla o tarda, el mensaje llega como antes, solo con `sender.identifier`, y `name` y `picture` quedan fuera del JSON. No dejes de procesar el mensaje porque falten.
+- Las reacciones, ediciones y confirmaciones de lectura y de entrega no traen `name` ni `picture`.
+- El @ de Instagram no viene en el webhook. Para obtenerlo, [consulta el contacto](/es/contacts/get-contact) con el `sender.identifier`.
+
+<Warning>
+  El enlace de `sender.picture` es de Meta y expira en unos días. Si necesitas la foto después, descarga y guarda la imagen: no guardes solo el enlace.
+</Warning>
 
 ## Respuesta citada
 
