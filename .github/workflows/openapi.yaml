@@ -1,0 +1,27 @@
+name: OpenAPI
+
+# O openapi.json da raiz (servido em https://developer.omni.z-api.io/openapi.json) é gerado dos arquivos por rota
+# em en/ por scripts/build-openapi.py. Falha se alguém mudou um arquivo por rota sem regenerar, ou se o resultado
+# não for OpenAPI válido. A conferência com as rotas reais fica no pennsylvania-frisco (OpenApiRoutesContractTest).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+jobs:
+  openapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: openapi.json em dia com os arquivos por rota
+        run: python3 scripts/build-openapi.py --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: OpenAPI válida
+        run: npx --yes @redocly/cli@2.99.0 lint openapi.json --extends=minimal

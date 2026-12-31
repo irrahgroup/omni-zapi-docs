@@ -979,7 +979,47 @@ En un webhook de canal con `payloadFormat` `Z_API`, la falla de un mensaje que l
   "zaapId": "3999984263738042930CD6ECDE9VDWSA",
   "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
   "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
-  "error": "<descripción de la falla>"
+  "error": "<descripción de la falla>",
+  "errorCode": "GROUP_STATUS_NOT_PARTICIPANT"
+}
+```
+
+El `errorCode` viene junto a `error`, solo cuando la falla tiene un código. Sin código, el campo se omite. Los valores de falla de estado de grupo son:
+
+| `errorCode` | Cuándo |
+|---|---|
+| `GROUP_STATUS_NOT_PARTICIPANT` | El canal no participa del grupo |
+| `GROUP_STATUS_ADMIN_ONLY` | El grupo solo deja publicar a los administradores, y el canal no es administrador |
+| `GROUP_STATUS_REJECTED` | WhatsApp rechazó la publicación en el estado del grupo |
+
+Otros códigos que informa WhatsApp Web se repasan tal como llegaron. Trate la integración por el `errorCode`, no por el texto de `error`.
+
+El `phone` del estado sale como el canal lo informó, sin el prefijo `55`:
+
+- en el estado del número, el `phone` es `status@broadcast`, en el éxito y en la falla;
+- en el estado de grupo, el `phone` es el ID del grupo, sin el `55`, solo en la falla con `errorCode` `GROUP_STATUS_*`.
+
+En los mensajes comunes, el `phone` no cambia, incluidos los de grupo.
+
+### Falla de envío en el formato estándar (WhatsApp Web)
+
+En el formato `DEFAULT`, la falla llega en el estado del mensaje, en `contents[0].state`. El campo `errorCode` trae el código, y se omite cuando la falla no tiene código. Un `DeliveryCallback` que trae solo el `errorCode`, sin `error`, también es una falla: antes se trataba como éxito.
+
+```json
+{
+  "message": {
+    "_id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+    "contents": [
+      {
+        "type": "DeliveryCallback",
+        "state": {
+          "name": "ERROR",
+          "failedDescription": "<descripción de la falla>",
+          "errorCode": "GROUP_STATUS_ADMIN_ONLY"
+        }
+      }
+    ]
+  }
 }
 ```
 
