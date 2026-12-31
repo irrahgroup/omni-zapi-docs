@@ -13307,6 +13307,302 @@
           }
         }
       }
+    },
+    "/send-event": {
+      "post": {
+        "summary": "Enviar evento",
+        "description": "Crea un evento en un grupo de WhatsApp Web. Solo funciona en canales WhatsApp Web y en grupo. Las tres rutas de evento leen el mismo cuerpo: un `event` sin `eventMessageId` crea; con `eventMessageId`, edita o cancela; un `eventResponse` sin `event` responde.",
+        "operationId": "sendEvent",
+        "tags": [
+          "Mensajes"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEventRequest"
+              },
+              "example": {
+                "phone": "120363000000000000-group",
+                "event": {
+                  "name": "Reunión de planificación",
+                  "description": "Agenda del mes",
+                  "dateTime": "2026-12-25T10:00:00",
+                  "timeZone": "UTC-3",
+                  "location": {
+                    "name": "Sala 2"
+                  },
+                  "callLinkType": "video"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envío aceptado. Confirma la aceptación, no la entrega al grupo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventMessageResponse"
+                },
+                "example": {
+                  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+                  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                  "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo rechazado. El mensaje no se envía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "event.name is required"
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "description": "Canal que no es WhatsApp Web, canal desconectado, o, en la edición y en la respuesta, rechazo del evento (evento de otra conversación, evento sin id en WhatsApp, evento que el canal no puede editar ni responder)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "event route is not available for META_WHATSAPP channels; available only on Z-API (WhatsApp Web) instances"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Rechazo sin el detalle: `failed to send message`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "failed to send message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send-edit-event": {
+      "post": {
+        "summary": "Editar evento",
+        "description": "Edita o cancela un evento de grupo creado por la API en un canal WhatsApp Web. Cancelar es editar con `event.canceled` igual a `true`, reenviando el evento completo. `eventMessageId` es obligatorio. En la edición, `messageId` e `id` son los del evento editado.",
+        "operationId": "sendEditEvent",
+        "tags": [
+          "Mensajes"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEditEventRequest"
+              },
+              "example": {
+                "phone": "120363000000000000-group",
+                "eventMessageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                "event": {
+                  "name": "Reunión de planificación",
+                  "description": "Agenda del mes",
+                  "dateTime": "2026-12-25T10:00:00",
+                  "timeZone": "UTC-3",
+                  "location": {
+                    "name": "Sala 2"
+                  },
+                  "callLinkType": "video",
+                  "canceled": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envío aceptado. Confirma la aceptación, no la entrega al grupo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventMessageResponse"
+                },
+                "example": {
+                  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+                  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                  "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo rechazado. El mensaje no se envía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "event.name is required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Evento no encontrado (`eventMessageId` inexistente, de otro canal o de otra cuenta). Solo viene con los mensajes detallados activados; sin ellos, el rechazo vuelve como `502`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "failed to send message: event not found: check eventMessageId and send it to the conversation where the event was created"
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "description": "Canal que no es WhatsApp Web, canal desconectado, o, en la edición y en la respuesta, rechazo del evento (evento de otra conversación, evento sin id en WhatsApp, evento que el canal no puede editar ni responder)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "event route is not available for META_WHATSAPP channels; available only on Z-API (WhatsApp Web) instances"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Rechazo sin el detalle: `failed to send message`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "failed to send message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send-event-response": {
+      "post": {
+        "summary": "Responder evento",
+        "description": "Responde a un evento de grupo recibido en un canal WhatsApp Web, con `GOING` o `NOT_GOING`. El canal no responde a un evento que él mismo creó.",
+        "operationId": "sendEventResponse",
+        "tags": [
+          "Mensajes"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEventResponseRequest"
+              },
+              "example": {
+                "phone": "120363000000000000-group",
+                "eventMessageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                "eventResponse": "GOING"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envío aceptado. Confirma la aceptación, no la entrega al grupo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventMessageResponse"
+                },
+                "example": {
+                  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+                  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                  "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo rechazado. El mensaje no se envía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "event.name is required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Evento no encontrado (`eventMessageId` inexistente, de otro canal o de otra cuenta). Solo viene con los mensajes detallados activados; sin ellos, el rechazo vuelve como `502`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "failed to send message: event not found: check eventMessageId and send it to the conversation where the event was created"
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "description": "Canal que no es WhatsApp Web, canal desconectado, o, en la edición y en la respuesta, rechazo del evento (evento de otra conversación, evento sin id en WhatsApp, evento que el canal no puede editar ni responder)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "event route is not available for META_WHATSAPP channels; available only on Z-API (WhatsApp Web) instances"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Rechazo sin el detalle: `failed to send message`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventError"
+                },
+                "example": {
+                  "error": "failed to send message"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16112,6 +16408,165 @@
           "address": {
             "type": "string",
             "description": "Dirección de la ubicación"
+          }
+        }
+      },
+      "EventObject": {
+        "type": "object",
+        "required": [
+          "name",
+          "dateTime"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nombre del evento",
+            "example": "Reunión de planificación"
+          },
+          "dateTime": {
+            "type": "string",
+            "description": "Fecha y hora, como `2026-12-25T10:00:00`. La API no revisa el formato: una fecha que Z-API no convierte se rechaza después del `200`",
+            "example": "2026-12-25T10:00:00"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "Zona horaria en el formato `UTC-3`: `UTC`, el signo y un número de 0 a 14, con cero a la izquierda opcional",
+            "example": "UTC-3"
+          },
+          "description": {
+            "type": "string",
+            "description": "Descripción del evento"
+          },
+          "location": {
+            "type": "object",
+            "description": "Lugar del evento",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Nombre del lugar",
+                "example": "Sala 2"
+              }
+            }
+          },
+          "canceled": {
+            "type": "boolean",
+            "description": "`true` cancela el evento. Solo vale en la edición: en la creación se ignora"
+          },
+          "callLinkType": {
+            "type": "string",
+            "description": "`voice` o `video`. Cualquier otro valor se ignora y el evento sale sin enlace de llamada",
+            "enum": [
+              "voice",
+              "video"
+            ]
+          }
+        }
+      },
+      "SendEventRequest": {
+        "type": "object",
+        "required": [
+          "phone",
+          "event"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Id del grupo, como `120363000000000000-group`",
+            "example": "120363000000000000-group"
+          },
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventObject"
+              }
+            ],
+            "description": "El evento. Obligatorio para crear y editar"
+          }
+        }
+      },
+      "SendEditEventRequest": {
+        "type": "object",
+        "required": [
+          "phone",
+          "event",
+          "eventMessageId"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Id del grupo, como `120363000000000000-group`",
+            "example": "120363000000000000-group"
+          },
+          "eventMessageId": {
+            "type": "string",
+            "description": "`messageId` que devolvió el envío del evento. Obligatorio en la edición",
+            "example": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"
+          },
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventObject"
+              }
+            ],
+            "description": "El evento. Obligatorio para crear y editar"
+          }
+        }
+      },
+      "SendEventResponseRequest": {
+        "type": "object",
+        "required": [
+          "phone",
+          "eventMessageId",
+          "eventResponse"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Id del grupo, como `120363000000000000-group`",
+            "example": "120363000000000000-group"
+          },
+          "eventMessageId": {
+            "type": "string",
+            "description": "`messageId` del evento, como llegó en el webhook del mensaje recibido",
+            "example": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70"
+          },
+          "eventResponse": {
+            "type": "string",
+            "description": "`GOING` o `NOT_GOING`. Se aceptan minúsculas y espacios en los extremos",
+            "enum": [
+              "GOING",
+              "NOT_GOING"
+            ]
+          }
+        }
+      },
+      "EventMessageResponse": {
+        "type": "object",
+        "properties": {
+          "zaapId": {
+            "type": "string",
+            "description": "Identificador interno"
+          },
+          "messageId": {
+            "type": "string",
+            "description": "Id del mensaje en Omni. En la edición, el del evento editado"
+          },
+          "id": {
+            "type": "string",
+            "description": "Mismo valor de messageId (compatibilidad)"
+          },
+          "customId": {
+            "type": "string",
+            "description": "Identificador tuyo, devuelto en la respuesta. Solo viene cuando se envió en el cuerpo"
+          }
+        }
+      },
+      "EventError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Mensaje de error"
           }
         }
       }

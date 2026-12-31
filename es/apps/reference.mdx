@@ -32,8 +32,8 @@ La app solo recibe lo que pidió y el cliente aprobó. Las rutas son de `https:/
 |---|---|---|
 | `channels:read` | `GET /channels`, `GET /channels/{id}`, status y dispositivo de WhatsApp Web, capacidades de grupos, contactos y mensajes, `GET /channels/{id}/call-settings` y la lectura de los webhooks del canal | Permiso de ver canales |
 | `channels:write` | `PATCH /channels/{id}/call-settings` | Permiso de gestionar el workspace y el código de verificación en dos pasos |
-| `messages:send` | `POST /channels/{id}/messages`, las rutas `send-*` y `POST /channels/{id}/messages/{messageId}/choice` | Permiso de gestionar el workspace |
-| `messages:write` | Editar mensaje: `PUT /channels/{id}/messages/{messageId}`, o el envío con `content.body.editMessageId` | Permiso de gestionar el workspace |
+| `messages:send` | `POST /channels/{id}/messages`, las rutas `send-*` (incluidas `send-event` y `send-event-response`) y `POST /channels/{id}/messages/{messageId}/choice` | Permiso de gestionar el workspace |
+| `messages:write` | Editar mensaje: `PUT /channels/{id}/messages/{messageId}`, o el envío con `content.body.editMessageId`. Editar o cancelar un [evento de grupo](/es/messages/send-event#editar-o-cancelar-un-evento), por cualquier puerta: `send-edit-event`, el `PUT` o el envío de `EVENT` con `content.body.id` | Permiso de gestionar el workspace |
 | `messages:delete` | `DELETE /channels/{id}/messages/{messageId}` | Permiso de gestionar el workspace y el código de verificación en dos pasos |
 | `message_forwards:write` | `POST /channels/{id}/messages/{messageId}/forward` | Permiso de gestionar el workspace |
 | `message_pins:write` | `POST` y `DELETE /channels/{id}/messages/{messageId}/pin` | Permiso de gestionar el workspace |
@@ -70,6 +70,7 @@ Los rechazos de la API al token siguen el estándar OAuth: el cuerpo trae `error
 | `409` | `idempotency_in_progress` | Pedido con la misma `Idempotency-Key` todavía en curso | Espera el `Retry-After: 1` |
 | `422` | `idempotency_key_reused` | Misma `Idempotency-Key` con cuerpo distinto | Usa una clave nueva |
 | `400` | `idempotency_key_invalid` | `Idempotency-Key` en formato no válido | Corrige la clave |
+| `400` | `{"error": "invalid_request", "field": "body", "message": "the request body must not repeat a key"}` | El cuerpo de `POST /channels/{id}/messages` o de una ruta `send-*` repite una clave, en cualquier nivel (por ejemplo, dos `content`) | Manda cada clave una sola vez |
 | `429` | `{"error": "send_limit_exceeded"}` | Límite diario de envío de la conexión | Espera el `Retry-After` |
 | `503` | `{"error": "temporarily_unavailable"}` | Indisponibilidad momentánea | Intenta de nuevo después del `Retry-After` |
 
@@ -122,7 +123,7 @@ Cache-Control: no-store
 
 Cada conexión tiene un límite diario de envío, definido en las Reglas de apps del workspace: 1.000 por defecto, de 1 a 100.000 por día UTC.
 
-- Cuentan el envío, el reenvío y la respuesta a una opción, incluido el envío que falla después.
+- Cuentan el envío, el reenvío y la respuesta a una opción, incluido el envío que falla después. Crear un evento y responder a un evento (`EVENT_RESPONSE`) cuentan. Editar o cancelar un evento, por cualquier puerta, no cuenta: pide `messages:write`.
 - Por encima del límite, la respuesta es `429` con `{"error": "send_limit_exceeded"}` y `Retry-After` hasta las 00:00 UTC.
 - La API `/v1` no tiene límite por minuto para el token de app.
 

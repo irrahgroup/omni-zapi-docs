@@ -1,0 +1,122 @@
+---
+title: "Z-API · Send event"
+description: "Create an event in a WhatsApp Web group"
+sidebarTitle: "Send event"
+keywords: ["send-event", "group event", "send-edit-event", "send-event-response"]
+openapi: "/en/z-api/openapi.json POST /send-event"
+---
+
+import { ZapiResponseText } from '/snippets/notes.mdx';
+import { ZapiChannels } from '/snippets/zapi-channels.mdx';
+import ZapiCamada from '/snippets/zapi-camada-en.mdx';
+
+<Note>
+  <ZapiCamada />
+
+  In the Omni API: [Send event](/en/messages/send-event).
+</Note>
+
+<ZapiChannels route="send-event" lang="en" />
+
+## Overview
+
+Method to create an event in a WhatsApp group: name, date, description, location and call link. It works only on **WhatsApp Web** channels, and the event only exists in a **group**: `phone` is the group id, such as `120363000000000000-group`. On other channels, the route answers `422`.
+
+The three event routes ([`send-event`](/en/z-api/messages/send-event), [`send-edit-event`](/en/z-api/messages/send-edit-event) and [`send-event-response`](/en/z-api/messages/send-event-response)) read the same body. The body decides the operation, not the path:
+
+| The body carries | Operation |
+|---|---|
+| `event`, without `eventMessageId` (missing or empty) | Create the event |
+| `event` with `eventMessageId` | Edit or cancel the event. See [Edit event](/en/z-api/messages/send-edit-event) |
+| `eventResponse`, without `event` | Answer an event. See [Reply to event](/en/z-api/messages/send-event-response) |
+| `event` and `eventResponse` | `event` wins |
+
+`editMessageId` and `editDocumentMessageId` are ignored on the three routes: they do not turn the call into a text or document edit.
+
+## Fields
+
+| Field | Use |
+|---|---|
+| `phone` | Required. Group id. |
+| `event` | Required to create. The event, with the fields below. |
+| `event.name` | Required. Event name. |
+| `event.dateTime` | Required. Event date and time, such as `2026-12-25T10:00:00`. The API does not check the format: a date that Z-API cannot convert is refused after the `200`. |
+| `event.timeZone` | Time zone of `dateTime`, in the `UTC-3` format: `UTC`, the sign and a number from 0 to 14, with an optional leading zero (`UTC+05`). Empty counts as missing. |
+| `event.description` | Event description. |
+| `event.location` | Location, as an object: `{"name": "Room 2"}`. A `location` without a name (`{"name": ""}`) is accepted and the event goes out without a location. |
+| `event.canceled` | `true` cancels the event. It only applies when editing: on creation it is ignored and the event starts not canceled. |
+| `event.callLinkType` | `voice` or `video`: the event goes out with a call link. Any other value is ignored, without an error, and the event goes out without the link. |
+
+Only `canceled` cancels. The `isCanceled` field, which the API does not read, is ignored.
+
+```json
+{
+  "phone": "120363000000000000-group",
+  "event": {
+    "name": "Planning meeting",
+    "description": "This month's agenda",
+    "dateTime": "2026-12-25T10:00:00",
+    "timeZone": "UTC-3",
+    "location": { "name": "Room 2" },
+    "callLinkType": "video"
+  }
+}
+```
+
+<Warning>
+  Send the body as JSON. `event` is only read from JSON: in a form (`application/x-www-form-urlencoded`) it is ignored, and the API answers `400` `event or eventResponse is required`.
+</Warning>
+
+## Response
+
+`200` with the message ids:
+
+```json
+{
+  "zaapId": "3999984263738042930CD6ECDE9VDWSA",
+  "messageId": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+  "customId": "my-event-1"
+}
+```
+
+`customId` only comes back when you sent it in the body. Keep the `messageId`: it is the `eventMessageId` to [edit](/en/z-api/messages/send-edit-event) or cancel the event.
+
+The `200` confirms the send was accepted, not that the event reached the group. See [Limitations](#limitations).
+
+## Errors
+
+A body outside the rules is refused with `400` `{"error": ...}`, and the event is not sent. The checks run in this order, and the first one that applies is the one returned:
+
+| Situation | `error` |
+|---|---|
+| Neither `event` nor `eventResponse` (an empty `eventResponse` counts as missing) | `event or eventResponse is required` |
+| `event.name` empty or only spaces | `event.name is required` |
+| `event.dateTime` empty or only spaces | `event.dateTime is required` |
+| `event.timeZone` filled in and outside the `UTC-3` format | `Invalid time zone` |
+| `eventMessageId` with only spaces, together with `event` | `eventMessageId must not be blank` |
+
+`event.location` as text, instead of an object, gets `400` `event.location must be an object with name`. This refusal applies to every send route, not only the event ones.
+
+| Status | `error` | When |
+|---|---|---|
+| `422` | `event route is not available for <type> channels; available only on Z-API (WhatsApp Web) instances` | The channel is not WhatsApp Web. `<type>` is the channel type, such as `META_WHATSAPP`. It applies before the body is checked |
+| `422` | `failed to send message: Channel is disconnected: ...` | The WhatsApp Web channel is disconnected |
+
+The refusals for an edited or answered event (`404` and `422` with the reason) are in [Edit event](/en/z-api/messages/send-edit-event#errors) and [Reply to event](/en/z-api/messages/send-event-response#errors).
+
+## Limitations
+
+- **Groups only.** The `phone` of an individual chat is not refused: the API answers `200`, and the failure arrives later, through the delivery webhook. See [the webhooks in the Z_API format](/en/webhooks/payloads).
+- **Misleading texts.** When Z-API refuses after the `200`, the delivery webhook carries its description, and it does not always match what happened: for an event outside a group, `Event edit message was not sent because the phone is not from a group.` (even on creation); for a date that is not a date, `Event edit message was not sent because receive invalid date time.` (even on creation); for an event that is not found, `message has not been edited because it has been more than 7 days`.
+- **`dateTime` is not checked** by the API. An invalid date only fails after the `200`.
+- **`canceled` on creation is ignored.** To cancel, edit the event afterwards.
+- **Creation refused by WhatsApp Web.** When WhatsApp Web refuses the creation right away, the send has already answered `200`, and the message gets the `Failed` status with a fixed description, by status class:
+  - `4xx`: `event was not sent: WhatsApp Web refused it (HTTP <status>: <error>). Check the event fields and send again`. Without the `<error>`, the text carries only `(HTTP <status>)`.
+  - `429`: `event was not sent: WhatsApp Web limited the sending rate (HTTP 429). Wait and send again`.
+  - `5xx`: `event was not sent: WhatsApp Web failed (HTTP <status>). Send again later`.
+- **A response timeout does not produce `Failed`.** If the send to WhatsApp Web does not answer in time, the API sends no failure notice: check the group before retrying.
+
+<Note>
+  <ZapiResponseText lang="en" />
+</Note>

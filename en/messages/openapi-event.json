@@ -1,0 +1,435 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - Send Event",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/messages": {
+      "post": {
+        "summary": "Send group event",
+        "description": "Creates a group event (`EVENT`), edits or cancels an event created through the API (`EVENT` with `content.body.id`) or answers an event (`EVENT_RESPONSE`). Only on the WhatsApp Web channel and, in practice, only in a group.",
+        "operationId": "sendEventMessage",
+        "tags": [
+          "Messages"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "Channel ID",
+            "schema": {
+              "type": "string",
+              "example": "YOUR_CHANNEL_ID"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEventRequest"
+              },
+              "examples": {
+                "create": {
+                  "summary": "Create event",
+                  "value": {
+                    "recipient": {
+                      "identifier": "120363000000000000-group"
+                    },
+                    "content": {
+                      "type": "EVENT",
+                      "body": {
+                        "event": {
+                          "name": "Planning meeting",
+                          "dateTime": "2026-12-25T10:00:00",
+                          "timeZone": "UTC-3",
+                          "location": {
+                            "name": "Room 2"
+                          },
+                          "callLinkType": "video"
+                        }
+                      }
+                    }
+                  }
+                },
+                "cancel": {
+                  "summary": "Edit or cancel event",
+                  "value": {
+                    "recipient": {
+                      "identifier": "120363000000000000-group"
+                    },
+                    "content": {
+                      "type": "EVENT",
+                      "body": {
+                        "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                        "event": {
+                          "name": "Planning meeting",
+                          "dateTime": "2026-12-26T10:00:00",
+                          "location": {
+                            "name": "Room 2"
+                          },
+                          "canceled": true
+                        }
+                      }
+                    }
+                  }
+                },
+                "response": {
+                  "summary": "Reply to event",
+                  "value": {
+                    "recipient": {
+                      "identifier": "120363000000000000-group"
+                    },
+                    "content": {
+                      "type": "EVENT_RESPONSE",
+                      "body": {
+                        "id": "019E6F1B0C2A7D4E8F1A2B3C4D5E6F70",
+                        "message": "GOING"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/MessageSuccess"
+          },
+          "400": {
+            "description": "Invalid body. `code` `VALIDATION_ERROR`, with the field in the `message` text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "OAuth token without the scope the route requires. The body has only `error`; the missing scope comes in the `WWW-Authenticate` header. With a restricted-access Secret Key, the refusal is `credential_scope_denied` (see Authentication). The scope is `messages:send` to create and answer, and `messages:write` to edit or cancel.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer error=\"insufficient_scope\", scope=\"<scope>\"`, with the missing scope.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer error=\"insufficient_scope\", scope=\"messages:send\""
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found, on editing an `EVENT` or on an answer. `subCode` `MESSAGE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business-rule refusal. `subCode`: `UNSUPPORTED_CHANNEL_TYPE`, `CHANNEL_DISCONNECTED`, `REPLY_NOT_SUPPORTED`, `REFERENCED_MESSAGE_NOT_EVENT`, `EVENT_RESPONSE_NOT_ALLOWED`, `QUOTED_MESSAGE_OTHER_CHAT`, `MESSAGE_WITHOUT_PROVIDER_ID` or `MESSAGE_NOT_EDITABLE`. Nothing is sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily send limit of the OAuth connection reached. It applies only to the OAuth token of a connected app: the Secret Key has no such limit. Every authorized attempt on the message sending routes counts, even if the send fails later. The counter resets at 00:00 UTC.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until 00:00 UTC, when the limit resets.",
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 3600
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "send_limit_exceeded"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "MessageSuccess": {
+        "description": "Message sent successfully",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MessageResponse"
+            },
+            "example": {
+              "messageId": "01A0C92D0C957FE98B73C8BA0CACF741"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Credential rejected. With an invalid, expired or revoked OAuth token, the body is `{\"error\": \"invalid_token\"}` and the header is `WWW-Authenticate: Bearer error=\"invalid_token\"`. With the Secret Key, the body is `{\"error\": \"Authorization invalid\", \"message\": <reason>}` and the header is `WWW-Authenticate: Bearer`. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "With an OAuth token: `Bearer error=\"invalid_token\"`, sometimes followed by `resource_metadata=\"<url>\"`, the address of the resource metadata. With the Secret Key: `Bearer`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer error=\"invalid_token\""
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AuthError"
+            },
+            "examples": {
+              "oauthToken": {
+                "summary": "Invalid, expired or revoked OAuth token",
+                "value": {
+                  "error": "invalid_token"
+                }
+              },
+              "secretKey": {
+                "summary": "Secret Key rejected",
+                "value": {
+                  "error": "Authorization invalid",
+                  "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChannelDisconnected": {
+        "description": "Channel disconnected. The message was not sent: reconnect the channel and send it again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SendError"
+            },
+            "example": {
+              "timestamp": "2026-10-22T14:00:00.123Z",
+              "code": "BUSINESS_RULE_VIOLATION",
+              "subCode": "CHANNEL_DISCONNECTED",
+              "message": "Channel is disconnected"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "Sent message ID — 32-character uppercase hexadecimal string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SendError": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date and time of the refusal, in UTC"
+          },
+          "code": {
+            "type": "string",
+            "description": "Error category",
+            "example": "BUSINESS_RULE_VIOLATION"
+          },
+          "subCode": {
+            "type": "string",
+            "description": "Case code. Present only when the case has its own code",
+            "example": "CHANNEL_DISCONNECTED"
+          },
+          "message": {
+            "type": "string",
+            "description": "Error description. The text may change: handle the error by `code` and `subCode`",
+            "example": "Channel is disconnected"
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SendEventRequest": {
+        "type": "object",
+        "required": [
+          "recipient",
+          "content"
+        ],
+        "properties": {
+          "recipient": {
+            "type": "object",
+            "required": [
+              "identifier"
+            ],
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "description": "The group id, such as `120363000000000000-group`",
+                "example": "120363000000000000-group"
+              }
+            }
+          },
+          "content": {
+            "type": "object",
+            "required": [
+              "type",
+              "body"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Message type",
+                "enum": [
+                  "EVENT",
+                  "EVENT_RESPONSE"
+                ]
+              },
+              "body": {
+                "type": "object",
+                "description": "Body of the `EVENT` (create, with `event`; edit, with `id` and `event`) or of the `EVENT_RESPONSE` (`id` and `message`)",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "On editing an `EVENT`: the `messageId` of the event, returned on send. On an answer (`EVENT_RESPONSE`): the `message._id` of the event, as it arrived in the webhook"
+                  },
+                  "message": {
+                    "type": "string",
+                    "enum": [
+                      "GOING",
+                      "NOT_GOING"
+                    ],
+                    "description": "Only on `EVENT_RESPONSE`: `GOING` or `NOT_GOING`"
+                  },
+                  "event": {
+                    "type": "object",
+                    "description": "Event",
+                    "required": [
+                      "name",
+                      "dateTime"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Event name. Required"
+                      },
+                      "dateTime": {
+                        "type": "string",
+                        "description": "Event date and time, such as `2026-12-25T10:00:00`. Required. The API does not check the format"
+                      },
+                      "timeZone": {
+                        "type": "string",
+                        "description": "Time zone of `dateTime`, in the `UTC-3` format. Ignored on edit",
+                        "example": "UTC-3"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Event description"
+                      },
+                      "location": {
+                        "type": "object",
+                        "description": "Event location",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "Location name"
+                          }
+                        }
+                      },
+                      "canceled": {
+                        "type": "boolean",
+                        "description": "`true` cancels the event. It only applies when editing; on creation it is ignored"
+                      },
+                      "callLinkType": {
+                        "type": "string",
+                        "enum": [
+                          "voice",
+                          "video"
+                        ],
+                        "description": "`voice` or `video` generates a call link. Any other value is ignored"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key generated in the Omni Z-API Security panel"
+      }
+    }
+  }
+}
