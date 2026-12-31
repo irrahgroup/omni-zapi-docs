@@ -1,0 +1,166 @@
+---
+title: "Pix recibido"
+description: "Lo que llega a tu webhook cuando el contacto envía un Pix, con y sin monto, en los formatos DEFAULT y Z_API"
+sidebarTitle: "Pix recibido"
+keywords: ["pix", "PIX", "PixContent", "pixPaymentRequest", "pixKeyMessage", "MESSAGE_RECEIVED"]
+---
+
+<Note>
+  El Pix recibido llega solo en los canales **WhatsApp Web** (`metadata.middleware` igual a `"Z_API_WHATSAPP"`), el WhatsApp conectado mediante Z-API. Los canales Meta Cloud API, Instagram, Messenger y Telegram no entregan este tipo.
+</Note>
+
+Cuando un contacto envía un mensaje de Pix, llega al webhook de mensaje recibido (`MESSAGE_RECEIVED`) con los datos del Pix: clave, tipo de clave, nombre del receptor y, si lo hay, el monto. Esta página muestra cómo leer esos datos en los formatos `DEFAULT` y `Z_API`. Para enviar un Pix, consulta [Enviar botón Pix](/es/z-api/messages/send-button-pix).
+
+## Pix con monto y Pix sin monto
+
+El Pix puede tener monto definido o no. Los dos llegan al webhook, con formas distintas:
+
+| | Pix con monto | Pix sin monto |
+|---|---|---|
+| `DEFAULT` | Elemento de `contents` con `type: "PIX"` y el campo `value` | El mismo elemento, sin el campo `value` |
+| `Z_API` | `pixPaymentRequest` en la raíz, con `value`, e `interactiveMessage` con el botón `reviewAndPay` | `pixKeyMessage` en la raíz, sin `value` y sin `interactiveMessage` |
+
+<Note>
+  **Qué cambió.** Antes de este cambio, el Pix con monto llegaba como botones (`MESSAGE_BUTTONS` en el formato `DEFAULT`, `buttonsMessage` en `Z_API`), sin los datos del Pix, y el Pix sin monto no llegaba. Si tu integración trata esos botones para detectar el Pix, pasa a leer los campos de abajo.
+</Note>
+
+## Formato `DEFAULT`
+
+El Pix llega como un elemento de `contents` del mensaje, con `type: "PIX"`. Los demás campos del mensaje son los de [Estructura de los payloads de canal](/es/webhooks/payloads).
+
+### Pix con monto
+
+```json
+{
+  "message": {
+    "_id": "019E6F1A9D797F86B18E80700C3F22BD",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "metadata": {
+      "from_me": false
+    },
+    "contents": [
+      {
+        "@class": ".PixContent",
+        "type": "PIX",
+        "currency": "BRL",
+        "reference_id": "4PYAB...",
+        "key": "pix@exemplo.com",
+        "key_type": "EMAIL",
+        "merchant_name": "Loja Exemplo",
+        "value": 10.5,
+        "internal_information": {
+          "integration_id": "3EB0A1B2C3D4E5F60718"
+        }
+      }
+    ]
+  },
+  "messageEventType": "NEW_MESSAGE"
+}
+```
+
+### Pix sin monto
+
+```json
+{
+  "message": {
+    "_id": "019E6F1A9D797F86B18E80700C3F22BD",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "metadata": {
+      "from_me": false
+    },
+    "contents": [
+      {
+        "@class": ".PixContent",
+        "type": "PIX",
+        "currency": "BRL",
+        "reference_id": "4PYAB...",
+        "key": "pix@exemplo.com",
+        "key_type": "EMAIL",
+        "merchant_name": "Loja Exemplo",
+        "internal_information": {
+          "integration_id": "3EB0A1B2C3D4E5F60718"
+        }
+      }
+    ]
+  },
+  "messageEventType": "NEW_MESSAGE"
+}
+```
+
+Campos del elemento `PIX`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `type` | string | Siempre `PIX` |
+| `currency` | string | Moneda, como `BRL` |
+| `reference_id` | string | Identificador de referencia del Pix |
+| `key` | string | Clave Pix, en claro |
+| `key_type` | string | Tipo de clave: `CPF`, `EMAIL`, `PHONE`, `EVP` y los demás tipos de clave Pix |
+| `merchant_name` | string | Nombre del receptor |
+| `value` | number | Monto en reales, como número: `10.5` es R$ 10,50. Solo viene en el Pix con monto, y solo cuando es un número mayor que cero. En el Pix sin monto, el campo no aparece |
+| `internal_information.integration_id` | string | Identificador del mensaje (`messageId`) |
+
+Los campos de texto solo aparecen cuando vinieron en el mensaje. `metadata.from_me` vale `true` cuando el Pix lo enviaste tú y `false` cuando lo recibiste del contacto.
+
+## Formato `Z_API`
+
+En el formato `Z_API`, los datos del Pix quedan en la raíz del `ReceivedCallback`. El Pix con monto llega en `pixPaymentRequest`, junto con `interactiveMessage`. El Pix sin monto llega en `pixKeyMessage`. Los campos `type`, `phone`, `instanceId`, `messageId`, `fromMe` y `momment` son los de cualquier `ReceivedCallback`; el ejemplo muestra solo los principales. `fromMe` tiene el mismo valor que `metadata.from_me` del formato `DEFAULT`.
+
+### Pix con monto
+
+```json
+{
+  "type": "ReceivedCallback",
+  "phone": "5511999990000",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "messageId": "3EB0A1B2C3D4E5F60718",
+  "fromMe": false,
+  "pixPaymentRequest": {
+    "currency": "BRL",
+    "referenceId": "4PYAB...",
+    "key": "pix@exemplo.com",
+    "keyType": "EMAIL",
+    "merchantName": "Loja Exemplo",
+    "value": 10.5
+  },
+  "interactiveMessage": {
+    "buttons": [
+      {
+        "name": "reviewAndPay"
+      }
+    ]
+  }
+}
+```
+
+### Pix sin monto
+
+```json
+{
+  "type": "ReceivedCallback",
+  "phone": "5511999990000",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "messageId": "3EB0A1B2C3D4E5F60718",
+  "fromMe": false,
+  "pixKeyMessage": {
+    "currency": "BRL",
+    "referenceId": "4PYAB...",
+    "key": "pix@exemplo.com",
+    "keyType": "EMAIL",
+    "merchantName": "Loja Exemplo"
+  }
+}
+```
+
+Campos de `pixPaymentRequest` y `pixKeyMessage`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `currency` | string | Moneda, como `BRL` |
+| `referenceId` | string | Identificador de referencia del Pix |
+| `key` | string | Clave Pix, en claro |
+| `keyType` | string | Tipo de clave: `CPF`, `EMAIL`, `PHONE`, `EVP` y los demás tipos de clave Pix |
+| `merchantName` | string | Nombre del receptor |
+| `value` | number | Monto en reales, como número, sin redondear. Solo existe en `pixPaymentRequest`; `pixKeyMessage` no trae el campo |
+
+`interactiveMessage` viene solo en el Pix con monto, con el botón `reviewAndPay`. Un campo ausente no viene como `null`: simplemente no aparece.
