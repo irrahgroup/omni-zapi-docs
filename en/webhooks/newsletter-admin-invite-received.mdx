@@ -1,0 +1,91 @@
+---
+title: "Channel admin invite received"
+description: "What reaches your webhook when the number gets an invite to administer a WhatsApp channel, in the DEFAULT and Z_API formats"
+sidebarTitle: "Admin invite received"
+keywords: ["newsletter", "NEWSLETTER_ADMIN_INVITE", "NewsletterAdminInviteContent", "newsletterAdminInvite", "MESSAGE_RECEIVED"]
+---
+
+<Note>
+  The channel admin invite arrives only on **WhatsApp Web** channels (`metadata.middleware` equal to `"Z_API_WHATSAPP"`), the WhatsApp connected through Z-API. Meta Cloud API, Instagram, Messenger and Telegram channels do not deliver this type.
+</Note>
+
+When someone invites your number to administer a WhatsApp channel (newsletter), the invite arrives in the received message webhook (`MESSAGE_RECEIVED`) with the channel ID and name, the invite text and the expiration. This page shows how to read that data in the `DEFAULT` and `Z_API` formats. To accept the invite, see [Accept admin invite](/en/newsletters/accept-admin-invite). To invite someone, see [Invite admin](/en/newsletters/invite-admin).
+
+<Note>
+  An invite without a `messageId` is not delivered to the webhook.
+</Note>
+
+## `DEFAULT` format
+
+The invite arrives as an item of the message `contents`, with `type: "NEWSLETTER_ADMIN_INVITE"`. The other message fields are the ones in [Channel payload structure](/en/webhooks/payloads).
+
+```json
+{
+  "message": {
+    "_id": "019E6F1A9D797F86B18E80700C3F22BD",
+    "channel_id": "019E4C54B1B375A28970B605CA9B03C3",
+    "metadata": {
+      "from_me": false,
+      "middleware": "Z_API_WHATSAPP"
+    },
+    "contents": [
+      {
+        "@class": ".NewsletterAdminInviteContent",
+        "type": "NEWSLETTER_ADMIN_INVITE",
+        "newsletter_id": "999999999999999999@newsletter",
+        "newsletter_name": "Example Channel",
+        "text": "Invitation to be an admin of my WhatsApp channel",
+        "invite_expiration": 1798000000,
+        "internal_information": {
+          "integration_id": "3EB0A1B2C3D4E5F60718"
+        }
+      }
+    ]
+  },
+  "messageEventType": "NEW_MESSAGE"
+}
+```
+
+Fields of the `NEWSLETTER_ADMIN_INVITE` item:
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | string | Always `NEWSLETTER_ADMIN_INVITE` |
+| `newsletter_id` | string | Channel ID, with the `@newsletter` suffix |
+| `newsletter_name` | string | Channel name |
+| `text` | string | Invite text. It can be empty |
+| `invite_expiration` | number | Invite expiration, in Unix seconds. When the channel sends the value in milliseconds, it is converted to seconds |
+| `internal_information.integration_id` | string | Message identifier (`messageId`) |
+
+A missing field does not come as `null`: it simply does not appear. `invite_expiration` comes only when the channel sends a whole number.
+
+## `Z_API` format
+
+In the `Z_API` format, the invite data is in `newsletterAdminInvite`, at the root of the `ReceivedCallback`. The `type`, `phone`, `instanceId`, `messageId`, `fromMe` and `momment` fields are the ones of any `ReceivedCallback`; the example shows only the main ones.
+
+```json
+{
+  "type": "ReceivedCallback",
+  "phone": "5511999990000",
+  "instanceId": "019E4C54B1B375A28970B605CA9B03C3",
+  "messageId": "3EB0A1B2C3D4E5F60718",
+  "fromMe": false,
+  "newsletterAdminInvite": {
+    "newsletterId": "999999999999999999@newsletter",
+    "newsletterName": "Example Channel",
+    "text": "Invitation to be an admin of my WhatsApp channel",
+    "inviteExpiration": 1798000000
+  }
+}
+```
+
+Fields of `newsletterAdminInvite`:
+
+| Field | Type | Description |
+|---|---|---|
+| `newsletterId` | string | Channel ID, with the `@newsletter` suffix |
+| `newsletterName` | string | Channel name |
+| `text` | string | Invite text |
+| `inviteExpiration` | number | Invite expiration, in Unix seconds, with the same value as `invite_expiration` in the `DEFAULT` format |
+
+A missing field does not come as `null`: it simply does not appear. In this format, an empty text does not appear either.
