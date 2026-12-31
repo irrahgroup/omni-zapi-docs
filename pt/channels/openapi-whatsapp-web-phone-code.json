@@ -1,0 +1,311 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Omni Z-API - WhatsApp Web phone pairing code",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.omni.z-api.io"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/channels/{channelId}/zapi/phone-code/{phone}": {
+      "get": {
+        "summary": "Request WhatsApp Web phone pairing code",
+        "description": "Requests the pairing code that connects the number of a **Z_API_WHATSAPP** (WhatsApp Web) channel without reading the QR code. Type the code on the phone, in WhatsApp under **Linked devices** > **Link with phone number instead**. The `error` field is text in `400`, `429` and `502`, and an object with the provider envelope in most `422` responses. Always call it from the backend. See [Phone pairing code](/en/channels/get-whatsapp-web-phone-code).",
+        "operationId": "getWhatsAppWebPhoneCode",
+        "tags": [
+          "Channels"
+        ],
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "description": "`Z_API_WHATSAPP` channel ID",
+            "schema": {
+              "type": "string",
+              "example": "019E4C54B1B375A28970B605CA9B03C3"
+            }
+          },
+          {
+            "name": "phone",
+            "in": "path",
+            "required": true,
+            "description": "Number to connect, digits only, with country code and area code: 10 to 15 digits",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{10,15}$",
+              "example": "5511999999999"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exactly one of the three fields: `code` (the pairing code), `connected` (the number is already connected) or `challenge` (Z-API asked for an extra check, passed as received)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneCode"
+                },
+                "examples": {
+                  "code": {
+                    "summary": "Pairing code",
+                    "value": {
+                      "code": "A1B2C3D4"
+                    }
+                  },
+                  "connected": {
+                    "summary": "Already connected",
+                    "value": {
+                      "connected": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`phone` is not 10 to 15 digits. The API does not call the provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_phone",
+                  "message": "phone must have only digits, from 10 to 15, with country and area code"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Channel does not exist or belongs to another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Instance not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "One of: WhatsApp Web not enabled in the workspace (`error` is the text `channel_type_not_enabled`); channel without an active subscription (`error.errors[0].name` is `NEED_SIGN_ZAPI`, with a `message`); Z-API refused the number (`ZAPI_PHONE_CODE_NUMBER_REFUSED`); the channel is not WhatsApp Web (`IS_NOT_Z_API_WHATSAPP_CHANNEL`), not found at the provider (`NOT_FOUND`) or not provisioned (`Z_API_INSTANCE_NOT_PROVISIONED`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "examples": {
+                  "needSign": {
+                    "summary": "No active subscription",
+                    "value": {
+                      "error": {
+                        "status": 424,
+                        "timestamp": "2026-12-02T14:00:00Z",
+                        "errors": [
+                          {
+                            "code": "307",
+                            "name": "NEED_SIGN_ZAPI",
+                            "message": "Z-API signature required",
+                            "description": "The Z-API account must be signed before proceeding"
+                          }
+                        ]
+                      },
+                      "message": "Z-API signature required: this WhatsApp Web channel has no active subscription. Activate it in the panel at https://app.omni.z-api.io (ENTERPRISE accounts: GET /v1/channels/{channelId}/subscribe) and request the phone pairing code again. See https://developer.omni.z-api.io/en/connect/whatsapp-web"
+                    }
+                  },
+                  "notEnabled": {
+                    "summary": "WhatsApp Web not enabled in the workspace",
+                    "value": {
+                      "error": "channel_type_not_enabled",
+                      "message": "Z_API_WHATSAPP channel is not enabled for this workspace. Contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Z-API limited code requests for this number. There is no `Retry-After` header: try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "phone_code_rate_limited",
+                  "message": "too many code requests for this number; try again in a few minutes"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Internal service unavailable. Try again in a few moments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "integration_unavailable",
+                  "message": "The operation could not be completed right now. Try again in a few moments."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Unauthorized": {
+        "description": "Secret Key rejected. See the reasons in Authentication.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authorization invalid",
+              "message": "Authorization invalid: this Secret Key does not exist or is no longer valid. Copy the current Secret Key under Security in the panel and send it as \"Authorization: Bearer <secret-key>\". See https://developer.omni.z-api.io/en/authentication"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "IP not on the workspace allow list (see [IP restriction](/en/security/ip-restriction))",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "ip_not_allowed",
+              "message": "203.0.113.10 not allowed: this workspace only accepts API calls from the IPs on its allow list. The workspace Owner can add this IP under Administration > Security > IP Restriction in the panel (changes take up to 10 minutes to apply), or call from an allowed IP. See https://developer.omni.z-api.io/en/security/ip-restriction"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ProviderError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "description": "Provider error envelope",
+            "properties": {
+              "timestamp": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "message": {
+            "type": "string",
+            "description": "Present in the `NEED_SIGN_ZAPI` refusal: what to do"
+          }
+        }
+      },
+      "PhoneCode": {
+        "type": "object",
+        "description": "Only the field that applies is present",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Pairing code, 8 characters, exactly as Z-API generated it",
+            "example": "A1B2C3D4"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Present only as `true`, when the number is already connected",
+            "example": true
+          },
+          "challenge": {
+            "type": "object",
+            "description": "Extra check requested by Z-API, passed as received",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret Key generated in the Omni Z-API dashboard, under Dev center → API & credentials"
+      }
+    }
+  }
+}
