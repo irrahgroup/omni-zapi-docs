@@ -68,6 +68,18 @@
                       "token": "mi-token-secreto"
                     }
                   }
+                },
+                "withoutCompression": {
+                  "summary": "Sin compresión (`NONE`)",
+                  "value": {
+                    "url": "https://app.suempresa.com/webhooks/omni-zapi",
+                    "events": [
+                      "MESSAGE_RECEIVED",
+                      "MESSAGE_STATUS",
+                      "DISCONNECTED"
+                    ],
+                    "compression": "NONE"
+                  }
                 }
               }
             }
@@ -100,6 +112,7 @@
                     "configured": false
                   },
                   "payloadFormat": "DEFAULT",
+                  "compression": "GZIP",
                   "customAttributes": {},
                   "createdAt": "2026-10-22T15:00:00.000+00:00",
                   "updatedAt": "2026-10-22T15:00:00.000+00:00"
@@ -108,7 +121,7 @@
             }
           },
           "400": {
-            "description": "Cuerpo inválido, URL rechazada o secret key inválida. No se guarda nada.",
+            "description": "Cuerpo inválido, URL rechazada o secret key inválida. `compression` distinto de `GZIP` y `NONE` también se rechaza. No se guarda nada.",
             "content": {
               "application/json": {
                 "schema": {
@@ -149,6 +162,12 @@
                     "summary": "Tipo de autenticación sin su credencial",
                     "value": {
                       "error": "Credentials are required when auth type is not NONE"
+                    }
+                  },
+                  "invalidCompression": {
+                    "summary": "`compression` distinto de `GZIP` y `NONE`",
+                    "value": {
+                      "error": "compression must be one of GZIP, NONE"
                     }
                   }
                 }
@@ -305,6 +324,7 @@
                       "configured": false
                     },
                     "payloadFormat": "DEFAULT",
+                    "compression": "GZIP",
                     "customAttributes": {},
                     "createdAt": "2026-10-22T15:00:00.000+00:00",
                     "updatedAt": "2026-10-22T15:00:00.000+00:00"
@@ -449,6 +469,7 @@
                     "configured": false
                   },
                   "payloadFormat": "DEFAULT",
+                  "compression": "GZIP",
                   "customAttributes": {},
                   "createdAt": "2026-10-22T15:00:00.000+00:00",
                   "updatedAt": "2026-10-22T15:00:00.000+00:00"
@@ -594,6 +615,12 @@
                   "value": {
                     "signing": true
                   }
+                },
+                "disableCompression": {
+                  "summary": "Desactivar la compresión",
+                  "value": {
+                    "compression": "NONE"
+                  }
                 }
               }
             }
@@ -626,6 +653,7 @@
                     "configured": false
                   },
                   "payloadFormat": "DEFAULT",
+                  "compression": "GZIP",
                   "customAttributes": {},
                   "createdAt": "2026-10-22T15:00:00.000+00:00",
                   "updatedAt": "2026-10-22T15:30:00.000+00:00"
@@ -634,7 +662,7 @@
             }
           },
           "400": {
-            "description": "Cuerpo inválido, URL nueva rechazada o secret key inválida. No se guarda nada.",
+            "description": "Cuerpo inválido, URL nueva rechazada o secret key inválida. `compression` distinto de `GZIP` y `NONE` también se rechaza. No se guarda nada.",
             "content": {
               "application/json": {
                 "schema": {
@@ -675,6 +703,12 @@
                     "summary": "Tipo de autenticación sin su credencial",
                     "value": {
                       "error": "Credentials are required when auth type is not NONE"
+                    }
+                  },
+                  "invalidCompression": {
+                    "summary": "`compression` distinto de `GZIP` y `NONE`",
+                    "value": {
+                      "error": "compression must be one of GZIP, NONE"
                     }
                   }
                 }
@@ -1005,6 +1039,16 @@
             "description": "`DEFAULT` (el que se usa si se omite) o `Z_API`. `CHATWOOT` se rechaza con `422`: configura Chatwoot en el webhook del canal. Cualquier otro valor se trata como `DEFAULT`.",
             "default": "DEFAULT"
           },
+          "compression": {
+            "type": "string",
+            "enum": [
+              "GZIP",
+              "NONE"
+            ],
+            "description": "Compresión del cuerpo entregado. `GZIP` (por defecto cuando se omite o es `null`) envía los cuerpos de 1024 bytes o más con `Content-Encoding: gzip`. `NONE` envía el cuerpo siempre sin compresión y sin `Content-Encoding`: úsalo cuando el destino no puede descomprimir o altera el cuerpo comprimido (por ejemplo, plataformas de automatización como Zapier). Acepta mayúsculas o minúsculas; otro valor devuelve `400`. La `X-Webhook-Signature` siempre se calcula sobre el cuerpo descomprimido.",
+            "default": "GZIP",
+            "example": "GZIP"
+          },
           "customAttributes": {
             "type": "object",
             "description": "Mapa libre de atributos extra",
@@ -1091,6 +1135,14 @@
               "Z_API"
             ],
             "description": "`DEFAULT` o `Z_API`. `CHATWOOT` se rechaza con `422`. Omítelo para no cambiarlo."
+          },
+          "compression": {
+            "type": "string",
+            "enum": [
+              "GZIP",
+              "NONE"
+            ],
+            "description": "`GZIP` o `NONE`, en mayúsculas o minúsculas. Omítelo o envía `null` para no cambiarlo. Otro valor devuelve `400`."
           },
           "customAttributes": {
             "type": "object",
@@ -1240,6 +1292,15 @@
               "Z_API"
             ]
           },
+          "compression": {
+            "type": "string",
+            "enum": [
+              "GZIP",
+              "NONE"
+            ],
+            "description": "Compresión del cuerpo entregado: `GZIP` (por defecto) o `NONE`. Siempre presente, en mayúsculas.",
+            "example": "GZIP"
+          },
           "customAttributes": {
             "type": "object",
             "additionalProperties": true
@@ -1338,6 +1399,15 @@
               "DEFAULT",
               "Z_API"
             ]
+          },
+          "compression": {
+            "type": "string",
+            "enum": [
+              "GZIP",
+              "NONE"
+            ],
+            "description": "Compresión del cuerpo entregado: `GZIP` (por defecto) o `NONE`. Siempre presente, en mayúsculas.",
+            "example": "GZIP"
           },
           "customAttributes": {
             "type": "object",
