@@ -20,6 +20,17 @@ O campo `events` aceita **somente** `UPDATE_TEMPLATE_STATUS`, `UPDATE_TEMPLATE_C
 
 Para webhooks de template o formato é sempre `DEFAULT`. Você pode omitir o campo; se enviado (qualquer valor), ele é silenciosamente descartado e persistido como `DEFAULT`.
 
+### Compressão
+
+`compression` define se o corpo entregue pode chegar comprimido. Aceita `GZIP` e `NONE`, em maiúsculas ou minúsculas; omitido ou `null`, vale `GZIP`. As respostas trazem sempre o valor, em maiúsculas.
+
+| Valor | Entrega |
+|---|---|
+| `GZIP` (padrão) | Corpos de 1024 bytes ou mais chegam com `Content-Encoding: gzip`. |
+| `NONE` | O corpo chega sempre sem compressão e sem `Content-Encoding`. |
+
+Use `NONE` quando o destino não consegue descomprimir ou altera o corpo comprimido, por exemplo plataformas de automação como o Zapier. A assinatura `X-Webhook-Signature` é sempre calculada sobre o corpo descomprimido: veja [Se o corpo chegar comprimido](/webhooks/signature#se-o-corpo-chegar-comprimido).
+
 ### Assinatura HMAC
 
 Se `signing: true`, o campo `secret` é gerado e retornado **apenas nesta resposta**. Armazene-o com segurança — ele não será exibido novamente.
@@ -38,6 +49,7 @@ O pedido é recusado com `400`, sem gravar nada, nestes casos:
 | Item de `events` nulo, em branco ou com nome que não existe | `{"error": "events contains an unknown or empty event name"}` |
 | `auth.type` `CUSTOM_HEADER` sem `auth.headerName` | `{"error": "Header name is required for CUSTOM_HEADER auth type"}` |
 | Autenticação diferente de `NONE` sem a credencial do tipo | `{"error": "Credentials are required when auth type is not NONE"}` |
+| `compression` fora de `GZIP` e `NONE`, vazio, com espaços ou de outro tipo | `{"error": "compression must be one of GZIP, NONE"}` |
 
 O nome do evento é aceito em maiúsculas ou minúsculas. A resposta de nome inválido não repete o valor enviado.
 
